@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # ===========================================
   # Backend API (FastAPI)
@@ -28,6 +26,7 @@ services:
       - LLM_PIPELINE_SMTP_PASSWORD=${LLM_PIPELINE_SMTP_PASSWORD:-}
       - LLM_PIPELINE_SMTP_FROM_EMAIL=${LLM_PIPELINE_SMTP_FROM_EMAIL:-}
       - LLM_PIPELINE_SMTP_FROM_NAME=${LLM_PIPELINE_SMTP_FROM_NAME:-Versicherungs-Support}
+      - LLM_PIPELINE_SMTP_USE_TLS=${LLM_PIPELINE_SMTP_USE_TLS:-true}
     volumes:
       - backend-data:/app/data
     depends_on:
@@ -35,7 +34,7 @@ services:
     networks:
       - llm-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=10).read()"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -81,7 +80,7 @@ services:
     networks:
       - llm-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/health"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health', timeout=10).read()"]
       interval: 30s
       timeout: 10s
       retries: 3
