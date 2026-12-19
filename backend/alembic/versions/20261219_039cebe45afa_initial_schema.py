@@ -322,3 +322,8 @@ def downgrade() -> None:
 
     op.drop_table('tenants')
     # ### end Alembic commands ###
+
+    # Postgres legt für Enum-Spalten eigene Typen an, die drop_table stehen lässt
+    bind = op.get_bind()
+    for enum_name in ("connectortype", "deliverystatus", "jobstatus", "role"):
+        sa.Enum(name=enum_name).drop(bind, checkfirst=True)
