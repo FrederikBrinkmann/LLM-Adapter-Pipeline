@@ -1,10 +1,42 @@
-from .models import Job, JobRead, JobStatus
-from .session import get_session, init_db
+from .models import (
+    ApiKey,
+    AuditLog,
+    Connector,
+    ConnectorType,
+    Correction,
+    Delivery,
+    DeliveryStatus,
+    Job,
+    JobStatus,
+    Mailbox,
+    Role,
+    Tenant,
+    UseCase,
+    UseCaseVersion,
+    User,
+    utcnow,
+)
+from .session import create_all, get_session, init_db, session_dependency
 
 __all__ = [
+    "ApiKey",
+    "AuditLog",
+    "Connector",
+    "ConnectorType",
+    "Correction",
+    "Delivery",
+    "DeliveryStatus",
     "Job",
-    "JobRead",
     "JobStatus",
+    "Mailbox",
+    "Role",
+    "Tenant",
+    "UseCase",
+    "UseCaseVersion",
+    "User",
+    "create_all",
     "get_session",
     "init_db",
+    "session_dependency",
+    "utcnow",
 ]

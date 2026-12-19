@@ -219,3 +219,10 @@ __marimo__/
 !.env.example
 !.env.*.example
 .DS_Store
+
+# Laufzeitdaten
+data/*.db
+data/*.db-*
+data/demo_target.json
+data/demo_credentials.txt
+data/recordings/

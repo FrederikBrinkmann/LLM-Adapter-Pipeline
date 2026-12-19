@@ -1,21 +1,31 @@
 from __future__ import annotations
 
-from typing import Protocol
-
-
-class BaseLLM(Protocol):
-    """Interface that all LLM adapters must implement."""
-
-    model_id: str
-    display_name: str
-    supports_streaming: bool
-
-    async def generate_structured(self, *, text: str) -> dict:
-        """Return a structured representation derived from free text."""
+from dataclasses import dataclass, field
+from typing import Any
 
 
 class LLMError(RuntimeError):
-    """Raised when the adapter cannot satisfy the request."""
+    """Das Modell konnte die Anfrage nicht erfüllen (Netz, API, ungültiges JSON)."""
 
 
-__all__ = ["BaseLLM", "LLMError"]
+@dataclass
+class StructuredRequest:
+    """Eine Anfrage, die ein JSON-Objekt nach Schema zurückgeben soll."""
+
+    system: str
+    prompt: str
+    schema: dict[str, Any]
+    schema_name: str = "result"
+    # Metadaten für Mock und Aufzeichnung: stage, use_case, category, email_text
+    context: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class LLMResult:
+    data: dict[str, Any]
+    model_id: str
+    usage: dict[str, Any] = field(default_factory=dict)
+    replayed: bool = False
+
+
+__all__ = ["LLMError", "LLMResult", "StructuredRequest"]

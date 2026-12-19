@@ -1,3 +1,4 @@
+"""Lokale Modelle über Ollama. Ab Ollama 0.5 wird das JSON-Schema als format übergeben."""
 from __future__ import annotations
 
 from typing import Any
@@ -5,63 +6,58 @@ from typing import Any
 import httpx
 
 from ...config import settings
-from ..base import LLMError
-from .common import ProviderHandler, RequestSpec, format_http_error, parse_json_text
+from ..base import LLMError, LLMResult, StructuredRequest
+from ..model_config import ModelConfig
+from .common import format_http_error, parse_json_text
 
 
-def _build_request(prompt_text: str, model_id: str, parameters: dict[str, Any]) -> RequestSpec:
-    payload: dict[str, Any] = {
-        "model": model_id,
-        "prompt": prompt_text,
+def _options(params: dict[str, Any]) -> dict[str, Any]:
+    options = {k: params[k] for k in ("temperature", "top_p", "top_k", "num_predict", "seed") if k in params}
+    if "max_tokens" in params and "num_predict" not in options:
+        options["num_predict"] = params["max_tokens"]
+    return options
+
+
+async def _chat(config: ModelConfig, payload: dict[str, Any]) -> dict[str, Any]:
+    url = f"{(config.base_url or settings.ollama_base_url).rstrip('/')}/api/chat"
+    async with httpx.AsyncClient(timeout=settings.ollama_timeout_seconds) as client:
+        try:
+            response = await client.post(url, json=payload)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise LLMError(format_http_error(config.display_name, exc)) from exc
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise LLMError(f"{config.display_name}: Antwort ist kein JSON") from exc
+
+
+async def complete_json(config: ModelConfig, request: StructuredRequest) -> LLMResult:
+    payload = {
+        "model": config.request_model_name,
+        "messages": [
+            {"role": "system", "content": request.system},
+            {"role": "user", "content": request.prompt},
+        ],
         "stream": False,
-        # Enforce JSON mode so models like llama/mistral return strict JSON
-        "format": "json",
+        "format": request.schema,
+        "options": _options(config.parameters),
     }
-
-    options: dict[str, Any] = {}
-    if "temperature" in parameters:
-        options["temperature"] = parameters["temperature"]
-    if "top_p" in parameters:
-        options["top_p"] = parameters["top_p"]
-    if "top_k" in parameters:
-        options["top_k"] = parameters["top_k"]
-    if "max_tokens" in parameters:
-        options["num_predict"] = parameters["max_tokens"]
-
-    if options:
-        payload["options"] = options
-
-    if "stop" in parameters:
-        payload["stop"] = parameters["stop"]
-
-    url = f"{settings.ollama_base_url.rstrip('/')}/api/generate"
-    return RequestSpec(url=url, headers={}, payload=payload, timeout=settings.ollama_timeout_seconds)
+    data = await _chat(config, payload)
+    content = (data.get("message") or {}).get("content", "")
+    usage = {k: data[k] for k in ("prompt_eval_count", "eval_count") if k in data}
+    return LLMResult(parse_json_text(content, provider=config.display_name), config.model_id, usage)
 
 
-def _parse_response(data: dict[str, Any], model_id: str) -> dict[str, Any]:
-    content = data.get("response")
-    if not isinstance(content, str):
-        raise LLMError("Ollama response missing text content")
-
-    structured = parse_json_text(
-        content,
-        provider="Ollama",
-        empty_error="Ollama returned an empty response",
-    )
-    structured.setdefault("model_id", model_id)
-    return structured
+async def complete_text(config: ModelConfig, system: str, prompt: str) -> str:
+    payload = {
+        "model": config.request_model_name,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+        "stream": False,
+        "options": _options(config.parameters),
+    }
+    data = await _chat(config, payload)
+    return (data.get("message") or {}).get("content", "")
 
 
-def _format_error(exc: httpx.HTTPError) -> str:
-    return format_http_error("Ollama", exc)
-
-
-OLLAMA_HANDLER = ProviderHandler(
-    build_request=_build_request,
-    parse_response=_parse_response,
-    format_http_error=_format_error,
-    json_error_message="Ollama response was not valid JSON",
-)
-
-
-__all__ = ["OLLAMA_HANDLER"]
+__all__ = ["complete_json", "complete_text"]

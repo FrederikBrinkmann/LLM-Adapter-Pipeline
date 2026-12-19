@@ -1,0 +1,334 @@
+"""Zwei Stufen: Anliegen erkennen, dann nach dem Schema der Kategorie auslesen.
+
+analyze() ist frei von Datenbankzugriffen. Der Worker und der Probelauf im Admin-Frontend
+rufen sie gleichermaßen auf.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from datetime import date
+from typing import Any
+
+from ..llm.adapter import LLMAdapter
+from ..llm.base import LLMError, StructuredRequest
+from ..usecases.config import UseCaseConfig
+from ..usecases.mapping import build_payload
+from ..usecases.rules import evaluate_priority
+from ..usecases.schema_builder import classification_schema, extraction_schema
+from .evidence import find_span
+from .prompts import (
+    classification_prompt,
+    email_block,
+    extraction_prompt,
+    system_message,
+)
+from .values import InvalidValue, coerce, is_empty
+
+CONFIDENCE_VALUES = {"high": 0.95, "medium": 0.8, "low": 0.5}
+EVIDENCE_MISSING_FACTOR = 0.75
+EVIDENCE_NOT_FOUND_FACTOR = 0.5
+
+
+@dataclass
+class EmailInput:
+    text: str
+    subject: str | None = None
+    sender_email: str | None = None
+    sender_name: str | None = None
+    message_id: str | None = None
+    received_at: str | None = None
+
+    @property
+    def sender(self) -> str | None:
+        if self.sender_name and self.sender_email:
+            return f"{self.sender_name} <{self.sender_email}>"
+        return self.sender_email or self.sender_name
+
+
+@dataclass
+class FieldResult:
+    value: Any
+    evidence: str | None
+    confidence: float | None
+    confidence_label: str
+    evidence_found: bool
+    span: list[int] | None
+    valid: bool = True
+    error: str | None = None
+    required: bool = False
+    corrected: bool = False
+
+
+@dataclass
+class Analysis:
+    text: str
+    category: str
+    category_label: str
+    classification_confidence: float
+    classification_reason: str
+    summary: str
+    fields: dict[str, FieldResult]
+    missing_fields: list[str]
+    invalid_fields: list[str]
+    confidence: float
+    priority: str
+    review_reasons: list[str]
+    payload: dict[str, Any] | None = None
+    mapping_error: str | None = None
+    usage: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def needs_review(self) -> bool:
+        return bool(self.review_reasons)
+
+    def values(self) -> dict[str, Any]:
+        return {name: res.value for name, res in self.fields.items()}
+
+    def to_result_json(self) -> dict[str, Any]:
+        data = asdict(self)
+        data.pop("payload", None)
+        data.pop("usage", None)
+        return data
+
+
+def confidence_from_label(label: str | None) -> float:
+    return CONFIDENCE_VALUES.get(str(label or "").lower(), CONFIDENCE_VALUES["low"])
+
+
+def score_field(value: Any, evidence: str | None, label: str, text: str) -> tuple[float | None, list[int] | None, bool]:
+    if is_empty(value):
+        return None, None, False
+    base = confidence_from_label(label)
+    span = find_span(evidence, text)
+    if span:
+        return base, list(span), True
+    if not evidence:
+        return round(base * EVIDENCE_MISSING_FACTOR, 3), None, False
+    return round(base * EVIDENCE_NOT_FOUND_FACTOR, 3), None, False
+
+
+async def classify(model: LLMAdapter, config: UseCaseConfig, email: EmailInput, text: str) -> dict[str, Any]:
+    if len(config.categories) == 1:
+        only = config.categories[0]
+        return {"category": only.key, "confidence": "high", "reason": "Nur eine Kategorie konfiguriert"}
+    request = StructuredRequest(
+        system=system_message(config),
+        prompt=classification_prompt(config, text),
+        schema=classification_schema(config),
+        schema_name="classification",
+        context={
+            "stage": "classify",
+            "email_text": email.text,
+            "categories": [c.model_dump(include={"key", "label", "description", "keywords"}) for c in config.categories],
+        },
+    )
+    result = await model.complete_json(request)
+    return {**result.data, "_usage": result.usage}
+
+
+async def extract(
+    model: LLMAdapter, config: UseCaseConfig, category: str, email: EmailInput, text: str, today: date | None
+) -> dict[str, Any]:
+    fields = config.fields_for(category)
+    request = StructuredRequest(
+        system=system_message(config),
+        prompt=extraction_prompt(config, category, text, today),
+        schema=extraction_schema(config, category),
+        schema_name="extraction",
+        context={
+            "stage": "extract",
+            "category": category,
+            "email_text": email.text,
+            "fields": [{"name": f.name, "type": f.type} for f in fields],
+        },
+    )
+    result = await model.complete_json(request)
+    return {**result.data, "_usage": result.usage}
+
+
+def evaluate(
+    config: UseCaseConfig,
+    category: str,
+    classification: dict[str, Any],
+    extraction: dict[str, Any],
+    text: str,
+) -> Analysis:
+    """Prüft und bewertet die Rohantwort. Wird auch nach Korrekturen in der Prüfung erneut genutzt."""
+    cat = config.category(category)
+    raw_fields = extraction.get("fields") or {}
+    results: dict[str, FieldResult] = {}
+    missing, invalid = [], []
+    for fdef in config.fields_for(category):
+        raw = raw_fields.get(fdef.name) or {}
+        if not isinstance(raw, dict):
+            raw = {"value": raw, "evidence": None, "confidence": "low"}
+        label = str(raw.get("confidence") or "low").lower()
+        evidence = raw.get("evidence")
+        try:
+            value = coerce(fdef, raw.get("value"))
+            error = None
+        except InvalidValue as exc:
+            value, error = None, f"{raw.get('value')!r}: {exc}"
+        conf, span, found = score_field(value, evidence, label, text)
+        if raw.get("corrected") and not is_empty(value):
+            conf = 1.0  # von einem Menschen bestätigt oder korrigiert
+        if error:
+            conf = 0.0
+            invalid.append(fdef.name)
+        results[fdef.name] = FieldResult(
+            value=value,
+            evidence=evidence if isinstance(evidence, str) else None,
+            confidence=conf,
+            confidence_label=label,
+            evidence_found=found,
+            span=span,
+            valid=error is None,
+            error=error,
+            required=fdef.required,
+            corrected=bool(raw.get("corrected")),
+        )
+        if fdef.required and is_empty(value):
+            missing.append(fdef.name)
+
+    class_conf = classification.get("confidence_value")
+    if class_conf is None:
+        class_conf = confidence_from_label(classification.get("confidence"))
+    relevant = [class_conf] + [
+        r.confidence for r in results.values() if r.required and r.confidence is not None
+    ]
+    confidence = round(min(relevant), 3)
+
+    values = {name: r.value for name, r in results.items()}
+    rule_context = {
+        **values,
+        "category": category,
+        "confidence": confidence,
+        "missing_count": len(missing),
+    }
+    rules = [*(cat.priority_rules if cat else []), *config.priority_rules]
+    priority = evaluate_priority(rules, rule_context, cat.default_priority if cat else "medium")
+
+    reasons: list[str] = []
+    if cat is None or category == config.fallback_category:
+        reasons.append("fallback_category")
+    if confidence < config.threshold_for(category):
+        reasons.append("low_confidence")
+    if missing:
+        reasons.append("missing_required")
+    if invalid:
+        reasons.append("invalid_values")
+    if cat is not None:
+        if cat.always_review:
+            reasons.append("always_review")
+        elif not cat.auto_deliver:
+            reasons.append("manual_approval")
+        if not cat.connector_ids:
+            reasons.append("no_connector")
+
+    return Analysis(
+        text=text,
+        category=category,
+        category_label=cat.label if cat else category,
+        classification_confidence=round(class_conf, 3),
+        classification_reason=str(classification.get("reason") or ""),
+        summary=str(extraction.get("summary") or "").strip()[:200],
+        fields=results,
+        missing_fields=missing,
+        invalid_fields=invalid,
+        confidence=confidence,
+        priority=priority,
+        review_reasons=reasons,
+    )
+
+
+def mapping_context(
+    analysis: Analysis,
+    config: UseCaseConfig,
+    *,
+    job_id: int | None,
+    use_case: dict[str, Any],
+    email: EmailInput,
+    source: str = "api",
+) -> dict[str, Any]:
+    return {
+        "summary": analysis.summary,
+        "category": analysis.category,
+        "category_label": analysis.category_label,
+        "priority": analysis.priority,
+        "confidence": analysis.confidence,
+        "fields": analysis.values(),
+        "field_confidence": {k: v.confidence for k, v in analysis.fields.items()},
+        "missing_fields": analysis.missing_fields,
+        "job": {"id": job_id, "source": source},
+        "use_case": use_case,
+        "email": {
+            "subject": email.subject,
+            "sender_email": email.sender_email,
+            "sender_name": email.sender_name,
+            "message_id": email.message_id,
+            "received_at": email.received_at,
+            "text": email.text,
+        },
+    }
+
+
+def apply_mapping(analysis: Analysis, config: UseCaseConfig, context: dict[str, Any]) -> None:
+    cat = config.category(analysis.category)
+    template = (cat.mapping if cat else None) or config.default_mapping
+    try:
+        analysis.payload = build_payload(template, context)
+        analysis.mapping_error = None
+    except Exception as exc:  # noqa: BLE001 - Fehler im Kunden-Mapping dürfen den Job nicht abbrechen
+        analysis.payload = None
+        analysis.mapping_error = str(exc)
+        if "mapping_error" not in analysis.review_reasons:
+            analysis.review_reasons.append("mapping_error")
+
+
+async def analyze(
+    model: LLMAdapter,
+    config: UseCaseConfig,
+    email: EmailInput,
+    *,
+    job_id: int | None = None,
+    use_case: dict[str, Any] | None = None,
+    source: str = "api",
+    today: date | None = None,
+    forced_category: str | None = None,
+) -> Analysis:
+    text = email_block(email.text, email.subject, email.sender)
+    if forced_category:
+        classification = {"category": forced_category, "confidence": "high", "reason": "Von Hand gewählt"}
+    else:
+        classification = await classify(model, config, email, text)
+    category = classification.get("category")
+    if config.category(category) is None:
+        if not config.fallback_category:
+            raise LLMError(f"Modell lieferte unbekannte Kategorie '{category}'")
+        category = config.fallback_category
+        classification["confidence"] = "low"
+    extraction = await extract(model, config, category, email, text, today)
+    analysis = evaluate(config, category, classification, extraction, text)
+    analysis.usage = {
+        "classify": classification.get("_usage", {}),
+        "extract": extraction.get("_usage", {}),
+        "model_id": model.model_id,
+    }
+    context = mapping_context(
+        analysis, config, job_id=job_id, use_case=use_case or {"slug": "", "name": ""}, email=email, source=source
+    )
+    apply_mapping(analysis, config, context)
+    return analysis
+
+
+__all__ = [
+    "Analysis",
+    "EmailInput",
+    "FieldResult",
+    "analyze",
+    "apply_mapping",
+    "confidence_from_label",
+    "evaluate",
+    "mapping_context",
+    "score_field",
+]

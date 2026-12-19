@@ -1,0 +1,153 @@
+"""Mails aus IMAP-Postfächern lesen und als Vorgänge anlegen."""
+from __future__ import annotations
+
+import email
+import imaplib
+import logging
+import re
+import ssl
+from dataclasses import dataclass
+from email.header import decode_header, make_header
+from email.message import Message
+from email.utils import getaddresses, parseaddr
+
+from sqlmodel import Session
+
+from ..db import Mailbox, UseCase, utcnow
+from ..security import decrypt_secret
+from .jobs import DuplicateMessage, create_job
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ParsedMail:
+    message_id: str | None
+    in_reply_to: str | None
+    subject: str
+    sender_email: str | None
+    sender_name: str | None
+    text: str
+
+
+def _decode(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        return str(make_header(decode_header(value))).strip()
+    except (LookupError, UnicodeDecodeError, ValueError):
+        return value.strip()
+
+
+def strip_html(html: str) -> str:
+    text = re.sub(r"(?is)<(script|style).*?</\1>", " ", html)
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>", "\n", text)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"&nbsp;", " ", text)
+    text = re.sub(r"[ \t]+", " ", text)
+    return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+
+
+def _payload_text(part: Message) -> str:
+    payload = part.get_payload(decode=True) or b""
+    charset = part.get_content_charset() or "utf-8"
+    try:
+        return payload.decode(charset, errors="replace")
+    except LookupError:
+        return payload.decode("utf-8", errors="replace")
+
+
+def extract_body(msg: Message) -> str:
+    if not msg.is_multipart():
+        text = _payload_text(msg)
+        return strip_html(text) if msg.get_content_type() == "text/html" else text.strip()
+    html = None
+    for part in msg.walk():
+        if part.get_content_disposition() == "attachment":
+            continue
+        ctype = part.get_content_type()
+        if ctype == "text/plain":
+            text = _payload_text(part).strip()
+            if text:
+                return text
+        elif ctype == "text/html" and html is None:
+            html = _payload_text(part)
+    return strip_html(html) if html else ""
+
+
+def parse_message(raw: bytes) -> ParsedMail:
+    msg = email.message_from_bytes(raw)
+    name, address = parseaddr(_decode(msg.get("From")))
+    reply = getaddresses([msg.get("Reply-To", "")])
+    if reply and reply[0][1]:
+        address = address or reply[0][1]
+    return ParsedMail(
+        message_id=(msg.get("Message-ID") or "").strip() or None,
+        in_reply_to=(msg.get("In-Reply-To") or "").strip() or None,
+        subject=_decode(msg.get("Subject")),
+        sender_email=address or None,
+        sender_name=name or None,
+        text=extract_body(msg),
+    )
+
+
+def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail) -> int | None:
+    """Legt einen Vorgang an. Liefert die Job-ID oder None, wenn die Mail schon bekannt ist."""
+    use_case = session.get(UseCase, mailbox.use_case_id)
+    if not mail.text.strip():
+        mail.text = mail.subject or "(leere Mail)"
+    try:
+        job = create_job(
+            session,
+            tenant_id=mailbox.tenant_id,
+            use_case=use_case,
+            text=mail.text,
+            model_id=mailbox.model_id,
+            subject=mail.subject,
+            sender_email=mail.sender_email,
+            sender_name=mail.sender_name,
+            message_id=mail.message_id,
+            in_reply_to=mail.in_reply_to,
+            mailbox_id=mailbox.id,
+            source="mail",
+        )
+    except DuplicateMessage:
+        return None
+    return job.id
+
+
+def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
+    """Holt ungelesene Mails, legt Vorgänge an und markiert sie danach als gelesen."""
+    password = decrypt_secret(mailbox.password_encrypted) or ""
+    created = 0
+    try:
+        with imaplib.IMAP4_SSL(mailbox.imap_host, mailbox.imap_port, ssl_context=ssl.create_default_context(),
+                               timeout=30) as imap:
+            imap.login(mailbox.username, password)
+            status, _ = imap.select(mailbox.folder)
+            if status != "OK":
+                raise RuntimeError(f"Ordner '{mailbox.folder}' nicht gefunden")
+            status, data = imap.uid("search", None, "UNSEEN")
+            if status != "OK":
+                raise RuntimeError("Suche nach ungelesenen Mails fehlgeschlagen")
+            for uid in (data[0] or b"").split():
+                status, fetched = imap.uid("fetch", uid, "(BODY.PEEK[])")
+                if status != "OK" or not fetched or not isinstance(fetched[0], tuple):
+                    continue
+                mail = parse_message(fetched[0][1])
+                job_id = ingest_parsed(session, mailbox, mail)
+                if job_id:
+                    created += 1
+                    logger.info("Postfach %s: Mail %s als Vorgang %s angelegt", mailbox.id, mail.message_id, job_id)
+                imap.uid("store", uid, "+FLAGS", "(\\Seen)")
+        mailbox.last_error = None
+    except (imaplib.IMAP4.error, OSError, RuntimeError) as exc:
+        mailbox.last_error = str(exc)[:500]
+        logger.warning("Postfach %s (%s): %s", mailbox.id, mailbox.name, exc)
+    mailbox.last_polled_at = utcnow()
+    session.add(mailbox)
+    session.commit()
+    return created
+
+
+__all__ = ["ParsedMail", "extract_body", "ingest_parsed", "parse_message", "poll_mailbox", "strip_html"]

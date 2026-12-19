@@ -1,280 +1,121 @@
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Optional
+from collections import Counter
+from typing import Optional
 
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import or_
+from sqlmodel import select
 
-from ..config import settings
-from ..db import Job, JobStatus, get_session
-from ..db import crud as job_crud
-from ..ticketing import TargetAPIError, submit_ticket
+from ..audit import audit_principal
+from ..db import Delivery, Job, JobStatus
+from ..deps import CurrentPrincipal, DbSession, ReviewerPrincipal
+from ..services.jobs import DuplicateMessage, create_job, requeue_job, retry_delivery
+from ..services.usecases import find_use_case
+from .serializers import job_detail, job_summary
 
-ACTION_SOURCES = {"llm", "agent", "system"}
-
-
-def _derive_priority(
-    claim_type: str | None,
-    claim_amount: float | None,
-    missing_fields: list[str],
-) -> str:
-    """
-    Priority rules (final):
-    1) Urgent: amount >= 50k OR claim_type in {death, medical}
-    2) High: if not urgent, amount 10k-49,999 OR claim_type in {liability, damage}
-    3) Low:  if not urgent/high, amount < 3k AND claim_type not in {liability, medical, death, damage}
-    4) Medium: otherwise
-    """
-    if isinstance(claim_amount, (int, float)):
-        if claim_amount >= 50000:
-            return "urgent"
-    if claim_type:
-        claim = claim_type.lower()
-        if claim in {"death", "medical"}:
-            return "urgent"
-    if isinstance(claim_amount, (int, float)):
-        if 10000 <= claim_amount < 50000:
-            return "high"
-    if claim_type:
-        claim = claim_type.lower()
-        if claim in {"liability", "damage"}:
-            return "high"
-    if (
-        isinstance(claim_amount, (int, float))
-        and claim_amount < 3000
-        and (not claim_type or claim_type.lower() not in {"liability", "medical", "death", "damage"})
-    ):
-        return "low"
-    return "medium"
+router = APIRouter(tags=["jobs"])
 
 
-def _prepare_ticket_payload(job: Job, structured_payload: dict[str, Any]) -> dict[str, Any]:
-    summary = str(structured_payload.get("summary") or "").strip() or job.input_text.strip()
-    if not summary:
-        summary = f"Ticket für Job #{job.id}"
-    subject = str(structured_payload.get("subject") or summary).strip()
-    priority_raw = structured_payload.get("priority")
-    valid_priorities = {"low", "medium", "high", "urgent"}
-    priority: str | None = None
-    if isinstance(priority_raw, str) and priority_raw.lower() in valid_priorities:
-        priority = priority_raw.lower()
-
-    missing_fields: list[str] = []
-    raw_missing = structured_payload.get("missing_fields") or []
-    if isinstance(raw_missing, list):
-        for entry in raw_missing:
-            if isinstance(entry, str):
-                cleaned = entry.strip()
-                if cleaned and cleaned.lower() not in {"model_id"}:
-                    missing_fields.append(cleaned)
-
-    raw_actions = structured_payload.get("action_items") or []
-    action_items: list[dict[str, Any]] = []
-    if isinstance(raw_actions, list):
-        # Normalize both string and object formats to uniform structure
-        # Supports hybrid: LLM can return ["string"] or [{"title": "...", "details": "..."}]
-        for entry in raw_actions:
-            if isinstance(entry, str):
-                text = entry.strip()
-                if not text:
-                    continue
-                action_items.append(
-                    {
-                        "title": text[:80],
-                        "details": text,
-                        "suggested_by": "llm",
-                    }
-                )
-            elif isinstance(entry, dict):
-                title = str(entry.get("title") or entry.get("label") or "").strip()
-                if not title:
-                    continue
-                details_value = entry.get("details") or entry.get("description") or entry.get("text") or title
-                suggested_by = str(entry.get("suggested_by") or "llm").lower()
-                action_items.append(
-                    {
-                        "title": title[:80],
-                        "details": str(details_value),
-                        "suggested_by": suggested_by if suggested_by in ACTION_SOURCES else "llm",
-                        "status": entry.get("status") if entry.get("status") in {"open", "done"} else "open",
-                    }
-                )
-
-    claim_type = structured_payload.get("claim_type")
-    claim_amount_raw = structured_payload.get("claim_amount")
-    claim_amount: float | None = None
-    if isinstance(claim_amount_raw, (int, float)):
-        claim_amount = float(claim_amount_raw)
-    elif isinstance(claim_amount_raw, str):
-        try:
-            claim_amount = float(claim_amount_raw.replace(",", "."))
-        except ValueError:
-            claim_amount = None
-
-    if priority is None:
-        priority = _derive_priority(claim_type, claim_amount, missing_fields)
-
-    claimant_name = structured_payload.get("claimant_name")
-    policy_number = structured_payload.get("policy_number")
-
-    # Markiere wenn kritische Felder fehlen (3+)
-    critical_fields = {"claimant_name", "policy_number", "claim_date", "incident_date", "claim_type"}
-    missing_critical_count = 0
-    for field in critical_fields:
-        value = structured_payload.get(field) if field in critical_fields else None
-        if not value or (isinstance(value, str) and not value.strip()):
-            missing_critical_count += 1
-    has_missing_critical = missing_critical_count >= 3
-
-    return {
-        "subject": subject or summary,
-        "summary": summary,
-        "ticket_id": structured_payload.get("ticket_id"),
-        "claimant_name": claimant_name,
-        "claimant_email": structured_payload.get("claimant_email"),
-        "claimant_phone": structured_payload.get("claimant_phone"),
-        "description": structured_payload.get("description") or job.input_text,
-        "priority": priority,
-        "status": "todo",
-        "policy_number": policy_number,
-        "claim_type": claim_type,
-        "claim_date": structured_payload.get("claim_date"),
-        "incident_date": structured_payload.get("incident_date"),
-        "incident_location": structured_payload.get("incident_location"),
-        "claim_amount": claim_amount,
-        "missing_fields": missing_fields,
-        "has_missing_critical_fields": has_missing_critical,
-        "action_items": action_items,
-        "next_steps": structured_payload.get("next_steps"),
-        "created_timestamp": structured_payload.get("created_timestamp"),
-        "source_job_id": job.id,
-        "source_model_id": job.model_id,
-        "raw_payload": structured_payload,
-    }
-
-router = APIRouter(prefix="/jobs", tags=["jobs"])
+class IngestRequest(BaseModel):
+    use_case: str | int = Field(description="ID oder Kürzel des Use-Cases")
+    text: str = Field(min_length=1, max_length=200_000)
+    subject: Optional[str] = None
+    sender_email: Optional[str] = None
+    sender_name: Optional[str] = None
+    message_id: Optional[str] = None
+    in_reply_to: Optional[str] = None
+    model_id: Optional[str] = None
 
 
-class JobSummary(BaseModel):
-    id: int
-    model_id: str
-    model_display_name: str
-    status: JobStatus
-    created_at: datetime
-    started_at: Optional[datetime]
-    completed_at: Optional[datetime]
-    submitted_at: Optional[datetime]
+def get_job_for(session, tenant_id: int, job_id: int) -> Job:
+    job = session.get(Job, job_id)
+    if job is None or job.tenant_id != tenant_id:
+        raise HTTPException(404, "Vorgang nicht gefunden")
+    return job
 
 
-class JobDetail(JobSummary):
-    result_json: Optional[dict]
-    error_message: Optional[str]
-    target_status: Optional[str]
-    target_reference: Optional[str]
+def deliveries_for(session, job_id: int) -> list[Delivery]:
+    return list(session.exec(select(Delivery).where(Delivery.job_id == job_id).order_by(Delivery.id)).all())
 
 
-class JobSubmitResponse(BaseModel):
-    job: JobDetail
-    target_response: Optional[dict]
-
-
-def _serialize_job(job: Job) -> JobDetail:
-    return JobDetail(
-        id=job.id,
-        model_id=job.model_id,
-        model_display_name=job.model_display_name,
-        status=job.status,
-        created_at=job.created_at,
-        started_at=job.started_at,
-        completed_at=job.completed_at,
-        submitted_at=job.submitted_at,
-        result_json=job.result_json,
-        error_message=job.error_message,
-        target_status=job.target_status,
-        target_reference=job.target_reference,
-    )
-
-
-@router.get("/", response_model=list[JobSummary], summary="List latest jobs")
-async def list_jobs(limit: int = 25) -> list[JobSummary]:
-    with get_session() as session:
-        jobs = job_crud.list_jobs(session, limit=limit)
-        return [
-            JobSummary(
-                id=job.id,
-                model_id=job.model_id,
-                model_display_name=job.model_display_name,
-                status=job.status,
-                created_at=job.created_at,
-                started_at=job.started_at,
-                completed_at=job.completed_at,
-                submitted_at=job.submitted_at,
-            )
-            for job in jobs
-        ]
-
-
-@router.get("/{job_id}", response_model=JobDetail, summary="Fetch job details")
-async def get_job(job_id: int) -> JobDetail:
-    with get_session() as session:
-        job = job_crud.get_job(session, job_id)
-        if job is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-        return _serialize_job(job)
-
-
-@router.post(
-    "/{job_id}/submit",
-    response_model=JobSubmitResponse,
-    summary="Submit completed job to the target ticket system",
-)
-async def submit_job(job_id: int) -> JobSubmitResponse:
-    with get_session() as session:
-        job = job_crud.get_job(session, job_id)
-        if job is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-        if job.status != JobStatus.COMPLETED or job.result_json is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Job is not completed yet or missing result",
-            )
-
-        structured_payload = job.result_json
-
-    if settings.target_api_base_url is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Target API base URL is not configured",
-        )
-
+@router.post("/ingest", status_code=202, summary="Mail einliefern (API-Key oder Login)")
+def ingest(body: IngestRequest, principal: CurrentPrincipal, session: DbSession) -> dict:
+    use_case = find_use_case(session, principal.tenant_id, body.use_case)
     try:
-        ticket_payload = _prepare_ticket_payload(job, structured_payload)
-        target_response = await submit_ticket(ticket_payload)
-    except TargetAPIError as exc:
-        with get_session() as session:
-            job_crud.mark_job_submitted(
-                session,
-                job_id,
-                status="failed",
-                response_payload={"error": str(exc)},
-            )
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
-        ) from exc
-
-    reference = None
-    if isinstance(target_response, dict):
-        reference = str(target_response.get("id") or target_response.get("ticket_id") or "") or None
-
-    with get_session() as session:
-        job = job_crud.mark_job_submitted(
+        job = create_job(
             session,
-            job_id,
-            status="submitted",
-            reference=reference,
-            response_payload=target_response if isinstance(target_response, dict) else None,
+            tenant_id=principal.tenant_id,
+            use_case=use_case,
+            text=body.text,
+            model_id=body.model_id,
+            subject=body.subject,
+            sender_email=body.sender_email,
+            sender_name=body.sender_name,
+            message_id=body.message_id,
+            in_reply_to=body.in_reply_to,
+            source="api" if principal.api_key else "admin",
         )
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except DuplicateMessage as exc:
+        raise HTTPException(409, {"message": str(exc), "job_id": exc.job_id}) from exc
+    return {"job_id": job.id, "status": job.status, "use_case_version": job.use_case_version}
 
-    return JobSubmitResponse(job=_serialize_job(job), target_response=target_response)
+
+@router.get("/jobs")
+def list_jobs(
+    principal: ReviewerPrincipal,
+    session: DbSession,
+    status: Optional[list[JobStatus]] = Query(default=None),
+    use_case_id: Optional[int] = None,
+    q: Optional[str] = None,
+    limit: int = Query(default=50, le=200),
+    offset: int = 0,
+) -> dict:
+    query = select(Job).where(Job.tenant_id == principal.tenant_id)
+    if status:
+        query = query.where(Job.status.in_(status))
+    if use_case_id:
+        query = query.where(Job.use_case_id == use_case_id)
+    if q:
+        like = f"%{q}%"
+        query = query.where(or_(Job.subject.ilike(like), Job.sender_email.ilike(like), Job.input_text.ilike(like)))
+    rows = session.exec(query.order_by(Job.id.desc()).offset(offset).limit(limit + 1)).all()
+    return {"items": [job_summary(j) for j in rows[:limit]], "has_more": len(rows) > limit}
+
+
+@router.get("/jobs/overview", summary="Anzahl Vorgänge je Status")
+def overview(principal: ReviewerPrincipal, session: DbSession) -> dict:
+    statuses = session.exec(select(Job.status).where(Job.tenant_id == principal.tenant_id)).all()
+    return {"by_status": dict(Counter(s.value for s in statuses)), "total": len(statuses)}
+
+
+@router.get("/jobs/{job_id}")
+def get_job(job_id: int, principal: CurrentPrincipal, session: DbSession) -> dict:
+    job = get_job_for(session, principal.tenant_id, job_id)
+    return job_detail(job, deliveries_for(session, job.id))
+
+
+@router.post("/jobs/{job_id}/retry", summary="Verarbeitung neu starten")
+def retry_job(job_id: int, principal: ReviewerPrincipal, session: DbSession) -> dict:
+    job = get_job_for(session, principal.tenant_id, job_id)
+    if job.status not in (JobStatus.FAILED, JobStatus.NEEDS_REVIEW, JobStatus.REJECTED):
+        raise HTTPException(409, "Nur fehlgeschlagene, abgelehnte oder offene Vorgänge lassen sich neu verarbeiten")
+    requeue_job(session, job)
+    audit_principal(session, principal, "job.requeued", target_type="job", target_id=job.id)
+    return job_summary(job)
+
+
+@router.post("/deliveries/{delivery_id}/retry", summary="Zustellung erneut versuchen")
+def retry(delivery_id: int, principal: ReviewerPrincipal, session: DbSession) -> dict:
+    delivery = session.get(Delivery, delivery_id)
+    if delivery is None or delivery.tenant_id != principal.tenant_id:
+        raise HTTPException(404, "Zustellung nicht gefunden")
+    retry_delivery(session, delivery)
+    audit_principal(session, principal, "delivery.retried", target_type="delivery", target_id=delivery.id,
+                    details={"job_id": delivery.job_id})
+    return {"ok": True}
