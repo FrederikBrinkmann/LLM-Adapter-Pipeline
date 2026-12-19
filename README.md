@@ -1,114 +1,184 @@
-# LLM-Adapter-Pipeline
-Modellagnostische LLM-Pipeline, die unstrukturierte Versicherungs-E-Mails in ein JSON überführt und an eine Ticket-API übergibt. Fokus: strukturierte Ausgaben, Validierung, Mapping, reproduzierbare Evaluation.
+# Inbound Lab
 
-## Setup (einmalig)
-- `./scripts/setup.sh` legt `.venv` an, installiert Python-Dependencies und Node-Pakete (falls npm vorhanden).
-- `.env` optional füllen (z. B. API-Keys, Model-Liste, Target-URL).
+Aus eingehenden E-Mails werden strukturierte Vorgänge. Die Pipeline erkennt die Art der Mail, liest die
+Felder aus, die ein Kunde braucht, belegt jede Angabe mit der Stelle in der Mail, bewertet die
+Sicherheit und schickt das Ergebnis an das System des Kunden. Was unsicher ist, landet in einer
+Prüf-Warteschlange, statt still falsch durchzugehen.
 
-## Start: Pipeline-Stack (Backend + Worker + Pipeline-Frontend)
-- Alles auf einmal: `./scripts/dev.sh` (Ports: API 8000, Frontend 5173). Stoppen mit `CTRL+C`.
-- Manuell:
-  - `source .venv/bin/activate && uvicorn backend.app.main:app --reload --reload-dir backend/app`
-  - `source .venv/bin/activate && python worker/run_worker.py`
-  - `cd frontend && npm run dev -- --host --port 5173`
+Mandantenfähig: Jeder Kunde hat eigene Use-Cases, Zielsysteme, Postfächer und Benutzer.
 
-## Start: Ticket-Stack (Ticket-Service + Ticket-Frontend)
-- Alles auf einmal: `./scripts/dev_tickets.sh` (Ports: Ticket-Service 9000, Ticket-UI 5174). Stoppen mit `CTRL+C`.
-- Manuell:
-  - `source .venv/bin/activate && uvicorn ticket_service.main:app --reload --port 9000`
-  - `cd ticket_frontend && npm run dev -- --host --port 5174`
-
-## E-Mail-Ingest (optional)
-- Script: `python scripts/mail_ingest.py` pollt ein IMAP-Postfach und legt Mails via `POST /ingest/` als Jobs an.
-- Env-Variablen (Beispiel in `.env`):
-  - `MAIL_IMAP_HOST`, `MAIL_IMAP_USER`, `MAIL_IMAP_PASSWORD` (erforderlich)
-  - `MAIL_IMAP_PORT=993`, `MAIL_IMAP_FOLDER=INBOX`, `MAIL_POLL_INTERVAL=30`
-  - `MAIL_API_BASE=http://127.0.0.1:8000`, `MAIL_MODEL_ID=<optional>`
--.env-Beispiel:
-```bash
-MAIL_IMAP_HOST=imap.example.com
-MAIL_IMAP_USER=support@example.com
-MAIL_IMAP_PASSWORD=...
-MAIL_IMAP_FOLDER=INBOX
-MAIL_API_BASE=http://127.0.0.1:8000
-MAIL_POLL_INTERVAL=30
-MAIL_MODEL_ID=gpt-4o-mini
+```
+IMAP-Postfach ─┐                         ┌─ sicher ──► Zielsystem (REST / Webhook / Demo)
+               ├─► Job ─► Klassifizieren ─► Auslesen ─► Bewerten ─┤
+POST /ingest ──┘                         └─ unsicher ─► Prüfung ─► Freigabe ─► Zielsystem
 ```
 
-## Auto-Submit (optional)
-- `LLM_PIPELINE_AUTO_SUBMIT_ENABLED=true` schaltet automatisches Submit fertig verarbeiteter Jobs ein (Worker ruft `/jobs/{id}/submit` auf).
-- `LLM_PIPELINE_AUTO_SUBMIT_ALLOW_MISSING_FIELDS` (default false) steuert, ob Jobs mit `missing_fields` trotzdem submitted werden.
-- `LLM_PIPELINE_AUTO_SUBMIT_API_BASE` (default `http://127.0.0.1:8000`) legt fest, wohin der Worker den Submit-Call sendet.
-- Voraussetzung: Ticket-Target konfiguriert (`LLM_PIPELINE_TARGET_API_BASE_URL`), sonst wird Submit übersprungen.
+## Schnellstart
 
-## Datenablage
-- Tickets: `data/tickets_store.json` (leer ausgeliefert, keine Auto-Seeds). Datei löschen, um den Ticket-Bestand zu resetten.
-- Pipeline-Jobs: `data/pipeline.db` (SQLite, wird beim Start neu angelegt, falls gelöscht).
+### Lokal ohne Docker
 
-## API-Überblick
-- `POST /ingest/` – erstellt einen neuen Job (Text + optional ausgewähltes Modell) und liefert `job_id` sowie den initialen Status (`queued`).
-- `GET /jobs/{job_id}` – liefert den aktuellen Status, Timestamps, Fehlermeldungen sowie – nach erfolgreicher Verarbeitung – das strukturierte Ergebnis.
-- `POST /jobs/{job_id}/submit` – sendet ein abgeschlossenes Ergebnis an das konfigurierte Ticketsystem und speichert Referenz/Antwort in der Datenbank.
-- `GET /models/` – listet alle registrierten LLM-Adapter inklusive Default-Markierung.
-
-Die SQLite-Datenbank liegt standardmäßig unter `data/pipeline.db`. Sie enthält die `jobs`-Tabelle (Status, Modell, Ergebnis, Target-Response). Über die Umgebungsvariable `LLM_PIPELINE_DATABASE_URL` kannst du z. B. auf Postgres wechseln; `LLM_PIPELINE_DATABASE_PATH` steuert die lokale SQLite-Datei.
-
-## LLM-Konfiguration
-Die verfügbaren Modelle werden über Umgebungsvariablen bzw. `.env`-Datei gesteuert. In `backend/app/llm/model_config.py` sind alle bekannten Modelle hinterlegt, während die providerweiten Default-Parameter (Temperatur, Token-Limits etc.) in `backend/app/llm/model_spec.py` zentral gepflegt werden. Aktiviere sie per ID-Liste:
 ```bash
-export LLM_PIPELINE_LLM_MODEL_IDS='["llama3", "gpt-4o-mini"]'
-export LLM_PIPELINE_LLM_DEFAULT_MODEL="llama3"
+scripts/setup.sh
 ```
-Feintuning pro Modell erfolgt über Overrides, z. B. um `max_output_tokens` oder `temperature` anzupassen:
+
 ```bash
-export LLM_PIPELINE_LLM_MODEL_OVERRIDES='{
-  "gpt-4o-mini": {
-    "parameters": {"max_output_tokens": 700, "temperature": 0.2}
-  }
-}'
+scripts/dev.sh
 ```
-Die Registry lässt sich erweitern, indem du in `model_config.py` weitere Einträge ergänzt und – falls nötig – einen passenden Adapter unter `backend/app/llm/` implementierst.
 
-## Target-Ticketsystem konfigurieren
-Setze folgende Variablen, damit `POST /jobs/{job_id}/submit` dein Ticket-Backend (Standard: interner Ticket-Service auf Port 9000) anspricht:
+Danach:
+
+| Oberfläche | Adresse |
+|---|---|
+| Admin | http://localhost:5173 |
+| Demo-Zielsystem | http://localhost:5174 |
+| API-Doku | http://localhost:8000/docs |
+
+Die Zugangsdaten der Demo stehen in `data/demo_credentials.txt`. Ohne `LLM_PIPELINE_OPENAI_API_KEY` in
+der `.env` läuft alles mit dem Mock-Modell. Es spielt für die Beispielmails aufgezeichnete Antworten ab.
+Das ist schnell, braucht kein Netz und liefert immer dasselbe Ergebnis.
+
+### Mit Docker (Postgres)
+
 ```bash
-export LLM_PIPELINE_TARGET_API_BASE_URL="http://127.0.0.1:9000"   # Basis-URL deines Ticket-Backends
-export LLM_PIPELINE_TARGET_API_TICKETS_PATH="/tickets"           # optionaler Pfad
-export LLM_PIPELINE_TARGET_API_TOKEN="<optional-bearer-token>"
-export LLM_PIPELINE_TARGET_TIMEOUT_SECONDS=10
+cp .env.example .env    # Schlüssel eintragen, Befehle zum Erzeugen stehen in der Datei
+docker compose up -d --build
+docker compose exec backend cat /app/data/demo_credentials.txt
 ```
-Der Aufruf erfolgt via HTTPX, Antwort und Referenz werden im Job gespeichert (Felder `target_status`, `target_reference`, `target_response`). Ohne konfigurierte URL antwortet der Endpoint mit HTTP 503.
 
-## Ticket-Service (Insurance Claims)
-Unter `ticket_service/` liegt ein kleines FastAPI-Projekt, das Tickets in `data/tickets_store.json` persistiert und typische Felder für Versicherungsfälle (Status, Priorität, Action Items, fehlende Angaben, Referenz zum Pipeline-Job) verwaltet. Der Service stellt folgende Endpunkte bereit:
+Mehr dazu in [docker/README.md](docker/README.md).
 
-- `GET /tickets` – Liste aller Tickets (absteigend sortiert)
-- `POST /tickets` – neues Ticket anlegen; wird vom Frontend und vom `/jobs/{id}/submit`-Endpoint benutzt
-- `GET /tickets/{id}` – Details zu einem Ticket
-- `PATCH /tickets/{id}` – Status, Priorität, Beschreibung oder Action Items aktualisieren
+## Die Demo
 
-Der Service läuft standardmäßig auf Port 9000 und ist komplett vom Haupt-Backend getrennt. Datenspeicherung erfolgt in einer eigenen JSON-Datei, sodass du gefahrlos experimentieren oder die Daten bei Bedarf löschen kannst.
+Der Seed legt den Mandanten **Demo GmbH** mit drei Use-Cases an. Zu jedem gibt es fünf Beispielmails
+im Playground:
 
-## Frontends
-- Pipeline-Frontend (`frontend/`, Port 5173): Modelle wählen, Jobs anlegen, Status pollend anzeigen, Abschluss an Ticketsystem senden. Link zum Ticket-Dashboard per `VITE_TICKETS_UI_URL` konfigurierbar (Default `http://127.0.0.1:5174`).
-- Ticket-Frontend (`ticket_frontend/`, Port 5174): Direkt gegen den Ticket-Service (`VITE_TICKETS_API_BASE_URL`, Default `http://127.0.0.1:9000`), zeigt/ändert Tickets und Action Items.
+| Use-Case | Kategorien | Ziel |
+|---|---|---|
+| Versicherung · Schadenmeldung | Sachschaden, Personenschaden, Haftpflicht, Sonstiges | Sammlung `schaeden` |
+| Kundenservice | Sendungsstatus, Reklamation, Rückfrage, Kündigung, Sonstiges | Sammlung `tickets` |
+| Bestellung ins ERP | Bestellung (mit Positionen), Bestelländerung, Angebotsanfrage | `auftraege`, Anfragen in `crm_leads` |
 
-## CORS-Konfiguration
-Standardmäßig erlaubt das Backend Anfragen von `http://localhost`, `http://localhost:3000`, `http://localhost:5173` sowie den entsprechenden `127.0.0.1`-Varianten. Weitere Origins können über `LLM_PIPELINE_BACKEND_CORS_ORIGINS` (kommagetrennt) gesetzt werden.
+Ein guter Ablauf für eine Vorführung:
+1. Im **Playground** ein Beispiel laden und auswerten. Die Felder erscheinen mit markierter Belegstelle und Sicherheit.
+2. Eine Mail per API einliefern (siehe unten). Ist sie sicher, erscheint sie Sekunden später im **Demo-Zielsystem**.
+3. Eine unsichere Mail einliefern, z. B. „Sturz auf Glatteis“ ohne Police. Sie landet in der **Prüfung**. Dort das Feld ergänzen und freigeben.
+4. Im **Use-Case-Editor** ein Feld oder eine Regel ändern und das unter „Testen“ sofort ausprobieren.
 
-## LLM-Ausgabe (Insurance Ticket-Schema)
-Der LLM-Adapter soll JSON mit folgenden Schlüsseln liefern:
-- `ticket_id` (Pflicht, String)
-- `summary` (Pflicht), optional `subject`
-- `claimant_name`, `claimant_email`, `claimant_phone` (optional)
-- `description` (optional)
-- `priority`: `low|medium|high|urgent` (Pflicht)
-- `policy_number` (optional)
-- `claim_type`: `damage|medical|liability|death|other` (Pflicht)
-- `claim_date`, `incident_date` (optional, YYYY-MM-DD)
-- `incident_location` (optional)
-- `claim_amount` (optional, Zahl)
-- `missing_fields`: nur echte Lücken (z. B. `policy_number`, `incident_date`)
-- `action_items`: konkrete nächste Schritte (Strings oder Objekte)
-- `next_steps` (Pflicht, String)
-- `created_timestamp` (Pflicht, ISO-8601)
+## Einen Kunden einrichten
+
+1. **Mandant anlegen** (Superadmin, Seite „Mandanten“), optional gleich mit erstem Admin.
+2. **Zielsystem anlegen** („Zielsysteme“):
+   - **REST-API**: Methode, URL, Header und Anmeldung (Bearer, Basic, API-Key-Header oder OAuth2 Client Credentials). Dazu die Erfolgscodes und optional der Pfad zur Vorgangsnummer in der Antwort.
+   - **Webhook**: Die Pipeline schickt einen signierten POST an eine URL des Kunden, siehe [docs/webhook.md](docs/webhook.md).
+   - **Demo-System**: das eingebaute Zielsystem für Vorführungen.
+   - Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt. „Testen“ schickt ein Probe-Payload.
+3. **Use-Case anlegen** („Use-Cases“): leer oder als Kopie einer Vorlage.
+   - Kategorien mit Beschreibung und typischen Wörtern.
+   - Felder mit Typ, Pflicht und Beschreibung für das Modell. Bei Listen (z. B. Bestellpositionen) gibt es Spalten je Position.
+   - Prioritätsregeln, z. B. `claim_amount ≥ 50000 → Dringend`.
+   - Zielsysteme je Kategorie.
+   - Prüfschwelle und „immer prüfen“.
+   - **Mapping**: eine JSON-Vorlage mit Platzhaltern. Sie legt fest, wie das Payload fürs Zielsystem aussieht. Die Live-Vorschau zeigt das Ergebnis.
+   - Jedes Speichern erzeugt eine neue Version. Jeder Vorgang merkt sich seine Version.
+4. **Mail-Eingang**: ein IMAP-**Postfach** pro Use-Case oder ein **API-Key** für `POST /ingest`.
+5. **Benutzer** anlegen. *Admins* richten ein, *Prüfer* arbeiten die Warteschlange ab.
+
+Sonderwünsche, die das Formular nicht abdeckt, gehen über die JSON-Ansicht des Use-Case-Editors. Für
+eine neue Art von Zielsystem kommt ein Typ in `backend/app/connectors/` dazu. Die Pipeline bleibt dabei
+unverändert.
+
+### Mapping
+
+```json
+{
+  "title": "{{ summary }}",
+  "priority": "{{ priority }}",
+  "customer": { "number": "{{ fields.customer_number }}", "email": "{{ email.sender_email }}" },
+  "lines": "{{ fields.positions }}",
+  "queue": "{{ {'complaint': 'Reklamation'}.get(category, 'Support') }}"
+}
+```
+
+- Ein Platzhalter allein behält den Typ. Zahlen bleiben Zahlen, Listen bleiben Listen.
+- Verfügbar sind:
+  - `summary`, `category`, `category_label`, `priority`, `confidence`
+  - `fields.*` und `missing_fields`
+  - `email.subject`, `email.sender_email`, `email.sender_name`, `email.message_id`
+  - `job.id`, `use_case.slug`
+- Gerendert wird in einer Jinja-Sandbox.
+
+### Mail per API einliefern
+
+```bash
+curl -X POST http://localhost:5173/api/ingest \
+  -H "X-API-Key: ilab_..." -H "Content-Type: application/json" \
+  -d '{"use_case": "kundenservice", "subject": "Wo bleibt mein Paket?", "sender_email": "kunde@example.org", "text": "..."}'
+```
+
+Die Antwort ist `202` mit `job_id`. Den Status gibt es unter `GET /api/jobs/{job_id}`. Liefert jemand
+dieselbe `message_id` zweimal, antwortet die API mit `409`, es entsteht also nichts doppelt.
+
+## Wie die Sicherheit entsteht
+
+1. **Klassifizieren**: Das Modell wählt eine Kategorie und gibt dazu hoch, mittel oder niedrig an.
+2. **Auslesen** nach dem Schema der Kategorie. Pro Feld kommen ein Wert, ein wörtliches Zitat als Beleg und eine Selbsteinschätzung. Das Schema wird aus den Felddefinitionen erzeugt und im strikten JSON-Modus erzwungen.
+3. **Bewerten**:
+   - Ein Beleg zählt nur, wenn das Zitat wirklich in der Mail steht. Der Vergleich ist tolerant gegenüber Leerzeichen und Tippfehlern.
+   - Werte werden nach Typ geprüft und normalisiert, z. B. „4.800 €“ → 4800 und „14.12.2026“ → 2026-12-14.
+   - Die Sicherheit des Vorgangs ist das Minimum aus Klassifikation und Pflichtfeldern.
+4. **Prüfung**, wenn mindestens einer dieser Gründe zutrifft:
+   - die Sicherheit liegt unter der Schwelle
+   - ein Pflichtfeld fehlt, oder ein Wert ist ungültig
+   - die Kategorie verlangt „immer prüfen“, oder es ist kein Zielsystem hinterlegt
+   - das Mapping schlägt fehl
+5. Korrekturen in der Prüfung werden gespeichert. Die Statistik des Use-Cases zeigt pro Feld, wie oft korrigiert wurde.
+
+## Sprachmodelle
+
+| ID | Anbieter | Hinweis |
+|---|---|---|
+| `gpt-5.2`, `gpt-5-mini`, … | OpenAI | `LLM_PIPELINE_OPENAI_API_KEY` |
+| `mistral-large`, `mistral-small` | Mistral (EU) | `MISTRAL_API_KEY` |
+| `ionos-llama-3.3-70b` | IONOS AI Model Hub (DE) | `IONOS_AI_TOKEN`, Endpunkt vor Produktivbetrieb prüfen |
+| `llama3.1:8b` u. a. | Ollama, lokal | experimentell, das strikte Schema schaffen kleine Modelle oft nicht |
+| `mock` | eingebaut | Aufnahmen und Heuristik, für Tests und Demo ohne Netz |
+
+- Freigegeben werden die Modelle über `LLM_PIPELINE_LLM_MODEL_IDS`.
+- Jeder Use-Case und jedes Postfach kann ein eigenes Modell wählen.
+- Weitere OpenAI-kompatible Endpunkte gehen über `LLM_PIPELINE_LLM_MODEL_OVERRIDES` (siehe `backend/app/llm/model_config.py`).
+- `LLM_PIPELINE_LLM_RECORD_DIR` speichert echte Antworten als neue Aufnahmen für den Mock.
+
+## Entwicklung
+
+```bash
+.venv/bin/pytest                      # 52 Tests, SQLite + Mock, ohne Netz
+.venv/bin/ruff check backend worker tests
+cd frontend && npm run build
+```
+
+```bash
+python -m evaluation.runner --use-case all --models gpt-5.2 --limit 20
+```
+
+Der zweite Befehl ist die Auswertung gegen die Gold-Daten. Sie braucht einen API-Key, siehe
+[evaluation/README.md](evaluation/README.md).
+
+Neue Datenbankmigration nach einer Modelländerung:
+
+```bash
+cd backend && python -m alembic -c alembic.ini revision --autogenerate -m "beschreibung"
+```
+
+| Ordner | Inhalt |
+|---|---|
+| `backend/app/usecases/` | Use-Case-Profil, Schema-Erzeugung, Regeln, Mapping |
+| `backend/app/pipeline/` | Klassifizieren, Auslesen, Belegprüfung, Bewertung |
+| `backend/app/connectors/` | REST, Webhook, Demo |
+| `backend/app/services/` | Jobs, Zustellung, Mail-Ingest |
+| `backend/app/routes/` | API (OpenAPI unter `/docs`, Export in `docs/openapi.json`) |
+| `backend/app/demo/` | Demo-Use-Cases, Beispielmails, Seed |
+| `worker/` | Job- und Zustell-Worker, IMAP-Abruf |
+| `frontend/` | Admin-Frontend |
+| `ticket_service/`, `ticket_frontend/` | Demo-Zielsystem |
+| `evaluation/` | Gold-Daten und Auswertung |
+| `website/` | Produktseite raum5.tech/inbound |
