@@ -39,8 +39,10 @@ PASSWORD = "demo-password-123"
 
 @pytest.fixture(autouse=True)
 def fresh_db():
+    db_session.engine.dispose()
     SQLModel.metadata.drop_all(db_session.engine)
     SQLModel.metadata.create_all(db_session.engine)
+    db_session.engine.dispose()
     initialize_models()
     yield
 

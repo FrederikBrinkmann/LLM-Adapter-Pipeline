@@ -21,6 +21,10 @@ def _make_engine(url: str) -> Engine:
         kwargs["connect_args"] = {"check_same_thread": False}
     else:
         kwargs["pool_pre_ping"] = True
+        if "+psycopg" in url:
+            # Keine serverseitig vorbereiteten Abfragen: verträgt sich mit PgBouncer und mit
+            # Schemaänderungen (Migrationen) bei offenen Verbindungen im Pool
+            kwargs["connect_args"] = {"prepare_threshold": None}
     created = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 
