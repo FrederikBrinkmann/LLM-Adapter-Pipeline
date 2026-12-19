@@ -102,7 +102,7 @@ def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail) -> int |
             tenant_id=mailbox.tenant_id,
             use_case=use_case,
             text=mail.text,
-            model_id=mailbox.model_id,
+            model_id=mailbox.model_id or None,
             subject=mail.subject,
             sender_email=mail.sender_email,
             sender_name=mail.sender_name,

@@ -337,7 +337,9 @@ def reevaluate(session: Session, job: Job, overrides: dict[str, Any], category: 
         }
     for name, value in overrides.items():
         base = raw_fields.get(name, {"evidence": None})
-        raw_fields[name] = {"value": value, "evidence": base.get("evidence"), "confidence": "high", "corrected": True}
+        # Der alte Beleg passt nur, wenn der Wert unverändert bestätigt wurde
+        evidence = base.get("evidence") if value == base.get("value") else None
+        raw_fields[name] = {"value": value, "evidence": evidence, "confidence": "high", "corrected": True}
     classification = {
         "category": category or job.category,
         "confidence_value": 1.0 if category else stored.get("classification_confidence", 0.45),
