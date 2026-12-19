@@ -214,3 +214,8 @@ __marimo__/
 .cursorrules
 .windsurfrules
 .clinerules
+# Lokale Zugangsdaten und macOS-Dateien
+.env.*
+!.env.example
+!.env.*.example
+.DS_Store
