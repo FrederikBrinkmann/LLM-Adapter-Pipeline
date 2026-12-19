@@ -27,6 +27,8 @@ function Routed() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
+        <Route path="inbox" element={<Review />} />
+        <Route path="demo" element={<Navigate to="/playground" replace />} />
         <Route path="review" element={<Review />} />
         <Route path="review/:id" element={<ReviewDetail />} />
         <Route path="jobs" element={<Jobs />} />

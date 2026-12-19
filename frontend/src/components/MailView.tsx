@@ -1,4 +1,4 @@
-// Zeigt den Mailtext und markiert die Belegstellen der ausgelesenen Felder.
+// Mailtext mit markierten Belegstellen der ausgelesenen Felder.
 import { Fragment, useEffect, useRef } from "react";
 import type { FieldResult } from "../api";
 
@@ -7,11 +7,16 @@ interface Props {
   fields?: Record<string, FieldResult>;
   active?: string | null;
   onSelect?: (field: string) => void;
+  onHover?: (field: string | null) => void;
   subject?: string | null;
   sender?: string | null;
+  /** Nur diese Felder markieren (Vorführmodus); undefined = alle */
+  revealed?: string[];
+  labels?: Record<string, string>;
+  boxed?: boolean;
 }
 
-export function MailView({ text, fields = {}, active, onSelect, subject, sender }: Props) {
+export function MailView({ text, fields = {}, active, onSelect, onHover, subject, sender, revealed, labels = {}, boxed }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   // Nicht überlappende Spannen, sortiert; bei Überlappung gewinnt die frühere
   const spans = Object.entries(fields)
@@ -30,7 +35,8 @@ export function MailView({ text, fields = {}, active, onSelect, subject, sender 
 
   useEffect(() => {
     if (!active || !ref.current) return;
-    ref.current.querySelector(`mark[data-field="${active}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    const mark = ref.current.querySelector(`mark[data-field="${CSS.escape(active)}"]`);
+    mark?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [active]);
 
   return (
@@ -41,16 +47,25 @@ export function MailView({ text, fields = {}, active, onSelect, subject, sender 
           {subject && <><dt>Betreff</dt><dd><b>{subject}</b></dd></>}
         </dl>
       )}
-      <div className="mail" ref={ref}>
-        {parts.map((part, i) =>
-          part.name ? (
-            <mark key={i} data-field={part.name} title={part.name} className={active === part.name ? "active" : ""} onClick={() => onSelect?.(part.name!)}>
+      <div className={`mail ${boxed ? "boxed" : ""}`} ref={ref}>
+        {parts.map((part, i) => {
+          if (!part.name) return <Fragment key={i}>{part.text}</Fragment>;
+          const shown = !revealed || revealed.includes(part.name);
+          const isNew = revealed && revealed[revealed.length - 1] === part.name;
+          return (
+            <mark
+              key={i}
+              data-field={part.name}
+              title={shown ? labels[part.name] ?? part.name : undefined}
+              className={[!shown && "dim", active === part.name && "active", isNew && "pop"].filter(Boolean).join(" ")}
+              onClick={() => shown && onSelect?.(part.name!)}
+              onMouseEnter={() => shown && onHover?.(part.name!)}
+              onMouseLeave={() => onHover?.(null)}
+            >
               {part.text}
             </mark>
-          ) : (
-            <Fragment key={i}>{part.text}</Fragment>
-          ),
-        )}
+          );
+        })}
       </div>
     </div>
   );

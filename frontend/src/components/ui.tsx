@@ -46,10 +46,11 @@ export function useAction() {
   return { busy, error, setError, run };
 }
 
-export function PageHead({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, sub, crumb, children }: { title: ReactNode; sub?: ReactNode; crumb?: ReactNode; children?: ReactNode }) {
   return (
     <div className="page-head">
       <div>
+        {crumb && <div className="crumb">{crumb}</div>}
         <h1>{title}</h1>
         {sub && <p className="sub">{sub}</p>}
       </div>
@@ -67,8 +68,8 @@ export function Loading({ label = "Lädt …" }: { label?: string }) {
   return <div className="row muted"><span className="spinner" /> {label}</div>;
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="empty">{children}</div>;
+export function Empty({ children, title, action }: { children?: ReactNode; title?: ReactNode; action?: ReactNode }) {
+  return <div className="empty">{title && <b>{title}</b>}{children && <span>{children}</span>}{action}</div>;
 }
 
 const STATUS_KIND: Record<string, string> = {
@@ -92,14 +93,14 @@ export function ReasonBadges({ reasons }: { reasons: string[] }) {
 
 export function confidenceColor(value: number | null | undefined): string {
   if (value === null || value === undefined) return "var(--line)";
-  if (value >= 0.85) return "var(--ok)";
-  if (value >= 0.65) return "var(--bu)";
-  return "var(--err)";
+  if (value >= 0.85) return "var(--te)";
+  if (value >= 0.65) return "#e0b100";
+  return "var(--co)";
 }
 
 export function ConfidenceBar({ value }: { value: number | null | undefined }) {
   return (
-    <span className="conf">
+    <span className="conf" title="Sicherheit">
       <span>{formatPercent(value)}</span>
       <span className="bar"><i style={{ width: `${Math.round((value ?? 0) * 100)}%`, background: confidenceColor(value) }} /></span>
     </span>
@@ -126,9 +127,9 @@ export function Modal({ title, onClose, children, wide }: { title: ReactNode; on
   );
 }
 
-export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { key: T; label: ReactNode }[] }) {
+export function Tabs<T extends string>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: { key: T; label: ReactNode }[]; className?: string }) {
   return (
-    <div className="tabs" role="tablist">
+    <div className={`tabs ${className ?? ""}`} role="tablist">
       {items.map((item) => (
         <button key={item.key} role="tab" aria-selected={value === item.key} className={value === item.key ? "active" : ""} onClick={() => onChange(item.key)}>
           {item.label}

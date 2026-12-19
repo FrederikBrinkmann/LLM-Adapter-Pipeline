@@ -1,4 +1,4 @@
-// Felder eines Ergebnisses mit Wert, Beleg und Sicherheit; optional bearbeitbar (Prüfung).
+// Erkannte Felder mit Wert, Beleg und Sicherheit; in der Prüfung bearbeitbar.
 import type { FieldDef, FieldResult } from "../api";
 import { formatValue } from "../api";
 import { ConfidenceBar } from "./ui";
@@ -8,8 +8,11 @@ interface Props {
   defs?: FieldDef[];
   active?: string | null;
   onSelect?: (name: string) => void;
+  onHover?: (name: string | null) => void;
   edits?: Record<string, unknown>;
   onEdit?: (name: string, value: unknown) => void;
+  /** Nur diese Felder zeigen (Vorführmodus); undefined = alle */
+  revealed?: string[];
 }
 
 function toInput(value: unknown): string {
@@ -27,10 +30,30 @@ function fromInput(def: FieldDef | undefined, raw: string): unknown {
   return raw;
 }
 
-export function FieldList({ fields, defs = [], active, onSelect, edits, onEdit }: Props) {
+export function fieldOrder(fields: Record<string, FieldResult>, defs: FieldDef[]): string[] {
+  const known = new Set(defs.map((d) => d.name));
+  return [...defs.map((d) => d.name).filter((n) => n in fields), ...Object.keys(fields).filter((n) => !known.has(n))];
+}
+
+function Value({ value }: { value: unknown }) {
+  if (Array.isArray(value) && value.length && typeof value[0] === "object" && value[0] !== null) {
+    const cols = Object.keys(value[0] as object);
+    return (
+      <table className="compact" style={{ marginTop: 4, fontWeight: 400, fontSize: 13 }}>
+        <thead><tr>{cols.map((k) => <th key={k}>{k}</th>)}</tr></thead>
+        <tbody>{(value as Record<string, unknown>[]).map((row, i) => (
+          <tr key={i}>{cols.map((k) => <td key={k}>{formatValue(row[k])}</td>)}</tr>
+        ))}</tbody>
+      </table>
+    );
+  }
+  return <>{formatValue(value)}</>;
+}
+
+export function FieldList({ fields, defs = [], active, onSelect, onHover, edits, onEdit, revealed }: Props) {
   const byName = new Map(defs.map((d) => [d.name, d]));
-  const order = [...defs.map((d) => d.name).filter((n) => n in fields), ...Object.keys(fields).filter((n) => !byName.has(n))];
-  if (!order.length) return <p className="muted">Keine Felder.</p>;
+  const order = fieldOrder(fields, defs);
+  if (!order.length) return <p className="muted">Für diese Kategorie sind keine Felder festgelegt.</p>;
   return (
     <div className="fields">
       {order.map((name) => {
@@ -38,48 +61,53 @@ export function FieldList({ fields, defs = [], active, onSelect, edits, onEdit }
         const def = byName.get(name);
         const edited = edits && name in edits;
         const value = edited ? edits![name] : field.value;
-        const missing = field.required && (value === null || value === undefined || value === "");
+        const isEmpty = value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length);
+        const missing = field.required && isEmpty;
+        const linked = Boolean(field.span && field.evidence_found);
+        const hidden = revealed && !revealed.includes(name);
+        const isNew = revealed && revealed[revealed.length - 1] === name;
+        const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
         return (
-          <div key={name} className={`frow ${active === name ? "active" : ""}`} onClick={() => onSelect?.(name)}>
+          <div
+            key={name}
+            data-field={name}
+            className={["frow", linked && "linked", active === name && "active", hidden && "hidden", isNew && "enter"].filter(Boolean).join(" ")}
+            onClick={() => linked && onSelect?.(name)}
+            onMouseEnter={() => linked && onHover?.(name)}
+            onMouseLeave={() => onHover?.(null)}
+          >
             <div className="name">
               {def?.label || name}
-              {field.required && <span style={{ color: "var(--co)" }}> *</span>}
-              <small>{name}</small>
+              {field.required && <span className="req" title="Pflichtfeld">*</span>}
             </div>
-            <div>
-              {onEdit ? (
-                def?.type === "enum" ? (
-                  <select value={toInput(value)} onChange={(e) => onEdit(name, fromInput(def, e.target.value))} onClick={(e) => e.stopPropagation()}>
+            {onEdit ? (
+              <div className="val">
+                {def?.type === "enum" ? (
+                  <select value={toInput(value)} onChange={(e) => onEdit(name, fromInput(def, e.target.value))} onClick={stop}>
                     <option value="">–</option>
                     {def.enum_values?.map((v) => <option key={v} value={v}>{v}</option>)}
                   </select>
                 ) : def?.type === "list" || def?.type === "text" ? (
                   <textarea className={def.type === "list" ? "code" : ""} rows={def.type === "list" ? 5 : 2} value={toInput(value)}
-                    onChange={(e) => onEdit(name, fromInput(def, e.target.value))} onClick={(e) => e.stopPropagation()} />
+                    onChange={(e) => onEdit(name, fromInput(def, e.target.value))} onClick={stop} />
                 ) : (
                   <input value={toInput(value)} type={def?.type === "date" ? "date" : "text"}
-                    onChange={(e) => onEdit(name, fromInput(def, e.target.value))} onClick={(e) => e.stopPropagation()} />
-                )
-              ) : (
-                <div className="val">
-                  {Array.isArray(value) && value.length && typeof value[0] === "object" ? (
-                    <table className="compact">
-                      <thead><tr>{Object.keys(value[0] as object).map((k) => <th key={k}>{k}</th>)}</tr></thead>
-                      <tbody>{(value as Record<string, unknown>[]).map((row, i) => (
-                        <tr key={i}>{Object.keys(value[0] as object).map((k) => <td key={k}>{formatValue(row[k])}</td>)}</tr>
-                      ))}</tbody>
-                    </table>
-                  ) : formatValue(value)}
-                </div>
-              )}
-              {field.evidence && <div className="ev">„{field.evidence}“{!field.evidence_found && field.value != null && <span className="badge warn" style={{ marginLeft: 6 }}>Beleg nicht in der Mail</span>}</div>}
-              <div className="row" style={{ gap: 4, marginTop: 3 }}>
-                {missing && <span className="badge co">fehlt</span>}
+                    aria-label={def?.label || name}
+                    onChange={(e) => onEdit(name, fromInput(def, e.target.value))} onClick={stop} />
+                )}
+              </div>
+            ) : (
+              <div className={`val ${isEmpty ? "empty-val" : ""}`}>{isEmpty ? "nicht gefunden" : <Value value={value} />}</div>
+            )}
+            <ConfidenceBar value={edited ? 1 : field.confidence} />
+            {(missing || !field.valid || field.corrected || edited || (field.evidence && !field.evidence_found && field.value != null)) && (
+              <div className="meta">
+                {missing && <span className="badge co">Pflichtfeld fehlt</span>}
                 {!field.valid && <span className="badge err">{field.error ?? "ungültig"}</span>}
                 {(field.corrected || edited) && <span className="badge vi">korrigiert</span>}
+                {field.evidence && !field.evidence_found && field.value != null && <span className="badge warn">Beleg nicht in der Mail</span>}
               </div>
-            </div>
-            <ConfidenceBar value={edited ? 1 : field.confidence} />
+            )}
           </div>
         );
       })}
