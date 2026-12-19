@@ -1,11 +1,11 @@
 {
-  "name": "ticket-dashboard-frontend",
+  "name": "demo-target-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5174",
-    "build": "tsc -b && vite build",
+    "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview --port 4174"
   },
   "dependencies": {

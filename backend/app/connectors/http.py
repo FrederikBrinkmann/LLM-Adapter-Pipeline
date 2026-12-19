@@ -169,6 +169,15 @@ async def _send(
     return DeliveryResult(response.status_code, body, reference_from(body, reference_path))
 
 
+def _tenant_slug(tenant_id: int) -> str:
+    """Das Demo-Zielsystem ordnet Datensätze nach Mandanten-Kürzel (wie in der Demo-UI eingegeben)."""
+    from ..db import Tenant, get_session
+
+    with get_session() as session:
+        tenant = session.get(Tenant, tenant_id)
+        return tenant.slug if tenant else str(tenant_id)
+
+
 async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key: str) -> DeliveryResult:
     secrets = decrypt_secret_dict(connector.secrets_encrypted)
     base_headers = {"Content-Type": "application/json", "User-Agent": "InboundLab/1.0"}
@@ -216,7 +225,7 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
 
     if connector.type == ConnectorType.DEMO:
         cfg_d = DemoConfig.model_validate(connector.config)
-        headers = {**base_headers, "Idempotency-Key": idempotency_key, "X-Tenant": str(connector.tenant_id)}
+        headers = {**base_headers, "Idempotency-Key": idempotency_key, "X-Tenant": _tenant_slug(connector.tenant_id)}
         if settings.demo_target_token:
             headers["Authorization"] = f"Bearer {settings.demo_target_token}"
         url = f"{settings.demo_target_base_url.rstrip('/')}/collections/{cfg_d.collection}/records"

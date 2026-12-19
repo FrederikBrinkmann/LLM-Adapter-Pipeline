@@ -112,6 +112,7 @@ def test_auto_delivery_to_demo_target(client, admin_headers):
     sent = json.loads(route.calls.last.request.content)
     assert sent["policy_number"] == "VS-482913" and sent["amount"] == 4800
     assert route.calls.last.request.headers["Idempotency-Key"] == delivery["idempotency_key"]
+    assert route.calls.last.request.headers["X-Tenant"] == "demo"
 
 
 @respx.mock
