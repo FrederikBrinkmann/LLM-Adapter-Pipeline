@@ -15,15 +15,4 @@ Usage:
     python -m evaluation.report
 """
 
-from .config import CRITICAL_FIELDS, IGNORE_FIELDS
-from .metrics import EvaluationMetrics
-from .runner import EvaluationRunner
-from .report import ReportGenerator
-
-__all__ = [
-    "EvaluationMetrics",
-    "EvaluationRunner",
-    "ReportGenerator",
-    "CRITICAL_FIELDS",
-    "IGNORE_FIELDS",
-]
+# Bewusst keine Importe hier: `python -m evaluation.runner` soll ohne Nebenwirkungen starten.

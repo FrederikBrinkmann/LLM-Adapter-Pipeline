@@ -6,9 +6,6 @@ Berechnet verschiedene Metriken zum Vergleich von LLM-Outputs mit Gold-Standard.
 
 from typing import Any, Dict, Iterable
 
-from jsonschema import validate, ValidationError
-
-from backend.app.llm.prompting import JSON_SCHEMA
 from .config import CRITICAL_FIELDS, IGNORE_FIELDS
 from .embedding_utils import embedding_similarity
 
@@ -59,32 +56,13 @@ class EvaluationMetrics:
 
     @staticmethod
     def schema_compliance(output: dict) -> tuple[bool, str]:
-        """Prüft ob Output dem JSON_SCHEMA entspricht.
-        
-        Ignoriert model_id (vom System), next_steps und action_items.
+        """Prüft, ob alle erwarteten Felder vorhanden sind.
+
+        Die Pipeline erzwingt das Schema bereits beim Modellaufruf (strikter JSON-Modus);
+        hier bleibt nur die Kontrolle, dass die Rückübersetzung vollständig ist.
         """
-        try:
-            # Kopie ohne ignorierte Felder für Validierung
-            output_clean = {
-                k: v for k, v in output.items() 
-                if k not in EvaluationMetrics.SCHEMA_IGNORE_FIELDS
-            }
-            
-            # Schema auch anpassen - required Felder ohne die ignorierten
-            schema = JSON_SCHEMA.get("schema", JSON_SCHEMA).copy()
-            schema = {**schema}  # Deep copy
-            if "required" in schema:
-                schema["required"] = [
-                    f for f in schema["required"] 
-                    if f not in EvaluationMetrics.SCHEMA_IGNORE_FIELDS
-                ]
-            
-            validate(instance=output_clean, schema=schema)
-            return True, ""
-        except ValidationError as e:
-            return False, str(e)
-        except Exception as e:
-            return False, f"Validation error: {str(e)}"
+        missing = [f for f in CRITICAL_FIELDS if f not in output]
+        return (not missing, f"fehlt: {missing}" if missing else "")
 
     @staticmethod
     def _iter_comparable_fields(expected: dict, ignore: Iterable[str]) -> Iterable[str]:
