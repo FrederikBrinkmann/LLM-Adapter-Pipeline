@@ -13,7 +13,7 @@
 <meta property="og:description" content="KI-gestützte E-Mail-Verarbeitung: Anliegen erkennen, Daten strukturieren, Vorgang im Zielsystem anlegen. On-Premises oder EU-Cloud.">
 <meta property="og:url" content="https://www.example.com/">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#1a2fe6">
+<meta name="theme-color" content="#3a3ed6">
 <meta name="claude:search" content="Produktseite für eine KI-Lösung, die eingehende E-Mails in Vorgänge für Ticketsystem, CRM, ERP, Bestandssystem oder ein eigenes System verwandelt. Animiertes Schaubild im Einstieg, Anwendungsfälle nach Branche, Betrieb in eigener Infrastruktur oder EU-Cloud, Beispiel-Konfiguration, FAQ. Heller Hintergrund mit weichen Farbverläufen, Schriften Schibsted Grotesk und Source Serif 4.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -442,6 +442,64 @@ h2{font-size:clamp(44px,6.2vw,92px);line-height:.92;max-width:20ch}
 .liq{inset:-80px -10% 0;-webkit-mask-image:linear-gradient(#000 calc(100% - var(--fade)),rgba(0,0,0,.5) calc(100% - var(--fade)*.5),transparent);mask-image:linear-gradient(#000 calc(100% - var(--fade)),rgba(0,0,0,.5) calc(100% - var(--fade)*.5),transparent)}
 .noise{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--fade)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--fade)),transparent)}
 @media (max-width:900px){.hero{--fade:18vh}.hstage .scap{display:none}}
+:root{--pnoise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .26 0 0 0 0 .12 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E")}
+
+/* Ruhigere Farben, Hero ohne Rahmen */
+:root{--blue:#3a3ed6;--navy:#1d2187;--sky:#b8c1f2;--ora:#ee8a5e}
+.liq{filter:blur(52px) saturate(.88)}
+.l3{opacity:.5}
+.l1{background:#e4e8fb;opacity:.85}
+.noise{opacity:.3}
+.hero h1{text-shadow:0 .08em 14px rgba(255,255,255,.14)}
+.hstage{background:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0}
+.hstage .slane{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22)}
+.hcap{margin:6px 0 0}
+/* Brief */
+.brief{position:relative;height:300vh;background:linear-gradient(#fff 0,var(--blue) 9%,var(--blue) 91%,#fff 100%);color:#fff;isolation:isolate}
+.brief::before{content:"";position:absolute;inset:0;z-index:-1;background-image:var(--noise);background-size:220px;opacity:.28;mix-blend-mode:overlay;pointer-events:none}
+.bst{position:sticky;top:0;height:100vh;height:100svh;display:flex;align-items:center;overflow:hidden}
+.bgrid{width:100%;display:grid;grid-template-columns:1.15fr .85fr;grid-template-areas:"hd hd" "env vg";gap:24px 56px;align-items:end}
+.bhd{grid-area:hd;display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+.bhd h2{color:#fff;margin:0;max-width:14ch}
+.bsteps{display:flex;gap:18px;list-style:none;margin:0;padding:0;font:600 14px var(--t);counter-reset:b}
+.bsteps li{counter-increment:b;color:rgba(255,255,255,.5);transition:color .3s;padding-top:10px;border-top:2px solid rgba(255,255,255,.25);min-width:84px}
+.bsteps li::before{content:"0" counter(b) " ";font-weight:800}
+.bsteps li.on{color:#fff;border-top-color:#fff}
+.bwrap{grid-area:env;position:relative;justify-self:center;width:460px;height:495px}
+.envl{position:absolute;left:0;bottom:0;width:460px;height:290px;transform-origin:0 100%;perspective:1400px;filter:drop-shadow(0 30px 40px rgba(10,14,80,.35))}
+.eback,.efront,.eflap,.letter{position:absolute}
+.eback{inset:0;border-radius:3px;background:var(--pnoise),linear-gradient(#e2d3b2,#d8c7a3);background-size:220px,auto}
+.letter{left:22px;right:22px;top:12px;height:300px;z-index:2;background:var(--pnoise),#f7f3ea;background-size:220px,auto;color:var(--ink);box-shadow:0 1px 0 rgba(0,0,0,.05);will-change:transform}
+.lt{padding:20px 22px}
+.lh{display:block;font:900 46px/.9 var(--d);font-stretch:62%;text-transform:uppercase;letter-spacing:-.005em;padding-bottom:10px;border-bottom:1.5px solid var(--ink)}
+.lm{display:flex;justify-content:space-between;padding:10px 0;font:700 15px/1.15 var(--t);border-bottom:1px solid rgba(10,13,20,.25)}
+.lm small{font-weight:500;color:#5b5e66;font-size:12px}
+.lt p{margin:12px 0 10px;font:400 14px/1.55 var(--t);color:#2b2f37}
+.lt mark{background:transparent;color:inherit;border-radius:2px;padding:0 2px;transition:background .35s,color .35s;box-shadow:inset 0 -2px 0 rgba(58,62,214,.0)}
+.lt mark.on{background:var(--blue);color:#fff}
+.lsig{font:italic 400 14px var(--t);color:#5b5e66}
+.efront{inset:0;z-index:3;pointer-events:none;background:var(--pnoise),linear-gradient(170deg,#efe4cb,#e6d7b8);background-size:220px,auto;clip-path:polygon(0 0,50% 55%,100% 0,100% 100%,0 100%);border-radius:0 0 3px 3px}
+.efront svg{position:absolute;inset:0;width:100%;height:100%}
+.stamp{position:absolute;right:26px;bottom:24px;transform:rotate(-6deg);background:var(--ora);color:#fff;font:600 11px/1.2 var(--t);padding:8px 10px;text-align:left;-webkit-mask:radial-gradient(circle at 3px 3px,transparent 1.6px,#000 1.8px) -3px -3px/6px 6px;mask:radial-gradient(circle at 3px 3px,transparent 1.6px,#000 1.8px) -3px -3px/6px 6px}
+.stamp b{display:block;font:900 20px/1 var(--d);font-stretch:62%}
+.eflap{left:0;right:0;top:0;height:60%;z-index:4;transform-origin:50% 0;background:var(--pnoise),linear-gradient(#e9dcbf,#dccaa6);background-size:220px,auto;clip-path:polygon(0 0,100% 0,50% 100%);will-change:transform}
+.vg{grid-area:vg;background:#fff;color:var(--ink);border-radius:var(--r2);padding:18px 20px 8px;align-self:end;opacity:.25;transition:opacity .4s}
+.vg.on{opacity:1}
+.vgh{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1.5px solid var(--ink);font:800 15px var(--t)}
+.vgh em{font-style:normal;font:700 12px var(--t);background:var(--blue);color:#fff;padding:3px 8px;border-radius:2px}
+.vr{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.vr:last-child{border-bottom:0}
+.vr span{color:var(--mute)}
+.vr b{font-weight:700;opacity:0;transform:translateX(10px);transition:opacity .4s,transform .5s cubic-bezier(.2,.7,.2,1)}
+.vr.on b{opacity:1;transform:none}
+.vr.vs.on b{color:var(--blue)}
+@media (max-width:900px){.bgrid{grid-template-columns:1fr;grid-template-areas:"hd" "env" "vg";gap:14px}.bhd{display:block}.bhd h2{font-size:clamp(34px,9vw,52px);max-width:none}.bsteps{margin-top:12px;gap:10px}.bsteps li{min-width:0;flex:1;font-size:13px}.vg{padding:12px 14px 4px}.vr{padding:7px 0;font-size:13px}.vgh{font-size:14px;padding-bottom:8px}}
+@media (prefers-reduced-motion:reduce){.brief{height:auto}.bst{position:static;height:auto;padding:14vh 0}}
+.bgrid{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}.bwrap{max-width:100%}
+.hstage .slane{background:#fff;color:var(--ink);border-color:transparent}.hstage .slane b{color:var(--mute)}
+.l1{left:58%;top:52%;width:48%;height:28%}
+@media (max-width:900px){.bgrid{grid-template-columns:minmax(0,1fr)}.l1{left:40%;top:62%}}
+.stamp{-webkit-mask:none;mask:none;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-5px;padding:9px 11px;border-radius:2px}
 @media (prefers-reduced-motion:reduce){.liq i{animation:none}h2.kt,.big b{filter:none}}
 </style>
 </head>
@@ -479,6 +537,32 @@ h2{font-size:clamp(44px,6.2vw,92px);line-height:.92;max-width:20ch}
 <div class="calc"><div class="cin"><label for="vol">Rechnen Sie mit Ihrem Postfach<output id="vo">3.000 Mails im Monat</output></label><input type="range" id="vol" min="500" max="20000" step="500" value="3000" aria-describedby="h-calc"></div>
 <div class="cres" id="h-calc"><div><b id="hrs">250 h</b><span>gehen jeden Monat in Lesen, Zuordnen und Abtippen</span></div><div><b id="fte">1,6</b><span>Vollzeitstellen, gerechnet mit 160 Arbeitsstunden im Monat</span></div></div></div>
 <p class="note">Beispielwerte, vor dem Livegang durch Messwerte ersetzen.</p>
+</section>
+
+<section class="brief" id="brief" aria-labelledby="h-brief">
+<div class="bst">
+<div class="wrap bgrid">
+<div class="bhd"><h2 id="h-brief">Eine Mail kommt an. Ein Vorgang geht raus</h2><ol class="bsteps" aria-hidden="true"><li>Öffnen</li><li>Lesen</li><li>Anlegen</li></ol></div>
+<div class="bwrap" id="bwrap"><div class="envl" id="envl" aria-hidden="true">
+<div class="eback"></div>
+<div class="letter" id="letter"><div class="lt">
+<b class="lh">Schadenmeldung</b>
+<div class="lm"><span>16.12.<br><small>09:12 Uhr</small></span><span>Familie Aydin<br><small>Kiel</small></span></div>
+<p>Guten Tag, am <mark data-k="0">16.12.</mark> hatten wir einen <mark data-k="1">Rohrbruch</mark> im Keller. Unsere Police lautet <mark data-k="2">HV-7731902</mark>. Fotos hängen an.</p>
+<span class="lsig">Viele Grüße, S. Aydin</span>
+</div></div>
+<div class="efront"><svg viewBox="0 0 460 290" preserveAspectRatio="none"><path d="M0 290 L230 150 L460 290" fill="none" stroke="rgba(120,96,60,.28)" stroke-width="1.2"/><path d="M0 0 L230 160 L460 0" fill="none" stroke="rgba(120,96,60,.18)" stroke-width="1"/></svg><span class="stamp">Posteingang<br><b>09:12</b></span></div>
+<div class="eflap" id="eflap"></div>
+</div></div>
+<div class="vg" id="vg" role="img" aria-label="Fertiger Vorgang: Schadenmeldung, Leitungswasser, 16.12.2026, Police HV-7731902, angelegt im Bestandssystem">
+<div class="vgh"><span>Vorgang S-2026-5530</span><em>Bestandssystem</em></div>
+<div class="vr"><span>Anliegen</span><b>Schadenmeldung</b></div>
+<div class="vr" data-k="1"><span>Schadenart</span><b>Leitungswasser</b></div>
+<div class="vr" data-k="0"><span>Schadentag</span><b>16.12.2026</b></div>
+<div class="vr" data-k="2"><span>Police</span><b>HV-7731902</b></div>
+<div class="vr vs"><span>Status</span><b>Angelegt, Team Sach</b></div>
+</div>
+</div></div>
 </section>
 
 <section class="sec wrap" aria-labelledby="h-why" style="padding-top:4vh;padding-bottom:10vh">
@@ -807,6 +891,19 @@ addEventListener("scroll",function(){if(!tk){tk=true;requestAnimationFrame(funct
 addEventListener("resize",function(){tick();sc();pn=-1;pin();fitWord(rot.lastElementChild)});
 tick();sc();pin();
 
+
+/* Brief-Animation */
+(function(){var sec=$("brief");if(!sec)return;var bw=$("bwrap"),env=$("envl"),fl=$("eflap"),lt=$("letter"),vg=$("vg"),marks=sec.querySelectorAll("mark"),rows=sec.querySelectorAll(".vr"),st=sec.querySelectorAll(".bsteps li"),red=matchMedia("(prefers-reduced-motion:reduce)").matches,es=1,tk=false;
+function cl(x){return x<0?0:x>1?1:x}function ez(x){return 1-Math.pow(1-x,3)}
+function fit(){var wr=bw.parentNode,cs=getComputedStyle(wr),cw=wr.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),mob=innerWidth<=900,hd=sec.querySelector(".bhd").offsetHeight,avail=innerHeight-hd-(mob?vg.offsetHeight+70:110),w=mob?cw:Math.min(460,cw*0.6);es=Math.min(1,w/460,avail/495);bw.style.width=460*es+"px";bw.style.height=495*es+"px";env.style.transform="scale("+es+")"}
+function draw(){tk=false;var r=sec.getBoundingClientRect(),p=red?1:cl(-r.top/Math.max(1,r.height-innerHeight));
+var a=ez(cl(p/.24))*180;fl.style.transform="rotateX("+a+"deg)";fl.style.zIndex=a>90?1:4;
+var l=ez(cl((p-.2)/.32));lt.style.transform="translateY("+(-196*l)+"px)";
+var k=cl((p-.52)/.36);vg.classList.toggle("on",p>.48);
+rows.forEach(function(x,i){x.classList.toggle("on",k>i/rows.length+.01)});
+marks.forEach(function(m){var ki=+m.dataset.k;var row=sec.querySelector('.vr[data-k="'+ki+'"]');m.classList.toggle("on",!!row&&row.classList.contains("on"))});
+var s=p<.22?0:p<.52?1:2;st.forEach(function(x,i){x.classList.toggle("on",i===s)})}
+fit();draw();addEventListener("resize",function(){fit();draw()});addEventListener("scroll",function(){if(!tk){tk=true;requestAnimationFrame(draw)}},{passive:true});if(document.fonts)document.fonts.ready.then(function(){fit();draw()})})();
 </script>
 </body>
 </html>
