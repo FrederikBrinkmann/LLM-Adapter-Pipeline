@@ -226,3 +226,10 @@ data/*.db-*
 data/demo_target.json
 data/demo_credentials.txt
 data/recordings/
+
+# Node
+node_modules/
+# Duplikate von iCloud/Finder (z. B. "datei 2.py")
+* [0-9].py
+* [0-9].ts
+* [0-9].tsx
