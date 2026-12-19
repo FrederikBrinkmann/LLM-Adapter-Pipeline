@@ -1,3 +1,6 @@
+# HINWEIS: Historisches Skript aus Version 0.1 (vor dem Umbau auf Use-Case-Profile).
+# Es nutzt die alte LLM-Schnittstelle und läuft so nicht mehr; der Gold-Standard liegt fertig
+# unter evaluation/data. Für neue Auswertungen: python -m evaluation.runner
 #!/usr/bin/env python3
 """
 Generiert einen neuen Gold-Standard basierend auf GPT-5.2.

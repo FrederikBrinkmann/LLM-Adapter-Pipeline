@@ -1,180 +1,138 @@
+# Inbound Lab – komplette Demo
+#
+#   cp .env.example .env        # Schlüssel eintragen (siehe Datei)
+#   docker compose up -d --build
+#
+# Erreichbar sind nur die beiden Oberflächen:
+#   Admin:            http://localhost:5173   (API darunter unter /api)
+#   Demo-Zielsystem:  http://localhost:5174
+# Backend, Worker, Mail-Ingest und Postgres laufen im internen Netz.
+# Zugangsdaten der Demo: docker compose exec backend cat /app/data/demo_credentials.txt
+
+x-app-env: &app-env
+  LLM_PIPELINE_ENVIRONMENT: ${LLM_PIPELINE_ENVIRONMENT:-production}
+  LLM_PIPELINE_DATABASE_URL: postgresql+psycopg://inbound:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env}@postgres:5432/inbound
+  LLM_PIPELINE_SECRET_KEY: ${LLM_PIPELINE_SECRET_KEY:?LLM_PIPELINE_SECRET_KEY fehlt in .env}
+  LLM_PIPELINE_ENCRYPTION_KEY: ${LLM_PIPELINE_ENCRYPTION_KEY:?LLM_PIPELINE_ENCRYPTION_KEY fehlt in .env}
+  LLM_PIPELINE_BACKEND_CORS_ORIGINS: ${LLM_PIPELINE_BACKEND_CORS_ORIGINS:-[]}
+  LLM_PIPELINE_LLM_MODEL_IDS: ${LLM_PIPELINE_LLM_MODEL_IDS:-["gpt-5.2","gpt-5-mini","mock"]}
+  LLM_PIPELINE_LLM_DEFAULT_MODEL: ${LLM_PIPELINE_LLM_DEFAULT_MODEL:-gpt-5.2}
+  LLM_PIPELINE_LLM_FALLBACK_TO_MOCK: ${LLM_PIPELINE_LLM_FALLBACK_TO_MOCK:-false}
+  LLM_PIPELINE_OPENAI_API_KEY: ${LLM_PIPELINE_OPENAI_API_KEY:-}
+  MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+  IONOS_AI_TOKEN: ${IONOS_AI_TOKEN:-}
+  LLM_PIPELINE_OLLAMA_BASE_URL: ${LLM_PIPELINE_OLLAMA_BASE_URL:-http://ollama:11434}
+  LLM_PIPELINE_DEMO_TARGET_BASE_URL: http://ticket_service:9000
+  LLM_PIPELINE_DEMO_TARGET_TOKEN: ${DEMO_TARGET_TOKEN:-}
+  LLM_PIPELINE_SMTP_HOST: ${LLM_PIPELINE_SMTP_HOST:-}
+  LLM_PIPELINE_SMTP_PORT: ${LLM_PIPELINE_SMTP_PORT:-587}
+  LLM_PIPELINE_SMTP_USER: ${LLM_PIPELINE_SMTP_USER:-}
+  LLM_PIPELINE_SMTP_PASSWORD: ${LLM_PIPELINE_SMTP_PASSWORD:-}
+  LLM_PIPELINE_SMTP_FROM_EMAIL: ${LLM_PIPELINE_SMTP_FROM_EMAIL:-}
+  LLM_PIPELINE_SMTP_FROM_NAME: ${LLM_PIPELINE_SMTP_FROM_NAME:-}
+  LLM_PIPELINE_SMTP_USE_TLS: ${LLM_PIPELINE_SMTP_USE_TLS:-true}
+
 services:
-  # ===========================================
-  # Backend API (FastAPI)
-  # ===========================================
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: inbound
+      POSTGRES_USER: inbound
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inbound -d inbound"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
   backend:
-    build:
-      context: .
-      dockerfile: docker/backend/Dockerfile
-    container_name: llm-pipeline-backend
-    ports:
-      - "8000:8000"
+    build: { context: ., dockerfile: docker/backend/Dockerfile }
+    command: ["api"]
     environment:
-      - LLM_PIPELINE_DATABASE_URL=sqlite:///./data/pipeline.db
-      - LLM_PIPELINE_BACKEND_CORS_ORIGINS=["*"]
-      - LLM_PIPELINE_TARGET_API_BASE_URL=http://ticket_service:9000
-      - LLM_PIPELINE_AUTO_SUBMIT_ENABLED=${LLM_PIPELINE_AUTO_SUBMIT_ENABLED:-false}
-      - LLM_PIPELINE_AUTO_SUBMIT_ALLOW_MISSING_FIELDS=${LLM_PIPELINE_AUTO_SUBMIT_ALLOW_MISSING_FIELDS:-false}
-      - LLM_PIPELINE_LLM_MODEL_IDS=${LLM_PIPELINE_LLM_MODEL_IDS:-["llama3.1:8b"]}
-      - LLM_PIPELINE_LLM_DEFAULT_MODEL=${LLM_PIPELINE_LLM_DEFAULT_MODEL:-llama3.1:8b}
-      - LLM_PIPELINE_OPENAI_API_KEY=${LLM_PIPELINE_OPENAI_API_KEY}
-      - LLM_PIPELINE_OLLAMA_BASE_URL=${OLLAMA_HOST:-http://host.docker.internal:11434}
-      # SMTP-Konfiguration für E-Mail-Versand
-      - LLM_PIPELINE_SMTP_HOST=${LLM_PIPELINE_SMTP_HOST:-}
-      - LLM_PIPELINE_SMTP_PORT=${LLM_PIPELINE_SMTP_PORT:-587}
-      - LLM_PIPELINE_SMTP_USER=${LLM_PIPELINE_SMTP_USER:-}
-      - LLM_PIPELINE_SMTP_PASSWORD=${LLM_PIPELINE_SMTP_PASSWORD:-}
-      - LLM_PIPELINE_SMTP_FROM_EMAIL=${LLM_PIPELINE_SMTP_FROM_EMAIL:-}
-      - LLM_PIPELINE_SMTP_FROM_NAME=${LLM_PIPELINE_SMTP_FROM_NAME:-Versicherungs-Support}
-      - LLM_PIPELINE_SMTP_USE_TLS=${LLM_PIPELINE_SMTP_USE_TLS:-true}
+      <<: *app-env
+      DEMO_SEED: ${DEMO_SEED:-true}
+      DEMO_SEED_MODEL: ${DEMO_SEED_MODEL:-}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+      DEMO_SUPERADMIN_PASSWORD: ${DEMO_SUPERADMIN_PASSWORD:-}
     volumes:
       - backend-data:/app/data
     depends_on:
-      - ticket_service
-    networks:
-      - llm-network
+      postgres: { condition: service_healthy }
+    networks: [internal, egress]   # Playground und Verbindungstests rufen LLM bzw. Kundensysteme auf
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=10).read()"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
 
-  # ===========================================
-  # Worker Service
-  # ===========================================
   worker:
-    build:
-      context: .
-      dockerfile: docker/worker/Dockerfile
-    container_name: llm-pipeline-worker
-    environment:
-      - LLM_PIPELINE_DATABASE_URL=sqlite:///./data/pipeline.db
-      - LLM_PIPELINE_TARGET_API_BASE_URL=http://ticket_service:9000
-      - LLM_PIPELINE_AUTO_SUBMIT_ENABLED=${LLM_PIPELINE_AUTO_SUBMIT_ENABLED:-false}
-      - LLM_PIPELINE_AUTO_SUBMIT_ALLOW_MISSING_FIELDS=${LLM_PIPELINE_AUTO_SUBMIT_ALLOW_MISSING_FIELDS:-false}
-      - LLM_PIPELINE_AUTO_SUBMIT_API_BASE=http://backend:8000
-      - LLM_PIPELINE_LLM_MODEL_IDS=${LLM_PIPELINE_LLM_MODEL_IDS:-["llama3.1:8b"]}
-      - LLM_PIPELINE_LLM_DEFAULT_MODEL=${LLM_PIPELINE_LLM_DEFAULT_MODEL:-llama3.1:8b}
-      - LLM_PIPELINE_OPENAI_API_KEY=${LLM_PIPELINE_OPENAI_API_KEY}
-      - LLM_PIPELINE_OLLAMA_BASE_URL=${OLLAMA_HOST:-http://host.docker.internal:11434}
-    volumes:
-      - backend-data:/app/data
+    build: { context: ., dockerfile: docker/backend/Dockerfile }
+    command: ["worker"]
+    environment: *app-env
     depends_on:
-      - backend
-    networks:
-      - llm-network
+      backend: { condition: service_healthy }
+    networks: [internal, egress]
     restart: unless-stopped
+    # Mehr Durchsatz: docker compose up -d --scale worker=3 (Jobs werden mit SKIP LOCKED verteilt)
 
-  # ===========================================
-  # Ticket Service (FastAPI)
-  # ===========================================
-  ticket_service:
-    build:
-      context: .
-      dockerfile: docker/ticket_service/Dockerfile
-    container_name: llm-pipeline-ticket-service
-    ports:
-      - "9000:9000"
-    volumes:
-      - ticket-data:/app/data
-    networks:
-      - llm-network
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health', timeout=10).read()"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  # ===========================================
-  # Frontend (Pipeline UI)
-  # ===========================================
-  frontend:
-    build:
-      context: .
-      dockerfile: docker/frontend/Dockerfile
-      args:
-        - VITE_API_BASE_URL=http://localhost:8000
-        - VITE_TICKETS_UI_URL=http://localhost:5174
-    container_name: llm-pipeline-frontend
-    ports:
-      - "5173:5173"
-    depends_on:
-      - backend
-    networks:
-      - llm-network
-
-  # ===========================================
-  # Ticket Frontend (Dashboard UI)
-  # ===========================================
-  ticket_frontend:
-    build:
-      context: .
-      dockerfile: docker/ticket_frontend/Dockerfile
-      args:
-        - VITE_TICKETS_API_BASE_URL=http://localhost:9000
-    container_name: llm-pipeline-ticket-frontend
-    ports:
-      - "5174:5174"
-    depends_on:
-      - ticket_service
-    networks:
-      - llm-network
-
-  # ===========================================
-  # Mail Ingest Service - Optional
-  # ===========================================
   mail_ingest:
-    build:
-      context: .
-      dockerfile: docker/mail_ingest/Dockerfile
-    container_name: llm-pipeline-mail-ingest
-    environment:
-      - MAIL_IMAP_HOST=${MAIL_IMAP_HOST:-}
-      - MAIL_IMAP_PORT=${MAIL_IMAP_PORT:-993}
-      - MAIL_IMAP_USER=${MAIL_IMAP_USER:-}
-      - MAIL_IMAP_PASSWORD=${MAIL_IMAP_PASSWORD:-}
-      - MAIL_IMAP_FOLDER=${MAIL_IMAP_FOLDER:-INBOX}
-      - MAIL_POLL_INTERVAL=${MAIL_POLL_INTERVAL:-30}
-      - MAIL_MODEL_ID=${MAIL_MODEL_ID:-gpt-5.2}
-      - MAIL_API_BASE=http://backend:8000
-    dns:
-      - 8.8.8.8
-      - 8.8.4.4
+    build: { context: ., dockerfile: docker/backend/Dockerfile }
+    command: ["mail"]
+    environment: *app-env
     depends_on:
-      - backend
-    networks:
-      - llm-network
-    profiles:
-      - with-mail
+      backend: { condition: service_healthy }
+    networks: [internal, egress]
     restart: unless-stopped
 
-  # ===========================================
-  # Ollama (Local LLM Server) - Optional
-  # ===========================================
+  ticket_service:
+    build: { context: ., dockerfile: docker/ticket_service/Dockerfile }
+    environment:
+      DEMO_TARGET_TOKEN: ${DEMO_TARGET_TOKEN:-}
+    volumes:
+      - target-data:/app/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9000/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build: { context: ., dockerfile: docker/frontend/Dockerfile }
+    ports: ["${ADMIN_PORT:-5173}:5173"]
+    depends_on: [backend]
+    networks: [internal, public]
+    restart: unless-stopped
+
+  ticket_frontend:
+    build: { context: ., dockerfile: docker/ticket_frontend/Dockerfile }
+    ports: ["${DEMO_UI_PORT:-5174}:5174"]
+    depends_on: [ticket_service]
+    networks: [internal, public]
+    restart: unless-stopped
+
+  # Lokale Modelle (experimentell): docker compose --profile with-ollama up -d
   ollama:
     image: ollama/ollama:latest
-    container_name: llm-pipeline-ollama
-    ports:
-      - "11434:11434"
     volumes:
       - ollama-data:/root/.ollama
-    networks:
-      - llm-network
-    profiles:
-      - with-ollama
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+    networks: [internal]
+    profiles: [with-ollama]
 
 networks:
-  llm-network:
-    driver: bridge
+  internal:
+    internal: true   # kein Internetzugang, nicht von außen erreichbar
+  egress: {}         # Worker und Mail-Ingest brauchen Internet (LLM-API, IMAP, Kundensysteme)
+  public: {}
 
 volumes:
+  postgres-data:
   backend-data:
-  ticket-data:
+  target-data:
   ollama-data:

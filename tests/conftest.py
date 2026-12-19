@@ -14,7 +14,8 @@ _TMP = Path(tempfile.mkdtemp(prefix="ilab-tests-"))
 os.environ.update(
     {
         "LLM_PIPELINE_ENVIRONMENT": "test",
-        "LLM_PIPELINE_DATABASE_URL": f"sqlite:///{_TMP / 'test.db'}",
+        # TEST_DATABASE_URL=postgresql+psycopg://... lässt dieselben Tests gegen Postgres laufen (CI)
+        "LLM_PIPELINE_DATABASE_URL": os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_TMP / 'test.db'}"),
         "LLM_PIPELINE_AUTO_CREATE_SCHEMA": "false",
         "LLM_PIPELINE_LLM_MODEL_IDS": '["mock"]',
         "LLM_PIPELINE_LLM_DEFAULT_MODEL": "mock",

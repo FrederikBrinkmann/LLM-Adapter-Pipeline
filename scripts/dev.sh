@@ -2,7 +2,7 @@
 # Startet die komplette Demo lokal ohne Docker:
 #   Backend :8000, Worker, Mail-Ingest, Demo-Zielsystem :9000, Admin :5173, Demo-UI :5174
 # Datenbank: SQLite unter data/dev.db (ein anderes Ziel über LLM_PIPELINE_DATABASE_URL).
-# Ohne OPENAI_API_KEY läuft alles mit dem Mock-Modell und den aufgezeichneten Antworten.
+# Ohne LLM_PIPELINE_OPENAI_API_KEY läuft alles mit dem Mock-Modell und den aufgezeichneten Antworten.
 #
 #   scripts/dev.sh            # alles starten
 #   scripts/dev.sh --no-ui    # nur Backend-Dienste (Frontends separat mit npm run dev)
@@ -19,10 +19,10 @@ mkdir -p data
 export PYTHONUNBUFFERED=1
 export LLM_PIPELINE_DATABASE_URL="${LLM_PIPELINE_DATABASE_URL:-sqlite:///$ROOT/data/dev.db}"
 export LLM_PIPELINE_DEMO_TARGET_BASE_URL="${LLM_PIPELINE_DEMO_TARGET_BASE_URL:-http://127.0.0.1:9000}"
-if [[ -z "${OPENAI_API_KEY:-}" ]]; then
+if [[ -z "${LLM_PIPELINE_OPENAI_API_KEY:-${OPENAI_API_KEY:-}}" ]]; then
   export LLM_PIPELINE_LLM_DEFAULT_MODEL="${LLM_PIPELINE_LLM_DEFAULT_MODEL:-mock}"
   SEED_MODEL="--model mock"
-  echo "[info] Kein OPENAI_API_KEY: Demo läuft mit dem Mock-Modell."
+  echo "[info] Kein LLM_PIPELINE_OPENAI_API_KEY: Demo läuft mit dem Mock-Modell."
 else
   SEED_MODEL=""
 fi

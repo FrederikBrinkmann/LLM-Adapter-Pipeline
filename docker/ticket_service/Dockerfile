@@ -1,25 +1,13 @@
-# Ticket Service (FastAPI)
+# Demo-Zielsystem: steht für das System des Kunden
 FROM python:3.12-slim
 
 WORKDIR /app
-
-# System dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-
-# Python dependencies - ticket_service nutzt gleiche deps wie backend
-COPY backend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
-
-# Application code
+ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+RUN pip install "fastapi>=0.115,<0.120" "uvicorn[standard]>=0.30"
 COPY ticket_service/ ./ticket_service/
-
-# Data directory
-RUN mkdir -p /app/data
-
-ENV PYTHONPATH=/app
+RUN mkdir -p /app/data && useradd --uid 10001 --no-create-home app && chown -R app /app/data
+USER app
+ENV DEMO_TARGET_DATA=/app/data/demo_target.json
 
 EXPOSE 9000
-
 CMD ["uvicorn", "ticket_service.main:app", "--host", "0.0.0.0", "--port", "9000"]
