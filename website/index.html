@@ -500,6 +500,8 @@ h2{font-size:clamp(44px,6.2vw,92px);line-height:.92;max-width:20ch}
 .l1{left:58%;top:52%;width:48%;height:28%}
 @media (max-width:900px){.bgrid{grid-template-columns:minmax(0,1fr)}.l1{left:40%;top:62%}}
 .stamp{-webkit-mask:none;mask:none;outline:1.5px dashed rgba(255,255,255,.7);outline-offset:-5px;padding:9px 11px;border-radius:2px}
+.sum small{display:block;margin-top:10px;font-size:13px;color:var(--mute)}.sum .grad small{color:rgba(255,255,255,.82)}
+.cin label+input+label{margin-top:22px}
 @media (prefers-reduced-motion:reduce){.liq i{animation:none}h2.kt,.big b{filter:none}}
 </style>
 </head>
@@ -525,18 +527,18 @@ h2{font-size:clamp(44px,6.2vw,92px);line-height:.92;max-width:20ch}
 <main>
 <section class="sec wrap" id="kosten" aria-labelledby="h-case">
 <span class="tag"><b>01</b>Ausgangslage</span>
-<h2 class="kt" id="h-case">Fünf Minuten pro Mail, bevor die eigentliche Arbeit beginnt</h2>
+<h2 class="kt" id="h-case">Bis zu 25 Minuten pro Mail, bevor die eigentliche Arbeit beginnt</h2>
 <p class="lead">Lesen, zuordnen, abtippen, weiterleiten. Das passiert heute bei jeder einzelnen Mail, von Hand und meist durch erfahrene Fachkräfte.</p>
 <ol class="steps">
-<li><span class="n">01</span><span class="s">Lesen und verstehen</span><span class="m" data-c="1.5">0</span></li>
-<li><span class="n">02</span><span class="s">Richtiges Team finden</span><span class="m" data-c="1">0</span></li>
-<li><span class="n">03</span><span class="s">Daten ins System tippen</span><span class="m" data-c="2">0</span></li>
-<li><span class="n">04</span><span class="s">Weiterleiten und nachhalten</span><span class="m" data-c="0.5">0</span></li>
+<li><span class="n">01</span><span class="s">Lesen und verstehen</span></li>
+<li><span class="n">02</span><span class="s">Richtiges Team finden</span></li>
+<li><span class="n">03</span><span class="s">Daten ins System tippen</span></li>
+<li><span class="n">04</span><span class="s">Weiterleiten und nachhalten</span></li>
 </ol>
-<div class="sum"><div><span>Von Hand, pro Mail</span><b>5 Min.</b></div><div class="grad"><span style="position:relative">Mit Inbound Lab, pro Mail</span><b style="position:relative">&lt; 10 s</b></div></div>
-<div class="calc"><div class="cin"><label for="vol">Rechnen Sie mit Ihrem Postfach<output id="vo">3.000 Mails im Monat</output></label><input type="range" id="vol" min="500" max="20000" step="500" value="3000" aria-describedby="h-calc"></div>
+<div class="sum"><div><span>Von Hand, pro Mail</span><b>8–25 Min.</b><small>Branchenangaben zur Erfassung einer Meldung</small></div><div class="grad"><span style="position:relative">Mit Inbound Lab, pro Mail</span><b style="position:relative">8,6 s</b><small style="position:relative">Median im Test, gemessen</small></div></div>
+<div class="calc"><div class="cin"><label for="vol">Rechnen Sie mit Ihrem Postfach<output id="vo">3.000 Mails im Monat</output></label><input type="range" id="vol" min="500" max="20000" step="500" value="3000" aria-describedby="h-calc"><label for="mpm">Ihre Zeit pro Mail von Hand<output id="mo">10 Minuten</output></label><input type="range" id="mpm" min="2" max="30" step="1" value="10" aria-describedby="h-calc"></div>
 <div class="cres" id="h-calc"><div><b id="hrs">250 h</b><span>gehen jeden Monat in Lesen, Zuordnen und Abtippen</span></div><div><b id="fte">1,6</b><span>Vollzeitstellen, gerechnet mit 160 Arbeitsstunden im Monat</span></div></div></div>
-<p class="note">Beispielwerte, vor dem Livegang durch Messwerte ersetzen.</p>
+<p class="note">Zeit von Hand: Branchenangaben von 8 bis 15 Minuten pro Schadenmeldung (Annahme von KI-Syndikat) bis zu 25 Minuten pro Kfz-Schaden (ERS, britischer Kfz-Versicherer). Stellen Sie oben Ihren eigenen Wert ein. Zeit mit Inbound Lab: Median 8,6 Sekunden mit GPT-5.2, gemessen an 100 synthetischen Versicherungs-Mails, Masterarbeit FH Kiel 2026.</p>
 </section>
 
 <section class="brief" id="brief" aria-labelledby="h-brief">
@@ -568,11 +570,11 @@ h2{font-size:clamp(44px,6.2vw,92px);line-height:.92;max-width:20ch}
 <section class="sec wrap" aria-labelledby="h-why" style="padding-top:4vh;padding-bottom:10vh">
 <div class="pinw" id="pinw"><div class="pst"><div class="phd"><span class="tag"><b>02</b>Lösung</span>
 <h2 class="kt" id="h-why">Ihr Team bearbeitet Fälle. Das Sortieren übernimmt Inbound Lab</h2></div><div class="why2">
-<div class="big" id="big" aria-hidden="true"><b class="on">&lt; 10 s</b><b>API</b><b>100 %</b><b>0</b></div>
+<div class="big" id="big" aria-hidden="true"><b class="on">8,6 s</b><b>API</b><b>92 %</b><b>0</b></div>
 <div><div class="txt">
-<div class="fb act" data-i="0"><span class="no" aria-hidden="true">01 / 04</span><span class="mn">&lt; 10 s</span><h3>Vom Eingang zum fertigen Vorgang</h3><p>Inbound Lab liest die Mail, erkennt Anliegen und Daten und legt den Vorgang an, bevor jemand sie öffnen müsste.</p></div>
+<div class="fb act" data-i="0"><span class="no" aria-hidden="true">01 / 04</span><span class="mn">8,6 s</span><h3>Vom Eingang zum fertigen Vorgang</h3><p>Inbound Lab liest die Mail, erkennt Anliegen und Daten und legt den Vorgang an. Im Test dauerte das im Median 8,6 Sekunden pro Mail.</p></div>
 <div class="fb" data-i="1"><span class="no" aria-hidden="true">02 / 04</span><span class="mn">API</span><h3>Passt an Ihr Zielsystem</h3><p>Strukturierte Daten nach Ihrem Schema, per REST-API oder Webhook. Ticketsystem, CRM und ERP bleiben, wie sie sind.</p></div>
-<div class="fb" data-i="2"><span class="no" aria-hidden="true">03 / 04</span><span class="mn">100 %</span><h3>Jedes Feld mit Quelle</h3><p>Zu jedem Wert ist sichtbar, aus welcher Stelle der Mail er stammt. Das macht Ergebnisse prüfbar und unterstützt die Nachvollziehbarkeit nach EU AI Act.</p></div>
+<div class="fb" data-i="2"><span class="no" aria-hidden="true">03 / 04</span><span class="mn">92 %</span><h3>Der Felder korrekt erkannt</h3><p>Im Test mit 100 synthetischen Versicherungs-Mails lag GPT-5.2 bei 91,8 % korrekt erkannten Feldern. Fehlende oder unsichere Angaben werden markiert und gehen zur Prüfung an Ihr Team, nachvollziehbar im Sinne des EU AI Act.</p></div>
 <div class="fb" data-i="3"><span class="no" aria-hidden="true">04 / 04</span><span class="mn">0</span><h3>Keine Daten müssen Ihr Haus verlassen</h3><p>Inbound Lab läuft in Ihrer eigenen Infrastruktur. Wer es einfacher möchte, nutzt den verwalteten Betrieb in der EU.</p></div>
 </div><div class="prog" aria-hidden="true"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div></div>
 </div></div></div>
@@ -720,7 +722,7 @@ h2{font-size:clamp(44px,6.2vw,92px);line-height:.92;max-width:20ch}
 <div class="fcol"><h4>Produkt</h4><a href="#probieren">Demo</a><a href="#funktionen">Funktionen</a><a href="#betrieb">Betrieb</a><a href="#faq">Fragen</a><a href="#kontakt">Pilot anfragen</a></div>
 <div class="fcol"><h4>Anwendungsfälle</h4><a href="#faelle">Versicherung</a><a href="#faelle">Kundenservice</a><a href="#faelle">Vertrieb</a><a href="#faelle">Großhandel</a></div>
 <div class="fcol"><h4>Rechtliches</h4><a href="#">Impressum</a><a href="#">Datenschutz</a></div>
-<div class="fbot"><span>© 2026 Inbound Lab</span><span>Alle Beispieldaten auf dieser Seite sind frei erfunden.</span></div>
+<div class="fbot"><span>© 2026 Inbound Lab</span><span>Namen und Mails in den Beispielen sind frei erfunden. Messwerte: Masterarbeit FH Kiel 2026, 100 synthetische Versicherungs-Mails.</span></div>
 </footer>
 
 <script>
@@ -819,8 +821,8 @@ tgt.addEventListener("click",function(e){if(e.target.id==="rs"){done=0;cards()}}
 
 if(document.fonts)document.fonts.ready.then(function(){fitWord(rot.lastElementChild)});
 /* Rechner */
-var vol=$("vol");function calc(){var v=+vol.value,h=v*5/60;$("vo").textContent=v.toLocaleString("de-DE")+" Mails im Monat";$("hrs").textContent=Math.round(h).toLocaleString("de-DE")+" h";$("fte").textContent=(h/160).toLocaleString("de-DE",{maximumFractionDigits:1,minimumFractionDigits:1})}
-vol.addEventListener("input",calc);calc();
+var vol=$("vol"),mpm=$("mpm");function calc(){var v=+vol.value,mm=+mpm.value,h=v*mm/60;$("vo").textContent=v.toLocaleString("de-DE")+" Mails im Monat";$("mo").textContent=mm+" Minuten";$("hrs").textContent=Math.round(h).toLocaleString("de-DE")+" h";$("fte").textContent=(h/160).toLocaleString("de-DE",{maximumFractionDigits:1,minimumFractionDigits:1})}
+vol.addEventListener("input",calc);mpm.addEventListener("input",calc);calc();
 
 /* Funktionen: Agent */
 var AG=$("agent"),agb=$("agbody"),agm=1;
