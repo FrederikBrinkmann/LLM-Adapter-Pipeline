@@ -6,11 +6,14 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ValidationError
 from sqlmodel import select
 
+from .. import ratelimit
 from ..audit import audit_principal
 from ..connectors import SECRET_KEYS, DeliveryError, deliver, validate_connector_config
 from ..db import Connector, ConnectorType, utcnow
 from ..deps import AdminPrincipal, DbSession, ReviewerPrincipal
+from ..net_guard import BlockedTarget
 from ..security import decrypt_secret_dict, encrypt_secret
+from ..services.limits import enforce
 from .serializers import connector_out
 
 router = APIRouter(prefix="/connectors", tags=["connectors"])
@@ -51,6 +54,8 @@ def _check_config(ctype: ConnectorType, config: dict[str, Any]) -> dict[str, Any
     except ValidationError as exc:
         errors = [{"loc": ".".join(str(p) for p in e["loc"]), "msg": e["msg"]} for e in exc.errors(include_url=False)]
         raise HTTPException(422, {"message": "Konfiguration ist ungültig", "errors": errors}) from exc
+    except BlockedTarget as exc:
+        raise HTTPException(422, {"code": "blocked_target", "message": str(exc)}) from exc
 
 
 def _merge_secrets(ctype: ConnectorType, current: dict[str, Any], updates: dict[str, Optional[str]]) -> dict[str, Any]:
@@ -85,6 +90,7 @@ def connector_types(principal: ReviewerPrincipal) -> dict:
 
 @router.post("", status_code=201)
 def create_connector(body: ConnectorCreate, principal: AdminPrincipal, session: DbSession) -> dict:
+    enforce(session, principal.tenant, "max_connectors")
     config = _check_config(body.type, body.config)
     secrets = _merge_secrets(body.type, {}, body.secrets)
     connector = Connector(tenant_id=principal.tenant_id, name=body.name, type=body.type, config=config,
@@ -121,13 +127,14 @@ def update_connector(connector_id: int, body: ConnectorUpdate, principal: AdminP
 @router.post("/{connector_id}/test", summary="Probe-Payload senden")
 async def test_connector(connector_id: int, body: ConnectorTest, principal: AdminPrincipal, session: DbSession) -> dict:
     connector = _get(session, principal.tenant_id, connector_id)
+    ratelimit.hit("connector-test", f"tenant:{principal.tenant_id}", 20)
     key = f"ilab-test-{connector.id}-{int(utcnow().timestamp())}"
     try:
         result = await deliver(connector, body.payload, key)
     except DeliveryError as exc:
         outcome = {"ok": False, "error": str(exc), "status_code": exc.status_code, "body": exc.body}
     except Exception as exc:  # noqa: BLE001
-        outcome = {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"}
+        outcome = {"ok": False, "error": f"Test fehlgeschlagen ({exc.__class__.__name__})"}
     else:
         outcome = {"ok": True, "status_code": result.status_code, "body": result.body, "reference": result.reference}
     audit_principal(session, principal, "connector.tested", target_type="connector", target_id=connector.id,

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,7 +36,7 @@ class Settings(BaseSettings):
         default=None,
         description="Fernet-Schlüssel für gespeicherte Zugangsdaten (Konnektoren, Postfächer)",
     )
-    access_token_minutes: int = 60 * 12
+    access_token_minutes: int = Field(default=60 * 8, description="Lebensdauer der Sitzung (Cookie und JWT)")
     backend_cors_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
@@ -44,6 +45,61 @@ class Settings(BaseSettings):
             "http://127.0.0.1:5174",
         ]
     )
+
+    # Öffentliche Adresse und Anmeldung
+    public_base_url: str = Field(
+        default="http://localhost:5173",
+        description="Öffentliche Adresse der Admin-Oberfläche ohne Schrägstrich am Ende, "
+        "z. B. https://raum5.tech/inbound/app. Daraus entstehen Redirect-URIs, Einladungslinks und der Cookie-Pfad.",
+    )
+    auth_mode: Literal["password", "oidc"] = Field(
+        default="password", description="oidc: Anmeldung nur über Keycloak; password: nur für lokale Entwicklung und Tests"
+    )
+    cookie_secure: bool | None = Field(default=None, description="Secure-Flag der Cookies; leer = bei https automatisch an")
+    session_cookie_name: str = "ilab_session"
+    state_cookie_name: str = "ilab_oidc"
+    oidc_state_minutes: int = 10
+    oidc_http_timeout_seconds: float = 10.0
+    oidc_cache_seconds: int = 3600
+    oidc_kunden_issuer: str = "https://raum5.tech/auth/realms/kunden"
+    oidc_kunden_client_id: str = "inbound"
+    oidc_kunden_client_secret: str | None = None
+    oidc_staff_issuer: str = "https://raum5.tech/auth/realms/raum5"
+    oidc_staff_client_id: str = "inbound-staff"
+    oidc_staff_client_secret: str | None = None
+    superadmin_staff_usernames: list[str] = Field(
+        default_factory=list, description="preferred_username aus dem Mitarbeiter-Realm, die Superadmin werden"
+    )
+    terms_version: str = Field(default="2026-12-21", description="Aktuelle Fassung der Nutzungsbedingungen")
+    sandbox_model_id: str = Field(default="mock", description="Standardmodell der Use-Cases einer neuen Sandbox")
+    invite_days: int = 7
+
+    # Missbrauchsgrenzen (pro Mandant; ein Superadmin kann sie je Mandant in settings.limits anheben)
+    max_jobs_per_day: int = 200
+    max_use_cases: int = 10
+    max_connectors: int = 10
+    max_api_keys: int = 5
+    max_pending_invites: int = 20
+    max_members: int = 10
+    max_mailboxes: int = 3
+    max_email_bytes: int = 100_000
+    max_request_bytes: int = 1_000_000
+    rate_limit_auth_per_minute: int = 30
+    rate_limit_ingest_per_minute: int = 60
+    rate_limit_dry_run_per_minute: int = 30
+    allow_private_targets: bool = Field(
+        default=False,
+        description="Kundensysteme, Webhooks und IMAP-Server dürfen private oder lokale Adressen haben (nur Entwicklung)",
+    )
+
+    # Aufbewahrung (Tage)
+    retention_job_days: int = 30
+    retention_audit_days: int = 180
+    retention_sandbox_inactive_days: int = 90
+    retention_interval_seconds: int = 3600
+
+    # Betriebsereignisse für das Monitoring (siehe MONITORING_EVENTS.md)
+    monitoring_events_dir: str | None = None
 
     # LLM
     llm_default_model: str = "gpt-5.2"
@@ -91,7 +147,7 @@ class Settings(BaseSettings):
     smtp_from_name: str = "Kundenservice"
     smtp_use_tls: bool = True
 
-    @field_validator("backend_cors_origins", "llm_model_ids", mode="before")
+    @field_validator("backend_cors_origins", "llm_model_ids", "superadmin_staff_usernames", mode="before")
     @classmethod
     def _parse_list(cls, value: Any) -> Any:
         if isinstance(value, str):
@@ -111,6 +167,26 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def public_base(self) -> str:
+        return self.public_base_url.rstrip("/")
+
+    @property
+    def public_origin(self) -> str:
+        parts = urlsplit(self.public_base)
+        return f"{parts.scheme}://{parts.netloc}"
+
+    @property
+    def cookie_path(self) -> str:
+        """Pfad der Admin-Oberfläche aus Sicht des Browsers, z. B. /inbound/app/."""
+        return urlsplit(self.public_base).path.rstrip("/") + "/"
+
+    @property
+    def secure_cookies(self) -> bool:
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return self.public_base.startswith("https://")
 
 
 settings = Settings()

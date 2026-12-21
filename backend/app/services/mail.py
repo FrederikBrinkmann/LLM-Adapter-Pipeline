@@ -13,7 +13,9 @@ from email.utils import getaddresses, parseaddr
 
 from sqlmodel import Session
 
+from ..config import settings
 from ..db import Mailbox, UseCase, utcnow
+from ..net_guard import BlockedTarget, check_imap_host
 from ..security import decrypt_secret
 from .jobs import DuplicateMessage, create_job
 
@@ -96,6 +98,9 @@ def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail) -> int |
     use_case = session.get(UseCase, mailbox.use_case_id)
     if not mail.text.strip():
         mail.text = mail.subject or "(leere Mail)"
+    raw = mail.text.encode("utf-8")
+    if len(raw) > settings.max_email_bytes:
+        mail.text = raw[: settings.max_email_bytes].decode("utf-8", errors="ignore")
     try:
         job = create_job(
             session,
@@ -121,6 +126,7 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
     password = decrypt_secret(mailbox.password_encrypted) or ""
     created = 0
     try:
+        check_imap_host(mailbox.imap_host, mailbox.imap_port)
         with imaplib.IMAP4_SSL(mailbox.imap_host, mailbox.imap_port, ssl_context=ssl.create_default_context(),
                                timeout=30) as imap:
             imap.login(mailbox.username, password)
@@ -138,12 +144,15 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
                 job_id = ingest_parsed(session, mailbox, mail)
                 if job_id:
                     created += 1
-                    logger.info("Postfach %s: Mail %s als Vorgang %s angelegt", mailbox.id, mail.message_id, job_id)
+                    logger.info("Postfach %s: Mail als Vorgang %s angelegt", mailbox.id, job_id)
                 imap.uid("store", uid, "+FLAGS", "(\\Seen)")
         mailbox.last_error = None
+    except BlockedTarget as exc:
+        mailbox.last_error = str(exc)[:500]
+        logger.warning("Postfach %s: Ziel nicht erlaubt", mailbox.id)
     except (imaplib.IMAP4.error, OSError, RuntimeError) as exc:
         mailbox.last_error = str(exc)[:500]
-        logger.warning("Postfach %s (%s): %s", mailbox.id, mailbox.name, exc)
+        logger.warning("Postfach %s: %s", mailbox.id, exc.__class__.__name__)
     mailbox.last_polled_at = utcnow()
     session.add(mailbox)
     session.commit()

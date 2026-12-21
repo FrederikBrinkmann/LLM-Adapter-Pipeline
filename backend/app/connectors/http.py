@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 from ..config import settings
 from ..db import Connector, ConnectorType
+from ..net_guard import BlockedTarget, check_url_static, pin_url
 from ..security import decrypt_secret_dict
 from .base import DeliveryError, DeliveryResult, reference_from
 
@@ -71,7 +72,28 @@ SECRET_KEYS: dict[ConnectorType, tuple[str, ...]] = {
 
 
 def validate_connector_config(ctype: ConnectorType, config: dict[str, Any]) -> dict[str, Any]:
-    return CONFIG_MODELS[ctype].model_validate(config).model_dump(mode="json")
+    """Prüft die Konfiguration; Adressen von Kundensystemen dürfen nicht ins interne Netz zeigen."""
+    data = CONFIG_MODELS[ctype].model_validate(config).model_dump(mode="json")
+    urls = [data.get("url"), (data.get("auth") or {}).get("token_url")]
+    for url in filter(None, urls):
+        check_url_static(str(url))  # wirft BlockedTarget
+    return data
+
+
+async def _guarded(client: httpx.AsyncClient, method: str, url: str, **kwargs: Any) -> httpx.Response:
+    """Anfrage an ein Kundensystem: Ziel vorher prüfen, an die geprüfte IP senden, keine Weiterleitungen."""
+    try:
+        target = await pin_url(url)
+    except BlockedTarget as exc:
+        raise DeliveryError(str(exc), retryable=False) from exc
+    headers = dict(kwargs.pop("headers", None) or {})
+    extensions = {}
+    if target.host_header:
+        headers["Host"] = target.host_header
+    if target.sni_hostname:
+        extensions["sni_hostname"] = target.sni_hostname
+    return await client.request(method, target.url, headers=headers, extensions=extensions,
+                                follow_redirects=False, **kwargs)
 
 
 def sign_webhook(secret: str, timestamp: str, body: bytes) -> str:
@@ -98,12 +120,13 @@ async def _oauth_token(connector: Connector, auth: AuthConfig, secrets: dict[str
     data = {"grant_type": "client_credentials", "client_id": auth.client_id, "client_secret": secrets["client_secret"]}
     if auth.scope:
         data["scope"] = auth.scope
-    async with httpx.AsyncClient(timeout=15) as client:
+    async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
         try:
-            response = await client.post(str(auth.token_url), data=data)
+            response = await _guarded(client, "POST", str(auth.token_url), data=data)
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise DeliveryError(f"OAuth2-Token konnte nicht geholt werden: {exc}", retryable=True) from exc
+            raise DeliveryError(f"OAuth2-Token konnte nicht geholt werden: {exc.__class__.__name__}",
+                                retryable=True) from exc
     payload = response.json()
     token = payload.get("access_token")
     if not token:
@@ -149,14 +172,19 @@ async def _send(
     auth: Any = None,
     success_codes: list[int],
     reference_path: str | None = None,
+    guarded: bool = True,
 ) -> DeliveryResult:
-    async with httpx.AsyncClient(timeout=timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         try:
-            response = await client.request(method, url, content=content, headers=headers, auth=auth)
+            if guarded:
+                response = await _guarded(client, method, url, content=content, headers=headers, auth=auth)
+            else:
+                response = await client.request(method, url, content=content, headers=headers, auth=auth)
         except httpx.TimeoutException as exc:
-            raise DeliveryError(f"Zeitüberschreitung bei {url}", retryable=True) from exc
+            raise DeliveryError("Zeitüberschreitung beim Zielsystem", retryable=True) from exc
         except httpx.TransportError as exc:
-            raise DeliveryError(f"Verbindung zu {url} fehlgeschlagen: {exc}", retryable=True) from exc
+            raise DeliveryError(f"Verbindung zum Zielsystem fehlgeschlagen ({exc.__class__.__name__})",
+                                retryable=True) from exc
     body = _parse_body(response)
     if response.status_code not in success_codes:
         retryable = response.status_code in (408, 425, 429) or response.status_code >= 500
@@ -169,13 +197,16 @@ async def _send(
     return DeliveryResult(response.status_code, body, reference_from(body, reference_path))
 
 
-def _tenant_slug(tenant_id: int) -> str:
-    """Das Demo-Zielsystem ordnet Datensätze nach Mandanten-Kürzel (wie in der Demo-UI eingegeben)."""
+def _tenant_namespace(tenant_id: int) -> str:
+    """Das Demo-Zielsystem legt die Datensätze je Mandant unter einem eigenen Namensraum ab."""
     from ..db import Tenant, get_session
+    from ..services.tenants import demo_namespace
 
     with get_session() as session:
         tenant = session.get(Tenant, tenant_id)
-        return tenant.slug if tenant else str(tenant_id)
+        if tenant is None:
+            raise DeliveryError("Mandant fehlt", retryable=False)
+        return demo_namespace(session, tenant)
 
 
 async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key: str) -> DeliveryResult:
@@ -225,7 +256,8 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
 
     if connector.type == ConnectorType.DEMO:
         cfg_d = DemoConfig.model_validate(connector.config)
-        headers = {**base_headers, "Idempotency-Key": idempotency_key, "X-Tenant": _tenant_slug(connector.tenant_id)}
+        headers = {**base_headers, "Idempotency-Key": idempotency_key,
+                   "X-Tenant": _tenant_namespace(connector.tenant_id)}
         if settings.demo_target_token:
             headers["Authorization"] = f"Bearer {settings.demo_target_token}"
         url = f"{settings.demo_target_base_url.rstrip('/')}/collections/{cfg_d.collection}/records"
@@ -236,6 +268,7 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
             headers=headers,
             timeout=15,
             success_codes=[200, 201],
+            guarded=False,  # eingebautes Demo-Zielsystem im internen Netz
         )
 
     raise DeliveryError(f"Unbekannter Konnektor-Typ {connector.type}", retryable=False)

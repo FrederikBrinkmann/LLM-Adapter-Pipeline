@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func
 from sqlmodel import select
 
+from .. import ratelimit
 from ..audit import audit_principal
 from ..config import settings
 from ..db import Correction, Job, UseCase, UseCaseVersion
@@ -16,6 +17,7 @@ from ..deps import AdminPrincipal, DbSession, ReviewerPrincipal
 from ..llm.base import LLMError
 from ..llm.registry import get_model
 from ..pipeline.analyze import EmailInput, analyze
+from ..services.limits import check_email_size, enforce
 from ..services.usecases import (
     get_use_case,
     get_version,
@@ -50,7 +52,7 @@ class ConfigUpdate(BaseModel):
 
 
 class DryRunRequest(BaseModel):
-    text: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=200_000)
     subject: Optional[str] = None
     sender_email: Optional[str] = None
     sender_name: Optional[str] = None
@@ -96,6 +98,7 @@ def list_use_cases(principal: ReviewerPrincipal, session: DbSession) -> list[dic
 
 @router.post("", status_code=201)
 def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbSession) -> dict:
+    enforce(session, principal.tenant, "max_use_cases")
     slug = slugify(body.slug or body.name)
     exists = session.exec(
         select(UseCase).where(UseCase.tenant_id == principal.tenant_id, UseCase.slug == slug)
@@ -187,6 +190,8 @@ def version_detail(use_case_id: int, version: int, principal: AdminPrincipal, se
 
 @router.post("/{use_case_id}/dry-run", summary="Probelauf: Mail auswerten, nichts speichern oder zustellen")
 async def dry_run(use_case_id: int, body: DryRunRequest, principal: ReviewerPrincipal, session: DbSession) -> dict:
+    check_email_size(body.text)
+    ratelimit.hit("dry-run", f"user:{principal.user_id}", settings.rate_limit_dry_run_per_minute)
     uc = get_use_case(session, principal.tenant_id, use_case_id)
     try:
         config = (
@@ -209,7 +214,7 @@ async def dry_run(use_case_id: int, body: DryRunRequest, principal: ReviewerPrin
             source="dry_run", forced_category=body.category,
         )
     except LLMError as exc:
-        raise HTTPException(502, f"Sprachmodell: {exc}") from exc
+        raise HTTPException(502, "Sprachmodell nicht erreichbar oder Antwort unbrauchbar") from exc
     result = analysis.to_result_json()
     cat = config.category(analysis.category)
     return {

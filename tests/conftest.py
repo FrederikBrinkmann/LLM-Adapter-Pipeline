@@ -23,6 +23,10 @@ os.environ.update(
         "LLM_PIPELINE_DEMO_TARGET_BASE_URL": "http://demo-target.test",
         "LLM_PIPELINE_RETRY_BASE_SECONDS": "0",
         "LLM_PIPELINE_SMTP_HOST": "",
+        "LLM_PIPELINE_AUTH_MODE": "password",
+        "LLM_PIPELINE_PUBLIC_BASE_URL": "http://testserver",
+        "LLM_PIPELINE_ALLOW_PRIVATE_TARGETS": "true",
+        "LLM_PIPELINE_MONITORING_EVENTS_DIR": "",
     }
 )
 
@@ -39,6 +43,9 @@ PASSWORD = "demo-password-123"
 
 @pytest.fixture(autouse=True)
 def fresh_db():
+    from backend.app import ratelimit
+
+    ratelimit.reset()
     db_session.engine.dispose()
     SQLModel.metadata.drop_all(db_session.engine)
     SQLModel.metadata.create_all(db_session.engine)

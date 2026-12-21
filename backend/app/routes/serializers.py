@@ -4,17 +4,21 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Any
 
+from ..config import settings
 from ..db import (
     ApiKey,
     AuditLog,
     Connector,
     Delivery,
+    Invite,
     Job,
     Mailbox,
+    Membership,
     Tenant,
     UseCase,
     UseCaseVersion,
     User,
+    utcnow,
 )
 from ..security import decrypt_secret_dict
 
@@ -27,12 +31,34 @@ def _dt(value: Any) -> str | None:
 
 def tenant_out(t: Tenant) -> dict:
     return {"id": t.id, "name": t.name, "slug": t.slug, "active": t.active, "settings": t.settings,
-            "created_at": _dt(t.created_at)}
+            "is_sandbox": t.is_sandbox, "created_at": _dt(t.created_at)}
+
+
+def login_provider(u: User) -> str:
+    if u.issuer is None:
+        return "password"
+    return "staff" if u.issuer == settings.oidc_staff_issuer.rstrip("/") else "kunden"
 
 
 def user_out(u: User) -> dict:
-    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "tenant_id": u.tenant_id,
-            "active": u.active, "created_at": _dt(u.created_at), "last_login_at": _dt(u.last_login_at)}
+    return {"id": u.id, "email": u.email, "name": u.name, "is_superadmin": u.is_superadmin,
+            "provider": login_provider(u), "active": u.active, "created_at": _dt(u.created_at),
+            "last_login_at": _dt(u.last_login_at), "terms_version": u.terms_version,
+            "terms_accepted_at": _dt(u.terms_accepted_at)}
+
+
+def member_out(m: Membership, u: User) -> dict:
+    return {"user_id": u.id, "email": u.email, "name": u.name, "role": m.role, "since": _dt(m.created_at),
+            "last_login_at": _dt(u.last_login_at), "provider": login_provider(u)}
+
+
+def invite_out(i: Invite) -> dict:
+    now = utcnow()
+    expires = i.expires_at if i.expires_at.tzinfo else i.expires_at.replace(tzinfo=timezone.utc)
+    status = ("accepted" if i.accepted_at else "revoked" if i.revoked_at else
+              "expired" if expires <= now else "pending")
+    return {"id": i.id, "email": i.email, "role": i.role, "status": status, "created_at": _dt(i.created_at),
+            "expires_at": _dt(i.expires_at), "accepted_at": _dt(i.accepted_at), "revoked_at": _dt(i.revoked_at)}
 
 
 def api_key_out(k: ApiKey) -> dict:

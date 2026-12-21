@@ -9,9 +9,13 @@ from pydantic import BaseModel, Field
 from sqlmodel import select
 
 from ..audit import audit_principal
-from ..db import ApiKey, Role, Tenant, User, utcnow
-from ..deps import AdminPrincipal, DbSession, SuperadminPrincipal
+from ..config import settings
+from ..db import ApiKey, Membership, Role, Tenant, User, utcnow
+from ..deps import AdminPrincipal, DbSession, PasswordMode, SuperadminPrincipal
 from ..security import generate_api_key, hash_password
+from ..services.limits import enforce, limits_overview
+from ..services.tenants import clear_demo_records, delete_tenant, new_namespace
+from .members import create_invite
 from .serializers import api_key_out, tenant_out, user_out
 
 router = APIRouter(tags=["admin"])
@@ -47,15 +51,34 @@ def create_tenant(body: TenantCreate, principal: SuperadminPrincipal, session: D
         raise HTTPException(422, "Kürzel: Kleinbuchstaben, Ziffern und Bindestrich")
     if session.exec(select(Tenant).where(Tenant.slug == body.slug)).first():
         raise HTTPException(409, "Kürzel ist schon vergeben")
-    tenant = Tenant(name=body.name, slug=body.slug, settings=body.settings)
+    tenant = Tenant(name=body.name, slug=body.slug, settings=body.settings, demo_namespace=new_namespace())
     session.add(tenant)
     session.commit()
     session.refresh(tenant)
+    result = tenant_out(tenant)
     if body.admin_email:
-        _create_user(session, tenant.id, body.admin_email, body.admin_password, Role.ADMIN, "")
+        if settings.auth_mode == "password":
+            _create_user(session, tenant.id, body.admin_email, body.admin_password, Role.ADMIN, "")
+        else:
+            # Im OIDC-Betrieb gibt es keine Passwörter: der erste Admin bekommt eine Einladung
+            invite, link = create_invite(session, tenant, body.admin_email, Role.ADMIN, principal.user_id)
+            result["invite_link"] = link
     audit_principal(session, principal, "tenant.created", tenant_id=tenant.id, target_type="tenant",
                     target_id=tenant.id, details={"slug": tenant.slug})
-    return tenant_out(tenant)
+    return result
+
+
+@router.delete("/tenants/{tenant_id}", summary="Mandanten mit allen Daten löschen (Superadmin)")
+def remove_tenant(tenant_id: int, principal: SuperadminPrincipal, session: DbSession) -> dict:
+    tenant = session.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(404, "Mandant nicht gefunden")
+    slug = tenant.slug
+    namespace = delete_tenant(session, tenant)
+    clear_demo_records([namespace] if namespace else [])
+    audit_principal(session, principal, "tenant.deleted", tenant_id=None, target_type="tenant", target_id=tenant_id,
+                    details={"slug": slug})
+    return {"ok": True}
 
 
 @router.patch("/tenants/{tenant_id}")
@@ -75,7 +98,7 @@ def update_tenant(tenant_id: int, body: TenantUpdate, principal: SuperadminPrinc
 @router.patch("/tenant/settings", summary="Einstellungen des eigenen Mandanten (Absendername, Signatur)")
 def update_own_settings(body: dict[str, Any], principal: AdminPrincipal, session: DbSession) -> dict:
     tenant = session.get(Tenant, principal.tenant_id)
-    allowed = {k: v for k, v in body.items() if k in {"sender_name", "signature", "sender_email", "language"}}
+    allowed = {k: str(v)[:2000] for k, v in body.items() if k in {"sender_name", "signature", "sender_email", "language"}}
     tenant.settings = {**(tenant.settings or {}), **allowed}
     session.add(tenant)
     session.commit()
@@ -84,7 +107,12 @@ def update_own_settings(body: dict[str, Any], principal: AdminPrincipal, session
     return tenant_out(tenant)
 
 
-# Benutzer ------------------------------------------------------------------------------
+@router.get("/tenant/limits", summary="Grenzen und Verbrauch des Mandanten")
+def tenant_limits(principal: AdminPrincipal, session: DbSession) -> dict:
+    return limits_overview(session, principal.tenant) if principal.tenant else {}
+
+
+# Passwort-Benutzer (nur lokale Entwicklung) -----------------------------------------------
 class UserCreate(BaseModel):
     email: str = Field(pattern=EMAIL_PATTERN)
     name: str = ""
@@ -92,60 +120,31 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=10)
 
 
-class UserUpdate(BaseModel):
-    name: Optional[str] = None
-    role: Optional[Role] = None
-    active: Optional[bool] = None
-    password: Optional[str] = Field(default=None, min_length=10)
-
-
 def _create_user(session, tenant_id: int | None, email: str, password: str | None, role: Role, name: str) -> User:
     email = email.strip().lower()
-    if session.exec(select(User).where(User.email == email)).first():
+    if session.exec(select(User).where(User.email == email, User.issuer == None)).first():  # noqa: E711
         raise HTTPException(409, "E-Mail ist schon vergeben")
     if not password or len(password) < 10:
         raise HTTPException(422, "Passwort: mindestens 10 Zeichen")
-    user = User(tenant_id=tenant_id, email=email, name=name, role=role, password_hash=hash_password(password))
+    user = User(email=email, name=name, password_hash=hash_password(password), is_superadmin=role == Role.SUPERADMIN)
     session.add(user)
     session.commit()
     session.refresh(user)
+    if tenant_id is not None and role != Role.SUPERADMIN:
+        session.add(Membership(tenant_id=tenant_id, user_id=user.id, role=role))
+        session.commit()
     return user
 
 
-@router.get("/users")
-def list_users(principal: AdminPrincipal, session: DbSession) -> list[dict]:
-    users = session.exec(select(User).where(User.tenant_id == principal.tenant_id).order_by(User.email)).all()
-    return [user_out(u) for u in users]
-
-
-@router.post("/users", status_code=201)
+@router.post("/users", status_code=201, dependencies=[PasswordMode],
+             summary="Benutzer mit Passwort anlegen (nur LLM_PIPELINE_AUTH_MODE=password)")
 def create_user(body: UserCreate, principal: AdminPrincipal, session: DbSession) -> dict:
     if body.role == Role.SUPERADMIN:
         raise HTTPException(403, "Superadmins werden nicht über einen Mandanten angelegt")
+    enforce(session, principal.tenant, "max_members")
     user = _create_user(session, principal.tenant_id, body.email, body.password, body.role, body.name)
     audit_principal(session, principal, "user.created", target_type="user", target_id=user.id,
-                    details={"email": user.email, "role": user.role})
-    return user_out(user)
-
-
-@router.patch("/users/{user_id}")
-def update_user(user_id: int, body: UserUpdate, principal: AdminPrincipal, session: DbSession) -> dict:
-    user = session.get(User, user_id)
-    if user is None or user.tenant_id != principal.tenant_id:
-        raise HTTPException(404, "Benutzer nicht gefunden")
-    if body.role == Role.SUPERADMIN:
-        raise HTTPException(403, "Nicht erlaubt")
-    if user.id == principal.user_id and (body.active is False or (body.role and body.role != user.role)):
-        raise HTTPException(400, "Eigene Rolle oder Aktivierung kann man nicht selbst ändern")
-    data = body.model_dump(exclude_none=True)
-    if "password" in data:
-        user.password_hash = hash_password(data.pop("password"))
-    for key, value in data.items():
-        setattr(user, key, value)
-    session.add(user)
-    session.commit()
-    audit_principal(session, principal, "user.updated", target_type="user", target_id=user.id,
-                    details={k: str(v) for k, v in data.items()})
+                    details={"role": body.role.value})
     return user_out(user)
 
 
@@ -162,6 +161,7 @@ def list_api_keys(principal: AdminPrincipal, session: DbSession) -> list[dict]:
 
 @router.post("/api-keys", status_code=201, summary="Neuen API-Key erzeugen; der Klartext wird nur einmal gezeigt")
 def create_api_key(body: ApiKeyCreate, principal: AdminPrincipal, session: DbSession) -> dict:
+    enforce(session, principal.tenant, "max_api_keys")
     raw, prefix, key_hash = generate_api_key()
     key = ApiKey(tenant_id=principal.tenant_id, name=body.name, prefix=prefix, key_hash=key_hash,
                  created_by=principal.user_id)

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from .. import monitoring
 from ..audit import audit
 from ..config import settings
 from ..connectors import DeliveryError, deliver
@@ -153,14 +154,17 @@ async def process_job(session: Session, job: Job) -> Job:
         if job.attempts < settings.worker_max_attempts:
             job.status = JobStatus.QUEUED
             job.next_attempt_at = utcnow() + backoff(job.attempts)
-            logger.warning("Job %s: Versuch %s fehlgeschlagen, neuer Versuch geplant: %s", job.id, job.attempts, exc)
+            logger.warning("Job %s: Versuch %s fehlgeschlagen (%s), neuer Versuch geplant",
+                           job.id, job.attempts, exc.__class__.__name__)
         else:
             job.status = JobStatus.FAILED
             job.completed_at = utcnow()
             audit(session, "job.failed", tenant_id=job.tenant_id, target_type="job", target_id=job.id,
-                  details={"error": str(exc)[:300]}, commit=False)
+                  details={"error": exc.__class__.__name__}, commit=False)
         session.add(job)
         session.commit()
+        if job.status == JobStatus.FAILED:
+            emit_job_event(job, "failed")
         return job
 
     _store_analysis(job, analysis)
@@ -172,12 +176,32 @@ async def process_job(session: Session, job: Job) -> Job:
         job.status = JobStatus.NEEDS_REVIEW
         session.add(job)
         session.commit()
+        emit_job_event(job, "review")
     else:
         job.status = JobStatus.READY
         session.add(job)
         session.commit()
         schedule_deliveries(session, job, config_connector_ids(session, job))
     return job
+
+
+def _ms_since(start: datetime | None) -> int:
+    if start is None:
+        return 0
+    from datetime import timezone
+
+    start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
+    return max(int((utcnow() - start).total_seconds() * 1000), 0)
+
+
+def emit_job_event(job: Job, outcome: str) -> None:
+    """Monitoring: Ergebnis eines Vorgangs, Dauer seit Eingang, Anbieter des Modells."""
+    try:
+        model = get_model(job.model_id)
+        provider = monitoring.provider_label(model.provider, getattr(model.config, "base_url", None))
+    except KeyError:
+        return
+    monitoring.emit("worker", "job", outcome=outcome, duration_ms=_ms_since(job.created_at), provider=provider)
 
 
 def config_connector_ids(session: Session, job: Job) -> list[int]:
@@ -250,6 +274,7 @@ def _update_job_after_delivery(session: Session, job_id: int) -> None:
     if job is None:
         return
     statuses = [d.status for d in session.exec(select(Delivery).where(Delivery.job_id == job_id)).all()]
+    before = job.status
     if statuses and all(s == DeliveryStatus.DELIVERED for s in statuses):
         job.status = JobStatus.DELIVERED
     elif any(s == DeliveryStatus.FAILED for s in statuses) and not any(
@@ -260,6 +285,8 @@ def _update_job_after_delivery(session: Session, job_id: int) -> None:
     job.updated_at = utcnow()
     session.add(job)
     session.commit()
+    if job.status != before and job.status in (JobStatus.DELIVERED, JobStatus.FAILED):
+        emit_job_event(job, "delivered" if job.status == JobStatus.DELIVERED else "failed")
 
 
 async def process_delivery(session: Session, delivery: Delivery) -> Delivery:
@@ -275,13 +302,17 @@ async def process_delivery(session: Session, delivery: Delivery) -> Delivery:
         if exc.retryable and delivery.attempts < settings.delivery_max_attempts:
             delivery.status = DeliveryStatus.PENDING
             delivery.next_attempt_at = utcnow() + backoff(delivery.attempts)
+            outcome = "retry"
         else:
             delivery.status = DeliveryStatus.FAILED
+            outcome = "failed"
             audit(session, "delivery.failed", tenant_id=delivery.tenant_id, target_type="delivery",
-                  target_id=delivery.id, details={"job_id": delivery.job_id, "error": str(exc)[:300]}, commit=False)
+                  target_id=delivery.id, details={"job_id": delivery.job_id, "status_code": exc.status_code},
+                  commit=False)
     except Exception as exc:  # noqa: BLE001 - z. B. kaputte Konfiguration
-        delivery.last_error = f"{exc.__class__.__name__}: {exc}"
+        delivery.last_error = f"Zustellung fehlgeschlagen ({exc.__class__.__name__})"
         delivery.status = DeliveryStatus.FAILED
+        outcome = "failed"
     else:
         delivery.status = DeliveryStatus.DELIVERED
         delivery.response_status = result.status_code
@@ -289,11 +320,14 @@ async def process_delivery(session: Session, delivery: Delivery) -> Delivery:
         delivery.external_reference = result.reference
         delivery.delivered_at = utcnow()
         delivery.last_error = None
+        outcome = "ok"
         audit(session, "delivery.delivered", tenant_id=delivery.tenant_id, target_type="delivery",
               target_id=delivery.id, details={"job_id": delivery.job_id, "reference": result.reference}, commit=False)
     delivery.updated_at = utcnow()
     session.add(delivery)
     session.commit()
+    if connector is not None:
+        monitoring.emit("worker", "delivery", outcome=outcome, connector=connector.type.value)
     _update_job_after_delivery(session, delivery.job_id)
     return delivery
 

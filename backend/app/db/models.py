@@ -50,21 +50,63 @@ class Tenant(SQLModel, table=True):
     slug: str = Field(index=True, unique=True)
     active: bool = True
     settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    # Selbstbedienungs-Sandbox eines Kunden (Superadmin-Mandanten sind keine Sandbox)
+    is_sandbox: bool = Field(default=False, index=True)
+    owner_user_id: Optional[int] = Field(default=None, foreign_key="users.id", index=True)
+    # Unter diesem Namen legt das Demo-Zielsystem die Datensätze des Mandanten ab
+    demo_namespace: Optional[str] = Field(default=None, unique=True)
     created_at: datetime = Field(default_factory=utcnow)
 
 
 class User(SQLModel, table=True):
     __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("issuer", "subject", name="uq_user_issuer_subject"),)
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    tenant_id: Optional[int] = Field(default=None, foreign_key="tenants.id", index=True)
-    email: str = Field(index=True, unique=True)
+    # Anmeldung über Keycloak: (issuer, sub) ist der Schlüssel, die E-Mail nur eine Angabe
+    issuer: Optional[str] = None
+    subject: Optional[str] = None
+    email: str = Field(index=True)
     name: str = ""
-    password_hash: str
-    role: Role = Role.REVIEWER
+    # Nur im Passwort-Modus (lokale Entwicklung); Keycloak-Benutzer haben kein Passwort
+    password_hash: Optional[str] = None
+    is_superadmin: bool = False
     active: bool = True
+    terms_version: Optional[str] = None
+    terms_accepted_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utcnow)
     last_login_at: Optional[datetime] = None
+
+
+class Membership(SQLModel, table=True):
+    """Ein Benutzer kann mehreren Mandanten angehören, mit einer Rolle je Mandant."""
+
+    __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", name="uq_membership_tenant_user"),)
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenants.id", index=True)
+    user_id: int = Field(foreign_key="users.id", index=True)
+    role: Role = Role.REVIEWER  # admin oder reviewer
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Invite(SQLModel, table=True):
+    """Einladung in einen Mandanten. Gespeichert wird nur der Hash des Tokens."""
+
+    __tablename__ = "invites"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenants.id", index=True)
+    email: str
+    role: Role = Role.REVIEWER
+    token_hash: str = Field(unique=True)
+    created_by: Optional[int] = Field(default=None, foreign_key="users.id")
+    created_at: datetime = Field(default_factory=utcnow)
+    expires_at: datetime = Field(index=True)
+    accepted_at: Optional[datetime] = None
+    accepted_by: Optional[int] = Field(default=None, foreign_key="users.id")
+    revoked_at: Optional[datetime] = None
 
 
 class ApiKey(SQLModel, table=True):
@@ -243,9 +285,11 @@ __all__ = [
     "Correction",
     "Delivery",
     "DeliveryStatus",
+    "Invite",
     "Job",
     "JobStatus",
     "Mailbox",
+    "Membership",
     "Role",
     "Tenant",
     "UseCase",

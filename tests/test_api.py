@@ -8,7 +8,7 @@ import respx
 from sqlmodel import select
 
 from backend.app.connectors import verify_webhook
-from backend.app.db import Job, get_session
+from backend.app.db import Job, Tenant, get_session
 from backend.app.demo.samples import SAMPLES
 from worker.run_worker import run_once
 
@@ -112,7 +112,10 @@ def test_auto_delivery_to_demo_target(client, admin_headers):
     sent = json.loads(route.calls.last.request.content)
     assert sent["policy_number"] == "VS-482913" and sent["amount"] == 4800
     assert route.calls.last.request.headers["Idempotency-Key"] == delivery["idempotency_key"]
-    assert route.calls.last.request.headers["X-Tenant"] == "demo"
+    with get_session() as session:
+        namespace = session.exec(select(Tenant).where(Tenant.slug == "demo")).one().demo_namespace
+    assert namespace.startswith("ns_")  # eigener Namensraum, nicht das Kürzel
+    assert route.calls.last.request.headers["X-Tenant"] == namespace
 
 
 @respx.mock
@@ -261,5 +264,7 @@ def test_old_jobs_keep_their_version(client, admin_headers):
 def test_audit_log_records_actions(client, admin_headers):
     client.post("/api-keys", headers=admin_headers, json={"name": "Audit"})
     actions = [a["action"] for a in client.get("/audit", headers=admin_headers).json()]
-    assert "api_key.created" in actions and "auth.login" in actions
+    assert "api_key.created" in actions
+    # Anmeldungen gehören keinem Mandanten: ein Mandanten-Admin sieht sie nicht
+    assert "auth.login" not in actions
 

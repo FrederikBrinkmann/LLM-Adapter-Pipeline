@@ -8,10 +8,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlmodel import select
 
+from .. import ratelimit
 from ..audit import audit_principal
+from ..config import settings
 from ..db import Delivery, Job, JobStatus
 from ..deps import CurrentPrincipal, DbSession, ReviewerPrincipal
 from ..services.jobs import DuplicateMessage, create_job, requeue_job, retry_delivery
+from ..services.limits import check_email_size, enforce
 from ..services.usecases import find_use_case
 from .serializers import job_detail, job_summary
 
@@ -21,12 +24,12 @@ router = APIRouter(tags=["jobs"])
 class IngestRequest(BaseModel):
     use_case: str | int = Field(description="ID oder Kürzel des Use-Cases")
     text: str = Field(min_length=1, max_length=200_000)
-    subject: Optional[str] = None
-    sender_email: Optional[str] = None
-    sender_name: Optional[str] = None
-    message_id: Optional[str] = None
-    in_reply_to: Optional[str] = None
-    model_id: Optional[str] = None
+    subject: Optional[str] = Field(default=None, max_length=500)
+    sender_email: Optional[str] = Field(default=None, max_length=254)
+    sender_name: Optional[str] = Field(default=None, max_length=200)
+    message_id: Optional[str] = Field(default=None, max_length=500)
+    in_reply_to: Optional[str] = Field(default=None, max_length=500)
+    model_id: Optional[str] = Field(default=None, max_length=100)
 
 
 def get_job_for(session, tenant_id: int, job_id: int) -> Job:
@@ -42,7 +45,12 @@ def deliveries_for(session, job_id: int) -> list[Delivery]:
 
 @router.post("/ingest", status_code=202, summary="Mail einliefern (API-Key oder Login)")
 def ingest(body: IngestRequest, principal: CurrentPrincipal, session: DbSession) -> dict:
+    check_email_size(body.text)
+    ratelimit.hit("ingest", f"tenant:{principal.tenant_id}", settings.rate_limit_ingest_per_minute)
+    if principal.user is not None and principal.role is None:
+        raise HTTPException(403, "Keine Berechtigung")
     use_case = find_use_case(session, principal.tenant_id, body.use_case)
+    enforce(session, principal.tenant, "max_jobs_per_day")
     try:
         job = create_job(
             session,
