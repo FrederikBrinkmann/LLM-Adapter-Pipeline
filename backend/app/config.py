@@ -157,6 +157,14 @@ class Settings(BaseSettings):
             return [item.strip() for item in text.split(",") if item.strip()]
         return value
 
+    @field_validator("cookie_secure", mode="before")
+    @classmethod
+    def _empty_is_auto(cls, value: Any) -> Any:
+        # docker compose reicht nicht gesetzte Variablen als leeren Text durch
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @computed_field
     @property
     def database_url(self) -> str:

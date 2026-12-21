@@ -133,6 +133,8 @@ def check_production_settings() -> list[str]:
                 problems.append("LLM_PIPELINE_OIDC_KUNDEN_CLIENT_SECRET ist nicht gesetzt")
             if not settings.oidc_staff_client_secret:
                 problems.append("LLM_PIPELINE_OIDC_STAFF_CLIENT_SECRET ist nicht gesetzt")
+            if not settings.demo_target_token:
+                problems.append("LLM_PIPELINE_DEMO_TARGET_TOKEN ist nicht gesetzt")
     return problems
 
 

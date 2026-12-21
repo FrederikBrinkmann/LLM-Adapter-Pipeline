@@ -236,3 +236,26 @@ def test_password_users_rejected_in_oidc_mode(client, seeded, monkeypatch):
     headers = bearer(make_user("pw@example.org"))
     monkeypatch.setattr(settings, "auth_mode", "oidc")
     assert client.get("/auth/me", headers=headers).status_code == 401
+
+
+def test_empty_cookie_setting_means_automatic(monkeypatch):
+    from backend.app.config import Settings
+
+    monkeypatch.setenv("LLM_PIPELINE_COOKIE_SECURE", "")
+    monkeypatch.setenv("LLM_PIPELINE_PUBLIC_BASE_URL", "https://app.example/inbound/app/")
+    configured = Settings()
+    assert configured.cookie_secure is None and configured.secure_cookies is True
+    assert configured.cookie_path == "/inbound/app/" and configured.public_origin == "https://app.example"
+
+
+def test_production_requires_oidc_secrets(monkeypatch):
+    from backend.app.security import check_production_settings
+
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "auth_mode", "oidc")
+    monkeypatch.setattr(settings, "public_base_url", "http://insecure.example")
+    monkeypatch.setattr(settings, "oidc_kunden_client_secret", None)
+    monkeypatch.setattr(settings, "demo_target_token", None)
+    problems = " ".join(check_production_settings())
+    for name in ("PUBLIC_BASE_URL", "KUNDEN_CLIENT_SECRET", "STAFF_CLIENT_SECRET", "DEMO_TARGET_TOKEN"):
+        assert name in problems

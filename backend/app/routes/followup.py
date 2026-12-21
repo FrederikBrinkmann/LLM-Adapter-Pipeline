@@ -95,7 +95,7 @@ async def draft(job_id: int, principal: ReviewerPrincipal, session: DbSession) -
         if not body.strip():
             raise LLMError("leere Antwort")
     except (LLMError, KeyError) as exc:
-        logger.info("Nachfrage-Mail per Vorlage statt LLM: %s", exc)
+        logger.info("Nachfrage-Mail per Vorlage statt LLM (%s)", type(exc).__name__)
         subject, body = _fallback(job.sender_name, labels, signature, job.id)
         generated_by = "vorlage"
     return FollowupDraft(subject=subject, body=body, recipient_email=job.sender_email, generated_by=generated_by)
@@ -136,7 +136,8 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
     except smtplib.SMTPAuthenticationError as exc:
         raise HTTPException(502, "SMTP-Anmeldung fehlgeschlagen") from exc
     except (smtplib.SMTPException, OSError) as exc:
-        raise HTTPException(502, f"Versand fehlgeschlagen: {exc}") from exc
+        logger.warning("Versand der Nachfrage fehlgeschlagen (%s)", type(exc).__name__)
+        raise HTTPException(502, "Versand fehlgeschlagen") from exc
     audit_principal(session, principal, "followup.sent", target_type="job", target_id=job.id,
                     details={"recipient": body.recipient_email})
     return {"ok": True, "message_id": message["Message-ID"]}
