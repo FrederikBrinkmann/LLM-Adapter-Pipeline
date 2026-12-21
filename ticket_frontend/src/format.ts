@@ -1,4 +1,5 @@
 import type { RecordItem, Status } from "./api";
+import { PRIORITY_LABELS } from "./labels";
 
 export const STATUS_LABELS: Record<Status, string> = {
   neu: "Neu",
@@ -14,13 +15,6 @@ const COLLECTION_LABELS: Record<string, string> = {
   tickets: "Tickets",
   auftraege: "Aufträge",
   crm_leads: "CRM-Leads",
-};
-
-const PRIORITY_LABELS: Record<string, string> = {
-  low: "Niedrig",
-  medium: "Mittel",
-  high: "Hoch",
-  urgent: "Dringend",
 };
 
 const TITLE_KEYS = ["title", "subject", "note", "task", "summary"];
@@ -71,16 +65,4 @@ export function extraColumns(records: RecordItem[]): string[] {
     }
   }
   return order.filter((key) => scalarKeys.has(key)).slice(0, 3);
-}
-
-export function scalarText(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number") {
-    return value === "" ? "–" : String(value);
-  }
-  return "–";
-}
-
-export function humanizeKey(key: string): string {
-  const spaced = key.replace(/_/g, " ").trim();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }

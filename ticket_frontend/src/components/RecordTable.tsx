@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
 import type { RecordItem } from "../api";
-import { STATUS_LABELS, formatDate, humanizeKey, priorityClass, priorityLabel, recordTitle, scalarText } from "../format";
+import { STATUS_LABELS, formatDate, priorityClass, priorityLabel, recordTitle } from "../format";
+import { fieldLabel, fieldValue } from "../labels";
 
 interface Props {
   items: RecordItem[];
@@ -8,6 +9,11 @@ interface Props {
   freshIds: Set<number>;
   selectedId: number | null;
   onSelect: (id: number) => void;
+}
+
+/** Verschachtelte Angaben stehen nur im Datensatz */
+function cellText(key: string, value: unknown): string {
+  return typeof value === "object" ? "–" : fieldValue(key, value);
 }
 
 export function RecordTable({ items, extraKeys, freshIds, selectedId, onSelect }: Props) {
@@ -29,7 +35,7 @@ export function RecordTable({ items, extraKeys, freshIds, selectedId, onSelect }
             <th>Status</th>
             <th>Eingang</th>
             {extraKeys.map((key) => (
-              <th key={key}>{humanizeKey(key)}</th>
+              <th key={key}>{fieldLabel(key)}</th>
             ))}
           </tr>
         </thead>
@@ -64,7 +70,7 @@ export function RecordTable({ items, extraKeys, freshIds, selectedId, onSelect }
                 </td>
                 <td className="nowrap num">{formatDate(record.created_at)}</td>
                 {extraKeys.map((key) => (
-                  <td key={key}>{scalarText(record.data[key])}</td>
+                  <td key={key}>{cellText(key, record.data[key])}</td>
                 ))}
               </tr>
             );

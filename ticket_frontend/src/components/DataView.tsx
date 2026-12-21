@@ -1,4 +1,4 @@
-import { humanizeKey } from "../format";
+import { fieldLabel, fieldValue } from "../labels";
 
 type Plain = Record<string, unknown>;
 
@@ -6,18 +6,13 @@ function isPlainObject(value: unknown): value is Plain {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function scalarDisplay(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "–";
-  if (typeof value === "boolean") return value ? "Ja" : "Nein";
-  return String(value);
-}
-
 /** Rekursive Darstellung beliebiger JSON-Daten als verschachtelte Definitionsliste. */
 export function DataView({ value }: { value: unknown }) {
   return <Value value={value} />;
 }
 
-function Value({ value }: { value: unknown }) {
+/** name: Feldname, damit feste Werte passend übersetzt werden */
+function Value({ name = "", value }: { name?: string; value: unknown }) {
   if (value === null || value === undefined || value === "") {
     return <span className="muted">–</span>;
   }
@@ -25,7 +20,7 @@ function Value({ value }: { value: unknown }) {
     if (value.length === 0) return <span className="muted">–</span>;
     if (value.every(isPlainObject)) return <ObjectTable rows={value as Plain[]} />;
     if (value.every((item) => !isPlainObject(item) && !Array.isArray(item))) {
-      return <>{value.map(scalarDisplay).join(", ")}</>;
+      return <>{value.map((item) => fieldValue(name, item)).join(", ")}</>;
     }
     return (
       <ul className="nested-list">
@@ -38,7 +33,7 @@ function Value({ value }: { value: unknown }) {
     );
   }
   if (isPlainObject(value)) return <DefinitionList obj={value} />;
-  return <>{scalarDisplay(value)}</>;
+  return <>{fieldValue(name, value)}</>;
 }
 
 /** Objekte und Tabellen brauchen die volle Breite */
@@ -53,9 +48,9 @@ function DefinitionList({ obj }: { obj: Plain }) {
     <dl className="def">
       {entries.map(([key, item]) => (
         <div className={`def-row${isBlock(item) ? " block" : ""}`} key={key}>
-          <dt>{humanizeKey(key)}</dt>
+          <dt>{fieldLabel(key)}</dt>
           <dd>
-            <Value value={item} />
+            <Value name={key} value={item} />
           </dd>
         </div>
       ))}
@@ -76,7 +71,7 @@ function ObjectTable({ rows }: { rows: Plain[] }) {
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column}>{humanizeKey(column)}</th>
+              <th key={column}>{fieldLabel(column)}</th>
             ))}
           </tr>
         </thead>
@@ -85,7 +80,7 @@ function ObjectTable({ rows }: { rows: Plain[] }) {
             <tr key={index}>
               {columns.map((column) => (
                 <td key={column}>
-                  <Value value={row[column]} />
+                  <Value name={column} value={row[column]} />
                 </td>
               ))}
             </tr>
