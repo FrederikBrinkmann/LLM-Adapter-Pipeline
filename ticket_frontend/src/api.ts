@@ -27,34 +27,71 @@ export interface RecordPatch {
   note?: string;
 }
 
-const BASE = "/api";
+// Das Zielsystem liegt unter <Basis>/ziel/ im selben Container wie der Admin.
+// Daten kommen ausschließlich über das Backend (<Basis>/api/demo-target), angemeldet über das Sitzungs-Cookie.
+export const APP_BASE: string = import.meta.env.BASE_URL.replace(/ziel\/$/, "");
+const API = `${APP_BASE}api`;
+const BASE = `${API}/demo-target`;
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
-  });
+export class HttpError extends Error {
+  constructor(public status: number, public code?: string) {
+    super(
+      status === 401
+        ? "Nicht angemeldet."
+        : status === 403
+          ? "Kein Zugriff auf diesen Mandanten."
+          : `Anfrage fehlgeschlagen (HTTP ${status})`,
+    );
+  }
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = { "X-Requested-With": "inbound-lab" };
+  if (init?.body) headers["Content-Type"] = "application/json";
+  const res = await fetch(url, { ...init, headers, credentials: "same-origin" });
   if (!res.ok) {
-    throw new Error(`Anfrage fehlgeschlagen (HTTP ${res.status})`);
+    let code: string | undefined;
+    try {
+      code = ((await res.json()) as { detail?: { code?: string } }).detail?.code;
+    } catch {
+      code = undefined;
+    }
+    throw new HttpError(res.status, code);
   }
   return (await res.json()) as T;
 }
 
 const enc = encodeURIComponent;
 
+export interface TenantChoice {
+  id: number;
+  name: string;
+  slug: string;
+  is_sandbox?: boolean;
+}
+
+export interface Me {
+  user: { email: string; name: string; is_superadmin: boolean };
+  tenants: TenantChoice[];
+  current_tenant: TenantChoice | null;
+  terms: { required: boolean };
+}
+
 export const api = {
+  me: () => request<Me>(`${API}/auth/me`),
+
   collections: (tenant: string) =>
-    request<CollectionInfo[]>(`/collections?tenant=${enc(tenant)}`),
+    request<CollectionInfo[]>(`${BASE}/collections?tenant=${enc(tenant)}`),
 
   records: (tenant: string, collection: string) =>
-    request<RecordItem[]>(`/collections/${enc(collection)}/records?tenant=${enc(tenant)}`),
+    request<RecordItem[]>(`${BASE}/collections/${enc(collection)}/records?tenant=${enc(tenant)}`),
 
-  updateRecord: (collection: string, id: number, body: RecordPatch) =>
-    request<RecordItem>(`/collections/${enc(collection)}/records/${id}`, {
+  updateRecord: (tenant: string, collection: string, id: number, body: RecordPatch) =>
+    request<RecordItem>(`${BASE}/collections/${enc(collection)}/records/${id}?tenant=${enc(tenant)}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
 
   clearRecords: (tenant: string) =>
-    request<{ deleted: number }>(`/records?tenant=${enc(tenant)}`, { method: "DELETE" }),
+    request<{ deleted: number }>(`${BASE}/records?tenant=${enc(tenant)}`, { method: "DELETE" }),
 };

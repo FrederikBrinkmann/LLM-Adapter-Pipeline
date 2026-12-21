@@ -1,14 +1,15 @@
 // Vorführmodus: eine Beispielmail Schritt für Schritt durch die Pipeline, dann echt ins System.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { get, post, type Connector, type DryRunResult, type JobDetail, type Sample, type UseCase } from "../api";
+import { appUrl, get, post, type Connector, type DryRunResult, type JobDetail, type Sample, type UseCase } from "../api";
 import { fieldOrder } from "../components/FieldList";
 import { Flow, fieldDefs } from "../components/Flow";
 import { Alert, Loading, useAction, useLoad } from "../components/ui";
 
 const STEP_MS = 420;
 const FINAL = ["delivered", "needs_review", "failed", "rejected"];
-const TARGET_URL: string = import.meta.env.VITE_DEMO_TARGET_URL || `${window.location.protocol}//${window.location.hostname}:5174`;
+// Das Demo-Zielsystem liegt im selben Container unter <Basis>/ziel/
+const TARGET_URL: string = appUrl("ziel/");
 
 export default function Demo() {
   const [params, setParams] = useSearchParams();

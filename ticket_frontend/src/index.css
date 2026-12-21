@@ -1,4 +1,13 @@
 /* Demo-Zielsystem: Farben, Schrift und Formen wie im Admin-Frontend (frontend/src/index.css) */
+/* Schrift liegt im Projekt (SIL Open Font License, siehe fonts/OFL.txt), keine Anfrage an Dritte */
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url("./fonts/archivo-latin.woff2") format("woff2");
+}
 :root {
   --bg: #edf4f1; --sf: #f6faf8; --card: #ffffff;
   --ink: #0b1512; --mute: #46534e; --faint: #64736d;
@@ -136,3 +145,10 @@ tbody tr:last-child td { border-bottom: 0; }
   .collection { width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .records tbody tr.fresh { animation: none; background: var(--lime); } }
+
+.proto-hint { margin: 0 0 16px; padding: 8px 12px; border-radius: var(--r1); background: var(--warn-soft); color: var(--warn-ink); font-size: 13px; }
+.tenant-field select { padding: 4px 8px; border-radius: var(--r1); border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: #fff; }
+.tenant-field select option { color: var(--ink); }
+.legal-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--faint); }
+.legal-foot a { color: var(--mute); }
+.legal-foot .grow { margin-right: auto; }

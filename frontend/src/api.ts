@@ -1,8 +1,17 @@
-// API-Client und Typen. Alle Aufrufe laufen über /api (Proxy in Vite bzw. nginx).
+// API-Client und Typen. Alle Aufrufe laufen über <Basis>/api (Proxy in Vite bzw. nginx).
+// Angemeldet ist man über ein HttpOnly-Cookie, das Skripte nicht lesen können.
 
-const BASE = "/api";
-const TOKEN_KEY = "ilab.token";
+/** Öffentlicher Pfad der App mit Schrägstrich am Ende, z. B. "/" oder "/inbound/app/" (Build-Argument BASE_PATH). */
+export const APP_BASE: string = import.meta.env.BASE_URL;
+const BASE = `${APP_BASE}api`;
 const TENANT_KEY = "ilab.tenant";
+/** Pflicht-Header für schreibende Anfragen (CSRF-Schutz im Backend). */
+const CSRF_HEADER = { "X-Requested-With": "inbound-lab" };
+
+/** Adresse innerhalb der App, z. B. appUrl("ziel/") → "/inbound/app/ziel/" */
+export function appUrl(path: string): string {
+  return APP_BASE + path.replace(/^\//, "");
+}
 
 export type Role = "superadmin" | "admin" | "reviewer";
 export type Priority = "low" | "medium" | "high" | "urgent";
@@ -14,13 +23,32 @@ export type ConnectorType = "rest" | "webhook" | "demo";
 export interface Tenant {
   id: number; name: string; slug: string; active: boolean;
   settings: { sender_name?: string; signature?: string; [k: string]: unknown };
-  created_at: string;
+  created_at: string; is_sandbox?: boolean;
+  /** Eigene Rolle in diesem Mandanten (in /auth/me) */
+  role?: Role;
 }
+export type LoginProvider = "kunden" | "staff" | "password";
 export interface User {
-  id: number; email: string; name: string; role: Role; tenant_id: number | null; active: boolean;
-  created_at: string; last_login_at: string | null;
+  id: number; email: string; name: string; role: Role | null; is_superadmin: boolean; provider: LoginProvider;
+  active: boolean; created_at: string; last_login_at: string | null;
+  terms_version: string | null; terms_accepted_at: string | null;
 }
-export interface Me { user: User; tenants: Tenant[]; current_tenant: Tenant | null }
+export interface Me {
+  user: User; tenants: Tenant[]; current_tenant: Tenant | null; current_role: Role | null;
+  terms: { required: boolean; version: string; accepted_version: string | null };
+  auth_mode: "oidc" | "password";
+}
+export interface AuthConfig { mode: "oidc" | "password"; providers: string[]; google: boolean; account_url: string; terms_version: string }
+export interface Member { user_id: number; email: string; name: string; role: Role; since: string; last_login_at: string | null; provider: LoginProvider }
+export type InviteStatus = "pending" | "accepted" | "revoked" | "expired";
+export interface Invite {
+  id: number; email: string; role: Role; status: InviteStatus; created_at: string; expires_at: string;
+  accepted_at: string | null; revoked_at: string | null; link?: string;
+}
+export interface AccountInfo {
+  user: User; keycloak_account_url: string; confirm_word: string;
+  tenants: { id: number; name: string; slug: string; role: Role; is_sandbox: boolean; deleted_with_account: boolean }[];
+}
 export interface ApiKey {
   id: number; name: string; prefix: string; created_at: string; last_used_at: string | null; revoked_at: string | null;
 }
@@ -110,16 +138,20 @@ export interface ModelInfo { model_id: string; display_name: string; provider: s
 export interface JobPage { items: JobSummary[]; has_more: boolean }
 
 // --- Sitzung ---
+// Nur die Wahl des Mandanten liegt im Browser-Speicher, nie ein Token.
 export const session = {
-  get token() { return localStorage.getItem(TOKEN_KEY); },
-  set token(v: string | null) { v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY); },
-  get tenant() { return localStorage.getItem(TENANT_KEY); },
-  set tenant(v: string | null) { v ? localStorage.setItem(TENANT_KEY, v) : localStorage.removeItem(TENANT_KEY); },
+  get tenant() { try { return localStorage.getItem(TENANT_KEY); } catch { return null; } },
+  set tenant(v: string | null) {
+    try { v ? localStorage.setItem(TENANT_KEY, v) : localStorage.removeItem(TENANT_KEY); } catch { /* egal */ }
+  },
 };
 
 export class ApiError extends Error {
   constructor(public status: number, public detail: unknown) {
     super(ApiError.describe(status, detail));
+  }
+  get code(): string | undefined {
+    return this.detail && typeof this.detail === "object" ? (this.detail as { code?: string }).code : undefined;
   }
   static describe(status: number, detail: unknown): string {
     if (typeof detail === "string") return detail;
@@ -140,12 +172,17 @@ export class ApiError extends Error {
   }
 }
 
-let onUnauthorized: () => void = () => {};
-export function setUnauthorizedHandler(fn: () => void) { onUnauthorized = fn; }
+type Handler = (code?: string) => void;
+let onUnauthorized: Handler = () => {};
+let onForbiddenState: Handler = () => {};
+/** 401: Sitzung abgelaufen. 403 mit Code terms_required/tenant_forbidden: Zustand neu laden. */
+export function setSessionHandlers(unauthorized: Handler, forbiddenState: Handler) {
+  onUnauthorized = unauthorized;
+  onForbiddenState = forbiddenState;
+}
 
 export async function api<T = unknown>(path: string, options: { method?: string; body?: unknown; query?: Record<string, unknown> } = {}): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  const headers: Record<string, string> = { ...CSRF_HEADER };
   if (session.tenant) headers["X-Tenant"] = session.tenant;
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
   let url = BASE + path;
@@ -158,12 +195,18 @@ export async function api<T = unknown>(path: string, options: { method?: string;
   const response = await fetch(url, {
     method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
     headers,
+    credentials: "same-origin",
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
-  if (response.status === 401 && path !== "/auth/login") onUnauthorized();
   const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!response.ok) throw new ApiError(response.status, data?.detail ?? data);
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!response.ok) {
+    const error = new ApiError(response.status, data?.detail ?? data);
+    if (response.status === 401 && path !== "/auth/login" && path !== "/auth/me") onUnauthorized(error.code);
+    if (response.status === 403 && (error.code === "terms_required" || error.code === "tenant_forbidden")) onForbiddenState(error.code);
+    throw error;
+  }
   return data as T;
 }
 

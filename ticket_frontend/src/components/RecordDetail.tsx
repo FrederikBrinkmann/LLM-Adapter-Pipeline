@@ -25,7 +25,7 @@ export function RecordDetail({ record, onUpdated, onClose }: Props) {
     setBusy(kind);
     setError(null);
     try {
-      const updated = await api.updateRecord(record.collection, record.id, body);
+      const updated = await api.updateRecord(record.tenant, record.collection, record.id, body);
       onUpdated(updated);
       return true;
     } catch (err) {

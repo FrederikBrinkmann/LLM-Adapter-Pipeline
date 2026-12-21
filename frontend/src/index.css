@@ -1,6 +1,15 @@
 /* Inbound Lab Admin
    Farben und Schrift wie raum5.tech/inbound: Archivo, Tiefgrün, Minze, Limette, Koralle.
    Der Durchlauf (Mail → Erkannt → Zielsystem) ist das eine auffällige Element, alles andere bleibt ruhig. */
+/* Schrift liegt im Projekt (SIL Open Font License, siehe fonts/OFL.txt), keine Anfrage an Dritte */
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url("./fonts/archivo-latin.woff2") format("woff2");
+}
 :root {
   --bg: #edf4f1;
   --sf: #f6faf8;
@@ -403,3 +412,23 @@ table.compact td, table.compact th { padding: 5px 8px; }
 @media (max-width: 1280px) { .uc-test { position: static; } }
 @media (max-width: 1000px) { .samples { position: static; } }
 @media (max-width: 900px) { .uc-nav { position: static; } }
+
+/* Hinweis Prototyp, Fußzeile mit Rechtstexten */
+.proto-hint { display: flex; gap: 8px; align-items: baseline; padding: 8px 12px; border-radius: var(--r1); background: var(--warn-soft); color: var(--warn-ink); font-size: 13px; line-height: 1.4; }
+.proto-hint b { white-space: nowrap; }
+.legal-foot { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--faint); }
+.legal-foot a { color: var(--mute); }
+.legal-foot .grow { margin-right: auto; }
+.login-form .legal-foot { margin-top: 8px; }
+.login-alt { display: flex; flex-direction: column; gap: 10px; }
+.login-alt .btn { width: 100%; }
+.login-staff { align-self: center; font-size: 13px; color: var(--faint); }
+.or { display: flex; align-items: center; gap: 10px; color: var(--faint); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.center-page { min-height: 100%; display: grid; place-items: center; padding: 32px 16px; background: var(--bg); }
+.center-page > .card { width: min(560px, 100%); }
+.tenant-switch { padding: 0 4px; }
+.tenant-switch .hint { font-weight: 400; }
+.copy-row { display: flex; gap: 8px; }
+.copy-row input { flex: 1; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+.danger-zone { border-color: var(--err-soft); }

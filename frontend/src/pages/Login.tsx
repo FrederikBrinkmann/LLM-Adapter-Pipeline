@@ -1,17 +1,34 @@
 import { useState, type FormEvent } from "react";
-import { useAuth } from "../auth";
-import { Alert, useAction } from "../components/ui";
+import { useLocation } from "react-router-dom";
+import { loginUrl, useAuth } from "../auth";
+import { LegalFooter, ProtoHint } from "../components/Legal";
+import { Alert, Loading, useAction } from "../components/ui";
+
+// Codes aus der Rückleitung des Backends (?fehler=...). Unbekannte Werte zeigen den allgemeinen Text.
+const ERRORS: Record<string, string> = {
+  agb: "Die AGB müssen akzeptiert werden, damit du dich anmelden kannst. Melde dich erneut an und stimme den Bedingungen zu.",
+  "kein-zugang": "Für dieses Konto ist kein Zugang zu Inbound Lab freigeschaltet.",
+  abgelaufen: "Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Fenster begonnen. Bitte versuche es noch einmal.",
+  "nicht-verfuegbar": "Die Anmeldung ist gerade nicht erreichbar. Bitte versuche es später noch einmal.",
+  anmeldung: "Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.",
+};
+
+/** Ziel nach der Anmeldung: die aufgerufene Seite, außer der Anmeldeseite selbst. */
+function nextPath(pathname: string, search: string): string {
+  if (pathname === "/login" || pathname.startsWith("/login/")) return "/";
+  const params = new URLSearchParams(search);
+  params.delete("fehler");
+  const query = params.toString();
+  return pathname + (query ? `?${query}` : "");
+}
 
 export default function Login() {
-  const { login } = useAuth();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const { busy, error, run } = useAction();
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void run(() => login(email.trim(), password));
-  };
+  const { config } = useAuth();
+  const location = useLocation();
+  const code = new URLSearchParams(location.search).get("fehler");
+  const message = code ? ERRORS[code] ?? ERRORS.anmeldung : null;
+  const next = nextPath(location.pathname, location.search);
+  const invited = location.pathname.startsWith("/einladung/");
 
   return (
     <div className="login">
@@ -30,14 +47,57 @@ export default function Login() {
         <p>Was sicher erkannt ist, geht direkt ins Zielsystem. Alles andere prüft ein Mensch.</p>
       </section>
       <main className="login-form">
-        <form onSubmit={submit}>
+        <div className="stack" style={{ width: "min(380px, 100%)" }}>
           <h1>Anmelden</h1>
-          <label className="field">E-Mail<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
-          <label className="field">Passwort<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
-          <Alert>{error}</Alert>
-          <button className="btn" type="submit" disabled={busy}>{busy ? "Wird angemeldet …" : "Anmelden"}</button>
-        </form>
+          {invited && <Alert kind="info">Du wurdest eingeladen. Melde dich an, um die Einladung anzunehmen.</Alert>}
+          {message && <Alert>{message}</Alert>}
+          {!config && <Loading />}
+          {config?.mode === "oidc" && <OidcLogin next={next} google={config.google} />}
+          {config?.mode === "password" && <PasswordLogin />}
+          <ProtoHint />
+          <LegalFooter />
+        </div>
       </main>
     </div>
+  );
+}
+
+function OidcLogin({ next, google }: { next: string; google: boolean }) {
+  return (
+    <div className="login-alt">
+      <p className="muted small">
+        Neu hier? Mit dem RAUM5-Konto bekommst du eine eigene Sandbox mit Beispielen. Ein Konto kannst du bei der Anmeldung anlegen.
+      </p>
+      <a className="btn" href={loginUrl("kunden", next)}>Mit RAUM5-Konto anmelden</a>
+      {google && (
+        <>
+          <div className="or">oder</div>
+          <a className="btn ghost" href={loginUrl("kunden", next, true)}>Mit Google anmelden</a>
+        </>
+      )}
+      <a className="login-staff" href={loginUrl("staff", next)}>RAUM5-Team</a>
+    </div>
+  );
+}
+
+/** Nur in der lokalen Entwicklung (LLM_PIPELINE_AUTH_MODE=password). */
+function PasswordLogin() {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const { busy, error, run } = useAction();
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void run(() => login(email.trim(), password));
+  };
+
+  return (
+    <form onSubmit={submit} className="stack">
+      <label className="field">E-Mail<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
+      <label className="field">Passwort<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
+      <Alert>{error}</Alert>
+      <button className="btn" type="submit" disabled={busy}>{busy ? "Wird angemeldet …" : "Anmelden"}</button>
+    </form>
   );
 }

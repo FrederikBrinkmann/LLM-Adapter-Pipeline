@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { get, ROLE_LABEL } from "../api";
 import { useAuth } from "../auth";
+import { LegalFooter, ProtoHint } from "./Legal";
 
 /** Anzahl offener Prüfungen; lädt bei jedem Seitenwechsel und alle 30 s neu. */
 function useOpenReviews(tenantId: number | undefined) {
@@ -22,14 +23,34 @@ function useOpenReviews(tenantId: number | undefined) {
   return count;
 }
 
+/** Mandantenwahl für alle, die mehr als einen Mandanten sehen. */
+function TenantSwitch() {
+  const { me, tenant, selectTenant } = useAuth();
+  if (!me || me.tenants.length < 2) return null;
+  return (
+    <label className="field tenant-switch">
+      Mandant
+      <select value={tenant?.slug ?? ""} onChange={(e) => void selectTenant(e.target.value || null)}>
+        {me.tenants.map((t) => (
+          <option key={t.id} value={t.slug}>
+            {t.name}{t.is_sandbox ? " (Sandbox)" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function Layout() {
-  const { me, tenant, logout, selectTenant, can } = useAuth();
+  const { me, tenant, logout, can } = useAuth();
   const location = useLocation();
   const openReviews = useOpenReviews(tenant?.id);
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => setNavOpen(false), [location.pathname]);
   if (!me) return null;
   const isAdmin = can("admin");
+  const isSuperadmin = me.user.is_superadmin;
+  const role = me.current_role ?? (isSuperadmin ? "superadmin" : null);
   const initials = (me.user.name || me.user.email).split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((s) => s[0]!.toUpperCase()).join("");
 
   return (
@@ -40,15 +61,8 @@ export function Layout() {
       </div>
       <aside className="side">
         <Link to="/" className="logo"><i />Inbound Lab</Link>
-        <Link to="/demo" className="demo-link"><b />Vorführen</Link>
-        {me.user.role === "superadmin" && me.tenants.length > 1 && (
-          <label className="field" style={{ padding: "0 4px" }}>
-            Mandant
-            <select value={tenant?.slug ?? ""} onChange={(e) => void selectTenant(e.target.value || null)}>
-              {me.tenants.map((t) => <option key={t.id} value={t.slug}>{t.name}</option>)}
-            </select>
-          </label>
-        )}
+        {tenant && <Link to="/demo" className="demo-link"><b />Vorführen</Link>}
+        <TenantSwitch />
         <nav className="nav" aria-label="Hauptnavigation">
           <div className="group">Arbeiten</div>
           <NavLink to="/" end>Übersicht</NavLink>
@@ -60,6 +74,7 @@ export function Layout() {
               <NavLink to="/usecases">Use-Cases</NavLink>
               <NavLink to="/connectors">Zielsysteme</NavLink>
               <NavLink to="/mailboxes">Postfächer</NavLink>
+              <NavLink to="/members">Mitglieder</NavLink>
             </>
           )}
         </nav>
@@ -69,28 +84,36 @@ export function Layout() {
               <span className="avatar" aria-hidden>{initials}</span>
               <span className="who">
                 <b>{me.user.name || me.user.email}</b>
-                <span>{ROLE_LABEL[me.user.role]}{tenant ? ` · ${tenant.name}` : ""}</span>
+                <span>{role ? ROLE_LABEL[role] : "ohne Rolle"}{tenant ? ` · ${tenant.name}` : ""}</span>
               </span>
               <span className="chev" aria-hidden>▾</span>
             </summary>
             <div className="menu">
               {isAdmin && (
                 <>
-                  <NavLink to="/users">Benutzer</NavLink>
                   <NavLink to="/api-keys">API-Keys</NavLink>
                   <NavLink to="/audit">Protokoll</NavLink>
                   <NavLink to="/settings">Einstellungen</NavLink>
                 </>
               )}
-              {me.user.role === "superadmin" && <NavLink to="/tenants">Mandanten</NavLink>}
-              <button onClick={logout}>Abmelden</button>
+              {isSuperadmin && <NavLink to="/tenants">Mandanten</NavLink>}
+              <NavLink to="/konto">Mein Konto</NavLink>
+              <button onClick={() => void logout()}>Abmelden</button>
             </div>
           </details>
         </div>
       </aside>
       <main className="main">
-        {!tenant && <div className="alert warn" style={{ marginBottom: 16 }}>Noch kein Mandant vorhanden. Lege unter „Mandanten“ einen an.</div>}
+        <div style={{ marginBottom: 16 }}><ProtoHint /></div>
+        {!tenant && (
+          <div className="alert warn" style={{ marginBottom: 16 }}>
+            {isSuperadmin
+              ? "Noch kein Mandant vorhanden. Lege unter „Mandanten“ einen an."
+              : "Du gehörst noch zu keinem Mandanten. Über eine Einladung bekommst du Zugriff; dein Konto kannst du unter „Mein Konto“ löschen."}
+          </div>
+        )}
         <Outlet />
+        <LegalFooter />
       </main>
     </div>
   );

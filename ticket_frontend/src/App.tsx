@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
-import type { CollectionInfo, RecordItem } from "./api";
+import { api, APP_BASE, HttpError } from "./api";
+import type { CollectionInfo, Me, RecordItem } from "./api";
 import { CollectionList } from "./components/CollectionList";
 import { RecordDetail } from "./components/RecordDetail";
 import { RecordTable } from "./components/RecordTable";
@@ -9,18 +9,23 @@ import { collectionLabel, extraColumns } from "./format";
 const POLL_MS = 4000;
 const HIGHLIGHT_MS = 2500;
 const TENANT_KEY = "demo-target-tenant";
-const DEFAULT_TENANT = "demo";
+// Mandantenwahl des Admins (gleicher Ursprung) als Vorschlag
+const ADMIN_TENANT_KEY = "ilab.tenant";
 
-function loadTenant(): string {
+function stored(key: string): string | null {
   try {
-    return localStorage.getItem(TENANT_KEY) || DEFAULT_TENANT;
+    return localStorage.getItem(key);
   } catch {
-    return DEFAULT_TENANT;
+    return null;
   }
 }
 
+type Access = "loading" | "ok" | "login" | "terms" | "none";
+
 function App() {
-  const [tenant, setTenant] = useState<string>(loadTenant);
+  const [me, setMe] = useState<Me | null>(null);
+  const [access, setAccess] = useState<Access>("loading");
+  const [tenant, setTenant] = useState<string>("");
   const [collections, setCollections] = useState<CollectionInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [records, setRecords] = useState<{ key: string; items: RecordItem[] }>({ key: "", items: [] });
@@ -32,8 +37,25 @@ function App() {
   const maxSeen = useRef<{ key: string; max: number } | null>(null);
   const freshTimer = useRef<number | undefined>(undefined);
 
+  // Wer bin ich, welche Mandanten darf ich sehen?
+  useEffect(() => {
+    api
+      .me()
+      .then((data) => {
+        setMe(data);
+        if (data.terms.required) return setAccess("terms");
+        if (data.tenants.length === 0) return setAccess("none");
+        const allowed = new Set(data.tenants.map((t) => t.slug));
+        const preferred = [stored(TENANT_KEY), stored(ADMIN_TENANT_KEY), data.current_tenant?.slug, data.tenants[0].slug];
+        setTenant(preferred.find((slug): slug is string => !!slug && allowed.has(slug)) ?? data.tenants[0].slug);
+        setAccess("ok");
+      })
+      .catch((err) => setAccess(err instanceof HttpError && err.status === 401 ? "login" : "none"));
+  }, []);
+
   // Mandant dauerhaft im Browser speichern.
   useEffect(() => {
+    if (!tenant) return;
     try {
       localStorage.setItem(TENANT_KEY, tenant);
     } catch {
@@ -43,6 +65,7 @@ function App() {
 
   // Sammlungen pollen.
   useEffect(() => {
+    if (!tenant) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -73,7 +96,7 @@ function App() {
 
   // Datensätze der aktiven Sammlung pollen und neu eingetroffene markieren.
   useEffect(() => {
-    if (active === null) return;
+    if (active === null || !tenant) return;
     let cancelled = false;
     const load = async () => {
       try {
@@ -149,20 +172,25 @@ function App() {
     <div className="app">
       <header className="bar">
         <span className="brand">Demo-Zielsystem</span>
-        <label className="tenant-field">
-          Mandant
-          <input
-            type="text"
-            value={tenant}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(event) => handleTenant(event.target.value)}
-          />
-        </label>
-        <div className={`live${online ? "" : " offline"}`} role="status">
-          <span className="dot" aria-hidden="true" />
-          {online ? "Verbunden" : "Keine Verbindung"}
-        </div>
+        {me && me.tenants.length > 0 && (
+          <label className="tenant-field">
+            Mandant
+            <select value={tenant} onChange={(event) => handleTenant(event.target.value)}>
+              {me.tenants.map((t) => (
+                <option key={t.id} value={t.slug}>
+                  {t.name}
+                  {t.is_sandbox ? " (Sandbox)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {access === "ok" && (
+          <div className={`live${online ? "" : " offline"}`} role="status">
+            <span className="dot" aria-hidden="true" />
+            {online ? "Verbunden" : "Keine Verbindung"}
+          </div>
+        )}
       </header>
 
       <div className="page">
@@ -171,7 +199,36 @@ function App() {
         <p>Neue Vorgänge aus Inbound Lab erscheinen hier von allein.</p>
       </div>
 
-      {collections.length === 0 ? (
+      <p className="proto-hint">Prototyp – bitte keine echten personenbezogenen Daten eingeben.</p>
+
+      {access !== "ok" ? (
+        <section className="card empty-state">
+          {access === "loading" && <p className="muted">Lädt …</p>}
+          {access === "login" && (
+            <>
+              <h2>Bitte anmelden</h2>
+              <p className="muted">
+                Das Zielsystem zeigt die Datensätze deiner Mandanten. <a href={APP_BASE}>Im Admin anmelden</a> und
+                diese Seite danach neu laden.
+              </p>
+            </>
+          )}
+          {access === "terms" && (
+            <>
+              <h2>Nutzungsbedingungen fehlen</h2>
+              <p className="muted">
+                Bitte stimme zuerst <a href={APP_BASE}>im Admin</a> den Nutzungsbedingungen zu.
+              </p>
+            </>
+          )}
+          {access === "none" && (
+            <>
+              <h2>Kein Mandant</h2>
+              <p className="muted">Du gehörst zu keinem Mandanten, dessen Datensätze du sehen darfst.</p>
+            </>
+          )}
+        </section>
+      ) : collections.length === 0 ? (
         <section className="card empty-state">
           <h2>Noch nichts angekommen</h2>
           <p className="muted">Schicke im Admin unter „Vorführen“ eine Beispielmail ins System.</p>
@@ -217,6 +274,13 @@ function App() {
           )}
         </div>
       )}
+      <footer className="legal-foot">
+        <span className="grow">Inbound Lab · Demo-Zielsystem</span>
+        <a href={`${APP_BASE}datenschutz`}>Datenschutzhinweise</a>
+        <a href={`${APP_BASE}agb`}>Nutzungsbedingungen</a>
+        <a href="https://raum5.tech/impressum" rel="noopener">Impressum</a>
+        <a href="https://raum5.tech/datenschutz" rel="noopener">Datenschutz raum5.tech</a>
+      </footer>
       </div>
     </div>
   );
