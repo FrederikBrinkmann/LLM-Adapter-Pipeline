@@ -59,10 +59,10 @@ im Playground:
 | Bestellung ins ERP | Bestellung (mit Positionen), Bestelländerung, Angebotsanfrage | `auftraege`, Anfragen in `crm_leads` |
 
 Ein guter Ablauf für eine Vorführung:
-1. Im **Playground** ein Beispiel laden und auswerten. Die Felder erscheinen mit markierter Belegstelle und Sicherheit.
-2. Eine Mail per API einliefern (siehe unten). Ist sie sicher, erscheint sie Sekunden später im **Demo-Zielsystem**.
-3. Eine unsichere Mail einliefern, z. B. „Sturz auf Glatteis“ ohne Police. Sie landet in der **Prüfung**. Dort das Feld ergänzen und freigeben.
-4. Im **Use-Case-Editor** ein Feld oder eine Regel ändern und das unter „Testen“ sofort ausprobieren.
+1. Im Admin auf **Vorführen** klicken und eine Beispielmail wählen. Die Belegstellen leuchten nacheinander auf, die Felder füllen sich, am Ende steht der Datensatz fürs Zielsystem.
+2. **Ins System schicken** liefert die Mail wirklich ein. Ist sie sicher erkannt, führt ein Link direkt ins Demo-Zielsystem.
+3. Dasselbe mit „Sturz auf Glatteis (Police fehlt)“. Sie landet im **Posteingang** unter „Zu prüfen“. Dort die Nummer ergänzen und freigeben.
+4. In **Use-Cases** ein Feld oder eine Regel ändern und über „Testen“ sofort ausprobieren, ohne zu speichern.
 
 ## Einen Kunden einrichten
 
@@ -78,7 +78,7 @@ Ein guter Ablauf für eine Vorführung:
    - Prioritätsregeln, z. B. `claim_amount ≥ 50000 → Dringend`.
    - Zielsysteme je Kategorie.
    - Prüfschwelle und „immer prüfen“.
-   - **Mapping**: eine JSON-Vorlage mit Platzhaltern. Sie legt fest, wie das Payload fürs Zielsystem aussieht. Die Live-Vorschau zeigt das Ergebnis.
+   - **Daten fürs Zielsystem** (Mapping): eine JSON-Vorlage mit Platzhaltern. Sie legt fest, wie das Payload fürs Zielsystem aussieht. Die Live-Vorschau zeigt das Ergebnis.
    - Jedes Speichern erzeugt eine neue Version. Jeder Vorgang merkt sich seine Version.
 4. **Mail-Eingang**: ein IMAP-**Postfach** pro Use-Case oder ein **API-Key** für `POST /ingest`.
 5. **Benutzer** anlegen. *Admins* richten ein, *Prüfer* arbeiten die Warteschlange ab.

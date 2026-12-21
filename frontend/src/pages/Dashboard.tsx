@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
-import { get, formatPercent, STATUS_LABEL, type UseCase } from "../api";
+import { get, formatPercent, type UseCase } from "../api";
 import { useAuth } from "../auth";
-import { Loading, PageHead, useLoad } from "../components/ui";
+import { Empty, Loading, PageHead, useLoad } from "../components/ui";
 
 interface Stats {
   total: number; by_status: Record<string, number>; reviewed: number;
@@ -20,38 +20,47 @@ export default function Dashboard() {
   const by = overview?.by_status ?? {};
   const open = (by.queued ?? 0) + (by.processing ?? 0) + (by.ready ?? 0) + (by.delivering ?? 0);
 
+  const review = by.needs_review ?? 0;
+  const failed = by.failed ?? 0;
+
   return (
     <>
-      <PageHead title={tenant?.name ?? "Übersicht"} sub="Was gerade ansteht und wie gut die Use-Cases laufen.">
-        <Link className="btn ghost" to="/playground">Playground öffnen</Link>
-      </PageHead>
-      <div className="grid3" style={{ gridTemplateColumns: "repeat(4, 1fr)", marginBottom: 18 }}>
-        <Link to="/review" className="card stat" style={{ textDecoration: "none", color: "inherit" }}>
-          <b style={{ color: (by.needs_review ?? 0) > 0 ? "var(--co)" : undefined }}>{by.needs_review ?? 0}</b><span>{STATUS_LABEL.needs_review}</span>
+      <PageHead title={tenant?.name ?? "Übersicht"} />
+      <div className="today">
+        <Link to="/inbox" className={`today-main ${review ? "todo" : ""}`}>
+          <b className="num">{review}</b>
+          <span>{review === 1 ? "Vorgang wartet auf deine Prüfung" : review ? "Vorgänge warten auf deine Prüfung" : "Nichts zu prüfen"}</span>
         </Link>
-        <div className="card stat"><b>{open}</b><span>In Bearbeitung</span></div>
-        <div className="card stat"><b>{by.delivered ?? 0}</b><span>{STATUS_LABEL.delivered}</span></div>
-        <Link to="/jobs?status=failed" className="card stat" style={{ textDecoration: "none", color: "inherit" }}>
-          <b style={{ color: (by.failed ?? 0) > 0 ? "var(--err)" : undefined }}>{by.failed ?? 0}</b><span>{STATUS_LABEL.failed}</span>
-        </Link>
+        <dl className="today-side">
+          <div><dt>In Arbeit</dt><dd className="num">{open}</dd></div>
+          <div><dt>Zugestellt</dt><dd className="num"><Link to="/inbox?view=all&status=delivered">{by.delivered ?? 0}</Link></dd></div>
+          <div><dt>Fehlgeschlagen</dt><dd className="num" style={{ color: failed ? "var(--err)" : undefined }}><Link to="/inbox?view=failed" style={{ color: "inherit" }}>{failed}</Link></dd></div>
+        </dl>
       </div>
-      <div className="card flat">
-        <div className="card-head" style={{ padding: "14px 16px 0" }}><h2>Use-Cases</h2>{can("admin") && <Link className="btn ghost small" to="/usecases">Verwalten</Link>}</div>
-        {!useCases ? <div style={{ padding: 16 }}><Loading /></div> : (
+      <div className="row between" style={{ margin: "28px 0 12px" }}>
+        <h2>So laufen die Use-Cases</h2>
+        {can("admin") && <Link className="btn ghost small" to="/usecases">Use-Cases bearbeiten</Link>}
+      </div>
+      <div className="card flat overflow">
+        {!useCases ? <div style={{ padding: 18 }}><Loading /></div> : useCases.length === 0 ? (
+          <Empty title="Noch kein Use-Case" action={can("admin") && <Link className="btn" to="/usecases">Use-Case anlegen</Link>}>Lege fest, welche Mails eingehen und was daraus ausgelesen wird.</Empty>
+        ) : (
           <table>
-            <thead><tr><th>Use-Case</th><th>Vorgänge</th><th>Ohne Eingriff zugestellt</th><th>Geprüft</th><th>Ø Sicherheit</th><th /></tr></thead>
+            <thead><tr><th>Use-Case</th><th>Vorgänge</th><th style={{ width: "30%" }}>Ohne Eingriff zugestellt</th><th>Mittlere Sicherheit</th><th /></tr></thead>
             <tbody>
               {useCases.map((u) => (
                 <tr key={u.id}>
-                  <td><b>{u.name}</b><div className="small muted">{u.description}</div></td>
-                  <td>{u.stats?.total ?? 0}</td>
-                  <td>{formatPercent(u.stats?.automation_rate)}</td>
-                  <td>{u.stats?.reviewed ?? 0}</td>
-                  <td>{formatPercent(u.stats?.avg_confidence)}</td>
-                  <td style={{ textAlign: "right" }}><Link className="btn ghost small" to={`/playground?usecase=${u.id}`}>Testen</Link></td>
+                  <td><Link className="title" style={{ fontWeight: 650 }} to={`/inbox?view=all&usecase=${u.id}`}>{u.name}</Link><div className="small muted">{u.description}</div></td>
+                  <td className="num">{u.stats?.total ?? 0}</td>
+                  <td>
+                    {u.stats?.automation_rate == null ? <span className="faint">noch keine Vorgänge</span> : (
+                      <span className="rate"><span className="num">{formatPercent(u.stats.automation_rate)}</span><i><b style={{ width: formatPercent(u.stats.automation_rate).replace(" ", "") }} /></i></span>
+                    )}
+                  </td>
+                  <td className="num">{formatPercent(u.stats?.avg_confidence)}</td>
+                  <td style={{ textAlign: "right" }}><Link className="btn ghost small" to={`/demo?usecase=${u.id}`}>Vorführen</Link></td>
                 </tr>
               ))}
-              {useCases.length === 0 && <tr><td colSpan={6} className="muted">Noch keine Use-Cases.</td></tr>}
             </tbody>
           </table>
         )}

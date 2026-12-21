@@ -22,7 +22,7 @@ export default function ApiKeys() {
     <>
       <PageHead
         title="API-Keys"
-        sub="Für Systeme, die Mails per API einliefern (POST /ingest mit Header X-API-Key)."
+        sub="Damit liefern andere Systeme Mails direkt ein, ohne Postfach."
       >
         <button className="btn" onClick={() => setCreating(true)}>Neuer Key</button>
       </PageHead>
@@ -31,7 +31,7 @@ export default function ApiKeys() {
       {actionError && <Alert>{actionError}</Alert>}
       {loading && !keys && <Loading />}
 
-      {keys && keys.length === 0 && <Empty>Noch keine API-Keys angelegt.</Empty>}
+      {keys && keys.length === 0 && <div className="card"><Empty title="Noch kein API-Key">Mit einem Key können andere Systeme Mails direkt einliefern.</Empty></div>}
       {keys && keys.length > 0 && (
         <div className="card flat">
           <table>

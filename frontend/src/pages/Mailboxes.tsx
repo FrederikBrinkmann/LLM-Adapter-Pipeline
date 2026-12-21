@@ -77,7 +77,7 @@ export default function Mailboxes() {
       <Alert>{load.error}</Alert>
       <Alert>{testRun.error}</Alert>
       {load.loading && !load.data && <Loading />}
-      {load.data && load.data.mailboxes.length === 0 && <Empty>Noch keine Postfächer angelegt.</Empty>}
+      {load.data && load.data.mailboxes.length === 0 && <div className="card"><Empty title="Noch kein Postfach">Verbinde ein IMAP-Postfach, dann werden neue Mails von allein ausgewertet.</Empty></div>}
 
       {load.data && load.data.mailboxes.length > 0 && (
         <div className="card flat">

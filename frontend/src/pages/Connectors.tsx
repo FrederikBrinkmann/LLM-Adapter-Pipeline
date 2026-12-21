@@ -187,7 +187,7 @@ export default function Connectors() {
       <Alert>{list.error}</Alert>
       <Alert>{testRun.error}</Alert>
       {list.loading && !list.data && <Loading />}
-      {list.data && list.data.length === 0 && <Empty>Noch keine Zielsysteme angelegt.</Empty>}
+      {list.data && list.data.length === 0 && <div className="card"><Empty title="Noch kein Zielsystem">Lege fest, wohin fertige Vorgänge gehen.</Empty></div>}
 
       {list.data && list.data.length > 0 && (
         <div className="card flat">

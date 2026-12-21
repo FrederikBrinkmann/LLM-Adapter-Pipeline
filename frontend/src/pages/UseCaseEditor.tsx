@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   formatDate, get, patch, post, put, PRIORITY_LABEL,
-  type Category, type Connector, type FieldDef, type ModelInfo, type Priority, type UseCase, type UseCaseConfig, type UseCaseVersion,
+  type Category, type Connector, type FieldDef, type Mailbox, type ModelInfo, type Priority, type UseCase, type UseCaseConfig, type UseCaseVersion,
 } from "../api";
 import { FieldTable, JsonInput, PRIORITIES, RuleEditor, toKey } from "../components/ConfigParts";
-import { Alert, Json, Loading, Modal, PageHead, Tabs, useAction, useLoad } from "../components/ui";
+import { Alert, Json, Loading, Modal, useAction, useLoad } from "../components/ui";
 import { PlaygroundPanel } from "./Playground";
 
-type Tab = "general" | "common" | "categories" | "rules" | "mapping" | "json" | "test" | "versions";
+type Tab = "general" | "common" | "categories" | "rules" | "mapping" | "json" | "inbound" | "versions";
 const RESERVED = ["summary", "category", "priority", "confidence", "items", "keys", "values", "get", "pop", "update", "copy", "clear", "setdefault", "popitem"];
 
 function exampleValue(f: FieldDef): unknown {
@@ -49,7 +49,7 @@ function MappingPreview({ mapping, context }: { mapping: unknown; context: Recor
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  if (!mapping) return <p className="small muted">Ohne Mapping geht ein Standard-Payload raus (Kategorie, Priorität, Zusammenfassung, alle Felder).</p>;
+  if (!mapping) return <p className="small muted">Ohne Vorlage geht ein Standard-Datensatz raus (Kategorie, Priorität, Zusammenfassung, alle Felder).</p>;
   if (!out) return <Loading label="Rendere …" />;
   return out.ok ? <Json value={out.payload} /> : <Alert>{out.error}</Alert>;
 }
@@ -66,6 +66,9 @@ export default function UseCaseEditor() {
   const [catIndex, setCatIndex] = useState(0);
   const [note, setNote] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
+  const { data: mailboxes } = useLoad(() => get<Mailbox[]>("/mailboxes"), []);
+  const [testing, setTesting] = useState(() => window.innerWidth >= 1700);
+  const [problem, setProblem] = useState<string | null>(null);
   const [viewVersion, setViewVersion] = useState<UseCaseVersion | null>(null);
   const action = useAction();
 
@@ -85,6 +88,20 @@ export default function UseCaseEditor() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  // Eingaben laufend prüfen, damit Fehler vor dem Speichern sichtbar sind
+  const current = JSON.stringify(config);
+  useEffect(() => {
+    if (!dirty) { setProblem(null); return; }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      post("/usecases/validate", { config })
+        .then(() => alive && setProblem(null))
+        .catch((e) => alive && setProblem(e instanceof Error ? e.message : String(e)));
+    }, 600);
+    return () => { alive = false; window.clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, dirty]);
 
   if (loadError) return <Alert>{loadError}</Alert>;
   if (!uc || !config) return <Loading />;
@@ -110,10 +127,6 @@ export default function UseCaseEditor() {
     setCatIndex(0);
   };
 
-  const validate = async () => {
-    const res = await action.run(() => post<{ ok: boolean }>("/usecases/validate", { config }));
-    if (res) setSaved("Konfiguration ist gültig.");
-  };
   const save = async () => {
     if (metaDirty) {
       const m = await action.run(() => patch<UseCase>(`/usecases/${uc.id}`, meta));
@@ -139,39 +152,52 @@ export default function UseCaseEditor() {
 
   const threshold = (value: number | null | undefined) => (value === null || value === undefined ? "" : Math.round(value * 100));
 
+  const openCategory = (i: number) => { setCatIndex(i); setTab("categories"); };
+  const navItem = (key: Tab, label: string, count?: number) => (
+    <button className={tab === key ? "active" : ""} aria-current={tab === key} onClick={() => setTab(key)}>{label}{count !== undefined && <small>{count}</small>}</button>
+  );
+  const boxes = mailboxes?.filter((m) => m.use_case_id === uc.id) ?? [];
+
   return (
     <>
-      <PageHead title={meta.name || uc.name} sub={<span className="row"><Link to="/usecases">← Use-Cases</Link><span className="mono">{uc.slug}</span><span>Version {uc.current_version}</span></span>}>
-        <Link className="btn ghost" to={`/playground?usecase=${uc.id}`}>Im Playground öffnen</Link>
-      </PageHead>
-
-      <div className="toolbar row between">
-        <div className="row">
-          {dirty ? <span className="badge warn">Ungespeicherte Änderungen</span> : <span className="badge ok">Gespeichert</span>}
-          {saved && <span className="small muted">{saved}</span>}
-        </div>
-        <div className="row">
-          <input className="inline" style={{ width: 260 }} placeholder="Notiz zur Änderung (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="btn ghost" onClick={() => void validate()} disabled={action.busy}>Prüfen</button>
-          {dirty && <button className="btn ghost" onClick={() => { setConfig(uc.config ?? null); setSaved(null); }}>Verwerfen</button>}
-          <button className="btn" onClick={() => void save()} disabled={action.busy || (!dirty && !metaDirty)}>Speichern</button>
+      <div className="uc-bar">
+        <div className="crumb"><Link to="/usecases">Use-Cases</Link><span>/</span><span>Version {uc.current_version}</span></div>
+        <div className="row between">
+          <h1>{meta.name || uc.name}</h1>
+          <div className="row">
+            {dirty || metaDirty ? <span className="row small" style={{ gap: 6 }}><i className="dirty-dot" />Nicht gespeichert</span> : <span className="small muted">{saved ?? "Alles gespeichert"}</span>}
+            {dirty && <input className="inline" style={{ width: 200 }} aria-label="Notiz zur Änderung" placeholder="Was hast du geändert?" value={note} onChange={(e) => setNote(e.target.value)} />}
+            {(dirty || metaDirty) && <button className="btn ghost" onClick={() => { setConfig(uc.config ?? null); setMeta({ name: uc.name, description: uc.description, active: uc.active }); setSaved(null); }}>Verwerfen</button>}
+            <button className="btn ghost" aria-pressed={testing} onClick={() => setTesting((v) => !v)}>{testing ? "Test ausblenden" : "Testen"}</button>
+            <button className="btn primary" onClick={() => void save()} disabled={action.busy || !!problem || (!dirty && !metaDirty)}>Speichern</button>
+          </div>
         </div>
       </div>
-      <Alert>{action.error}</Alert>
+      {(action.error || problem) && <div style={{ marginBottom: 16 }}><Alert>{action.error ?? problem}</Alert></div>}
 
-      <Tabs<Tab> value={tab} onChange={setTab} items={[
-        { key: "general", label: "Allgemein" },
-        { key: "common", label: `Gemeinsame Felder (${common.length})` },
-        { key: "categories", label: `Kategorien (${cats.length})` },
-        { key: "rules", label: "Priorität" },
-        { key: "mapping", label: "Mapping" },
-        { key: "test", label: "Testen" },
-        { key: "json", label: "JSON" },
-        { key: "versions", label: "Versionen" },
-      ]} />
+      <div className={`uc ${testing ? "with-test" : ""}`}>
+        <nav className="uc-nav" aria-label="Abschnitte">
+          {navItem("general", "Allgemein")}
+          {navItem("common", "Gemeinsame Felder", common.length)}
+          <div className="group">Kategorien</div>
+          {cats.map((c, i) => (
+            <button key={i} className={tab === "categories" && c === cat ? "active" : ""} aria-current={tab === "categories" && c === cat} onClick={() => openCategory(i)}>
+              {c.label || c.key}<small>{(c.fields ?? []).length}</small>
+            </button>
+          ))}
+          <button className="add" onClick={() => { addCategory(); setTab("categories"); }}>Kategorie hinzufügen</button>
+          <div className="group">Ablauf</div>
+          {navItem("inbound", "Maileingang")}
+          {navItem("rules", "Priorität")}
+          {navItem("mapping", "Daten fürs Zielsystem")}
+          <div className="group">Für Fortgeschrittene</div>
+          {navItem("versions", "Versionen")}
+          {navItem("json", "Als JSON bearbeiten")}
+        </nav>
+        <div style={{ minWidth: 0 }}>
 
       {tab === "general" && (
-        <div className="grid2">
+        <div className="uc-grid">
           <div className="card stack">
             <h2>Use-Case</h2>
             <label className="field">Name<input value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} /></label>
@@ -219,21 +245,10 @@ export default function UseCaseEditor() {
       )}
 
       {tab === "categories" && cat && (
-        <div className="editor">
-          <div className="card stack" style={{ padding: 10 }}>
-            <div className="cat-list">
-              {cats.map((c, i) => (
-                <button key={i} className={c === cat ? "active" : ""} onClick={() => setCatIndex(i)}>
-                  <span>{c.label || c.key}</span><span className="faint small">{(c.fields ?? []).length}</span>
-                </button>
-              ))}
-            </div>
-            <button className="btn ghost small" onClick={addCategory}>+ Kategorie</button>
-          </div>
           <div className="stack">
             <div className="card stack">
               <div className="row between"><h2>{cat.label || cat.key}</h2><button className="btn danger small" onClick={removeCategory} disabled={cats.length <= 1}>Kategorie entfernen</button></div>
-              <div className="grid2">
+              <div className="uc-grid">
                 <label className="field">Bezeichnung<input value={cat.label} onChange={(e) => {
                   const label = e.target.value;
                   const auto = toKey(cat.label) === cat.key || /^kategorie_\d+$/.test(cat.key);
@@ -241,7 +256,7 @@ export default function UseCaseEditor() {
                   setCat({ label, key });
                   if (auto && config.fallback_category === cat.key) set({ fallback_category: key });
                 }} /></label>
-                <label className="field">Schlüssel<input className="mono" value={cat.key} onChange={(e) => setCat({ key: e.target.value })} /></label>
+                <label className="field">Technischer Name<input className="mono" value={cat.key} onChange={(e) => setCat({ key: e.target.value })} /></label>
               </div>
               <label className="field">Woran erkennt man sie? <span className="hint">Beschreibung für die Klassifikation</span>
                 <input value={cat.description ?? ""} onChange={(e) => setCat({ description: e.target.value })} />
@@ -254,7 +269,7 @@ export default function UseCaseEditor() {
               <h3>Felder dieser Kategorie</h3>
               <FieldTable fields={cat.fields ?? []} onChange={(f) => setCat({ fields: f })} reserved={[...RESERVED, ...common.map((c) => c.name)]} />
             </div>
-            <div className="grid2">
+            <div className="uc-grid">
               <div className="card stack">
                 <h3>Zielsysteme</h3>
                 {connectors?.length ? connectors.map((c) => (
@@ -288,22 +303,21 @@ export default function UseCaseEditor() {
             </div>
             <div className="card stack">
               <div className="row between">
-                <h3>Eigenes Mapping für diese Kategorie</h3>
-                <label className="check small"><input type="checkbox" checked={!!cat.mapping} onChange={(e) => setCat({ mapping: e.target.checked ? config.default_mapping ?? { title: "{{ summary }}" } : null })} /> eigenes Mapping</label>
+                <h3>Daten fürs Zielsystem</h3>
+                <label className="check small"><input type="checkbox" checked={!!cat.mapping} onChange={(e) => setCat({ mapping: e.target.checked ? config.default_mapping ?? { title: "{{ summary }}" } : null })} /> eigene Vorlage für diese Kategorie</label>
               </div>
               {cat.mapping ? (
-                <div className="grid2">
+                <div className="uc-grid">
                   <JsonInput key={`map-${cat.key}`} value={cat.mapping} onChange={(m) => setCat({ mapping: m })} />
                   <MappingPreview mapping={cat.mapping} context={sampleContext(config, cat, uc)} />
                 </div>
-              ) : <p className="small muted">Nutzt das Mapping des Use-Cases (Reiter „Mapping“).</p>}
+              ) : <p className="small muted">Nutzt die Vorlage des Use-Cases (Abschnitt „Daten fürs Zielsystem“).</p>}
             </div>
             <div className="card stack">
               <h3>Hinweise für Nachfragen</h3>
               <textarea rows={3} value={cat.followup_instructions ?? ""} onChange={(e) => setCat({ followup_instructions: e.target.value })} placeholder="z. B. Bei fehlender Police freundlich nach der Versicherungsscheinnummer fragen." />
             </div>
           </div>
-        </div>
       )}
 
       {tab === "rules" && (
@@ -314,9 +328,9 @@ export default function UseCaseEditor() {
       )}
 
       {tab === "mapping" && (
-        <div className="split">
+        <div className="stack">
           <div className="card stack">
-            <h2>Mapping ins Zielsystem</h2>
+            <h2>Daten fürs Zielsystem</h2>
             <p className="small muted">JSON-Vorlage mit Platzhaltern. <code>{"{{ fields.name }}"}</code> setzt ein Feld ein, <code>{"{{ summary }}"}</code>, <code>{"{{ category }}"}</code>, <code>{"{{ priority }}"}</code>, <code>{"{{ email.sender_email }}"}</code> und <code>{"{{ job.id }}"}</code> stehen auch zur Verfügung. Ein Platzhalter allein behält den Typ (Zahl, Liste).</p>
             <JsonInput value={config.default_mapping ?? null} onChange={(m) => set({ default_mapping: m })} rows={22} allowNull />
           </div>
@@ -333,16 +347,30 @@ export default function UseCaseEditor() {
         </div>
       )}
 
-      {tab === "test" && (
-        <>
-          {dirty && <Alert kind="info">Getestet wird der aktuelle Stand im Editor, auch wenn er noch nicht gespeichert ist.</Alert>}
-          <div style={{ marginTop: 12 }}><PlaygroundPanel useCaseId={uc.id} config={config} embedded /></div>
-        </>
+      {tab === "inbound" && (
+        <div className="stack">
+          <div className="card stack">
+            <div className="row between"><h2>Postfächer</h2><Link className="btn ghost small" to="/mailboxes">Postfächer verwalten</Link></div>
+            {boxes.length ? boxes.map((m) => (
+              <div key={m.id} className="row between section">
+                <div><b>{m.name}</b><div className="small muted">{m.username}, Ordner {m.folder}</div></div>
+                <span className={`badge ${m.last_error ? "err" : m.active ? "ok" : ""}`}>{m.last_error ? "Fehler" : m.active ? "Aktiv" : "Pausiert"}</span>
+              </div>
+            )) : <p className="muted">Noch kein Postfach für diesen Use-Case.</p>}
+          </div>
+          <div className="card stack">
+            <div className="row between"><h2>Schnittstelle</h2><Link className="btn ghost small" to="/api-keys">API-Keys verwalten</Link></div>
+            <p className="muted small">Andere Systeme können Mails auch direkt einliefern:</p>
+            <pre className="json">{`curl -X POST ${window.location.origin}/api/ingest \\
+  -H "X-API-Key: ilab_..." -H "Content-Type: application/json" \\
+  -d '{"use_case": "${uc.slug}", "subject": "...", "text": "..."}'`}</pre>
+          </div>
+        </div>
       )}
 
       {tab === "json" && (
         <div className="card stack">
-          <p className="small muted">Die ganze Konfiguration. Für Sonderwünsche, die das Formular nicht abdeckt. „Prüfen“ zeigt Fehler, bevor gespeichert wird.</p>
+          <p className="small muted">Die ganze Konfiguration. Für Sonderwünsche, die das Formular nicht abdeckt. Fehler erscheinen oben, bevor du speicherst.</p>
           <JsonInput value={config} onChange={(c) => { if (c && typeof c === "object") setConfig(c); }} rows={32} />
         </div>
       )}
@@ -365,6 +393,15 @@ export default function UseCaseEditor() {
           <p className="small faint" style={{ padding: 12 }}>Jeder Vorgang merkt sich, mit welcher Version er verarbeitet wurde.</p>
         </div>
       )}
+
+        </div>
+        {testing && (
+          <aside className="uc-test" aria-label="Live-Test">
+            <h2 style={{ marginBottom: 10 }}>Testen, ohne zu speichern</h2>
+            <PlaygroundPanel useCaseId={uc.id} config={config} embedded />
+          </aside>
+        )}
+      </div>
 
       {viewVersion && (
         <Modal title={`Version ${viewVersion.version}`} onClose={() => setViewVersion(null)} wide>

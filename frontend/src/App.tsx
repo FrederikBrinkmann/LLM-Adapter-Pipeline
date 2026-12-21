@@ -1,23 +1,27 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { Layout } from "./components/Layout";
 import { Loading } from "./components/ui";
 import ApiKeys from "./pages/ApiKeys";
 import Audit from "./pages/Audit";
+import CaseDetail from "./pages/CaseDetail";
 import Connectors from "./pages/Connectors";
 import Dashboard from "./pages/Dashboard";
-import JobDetail from "./pages/JobDetail";
-import Jobs from "./pages/Jobs";
+import Demo from "./pages/Demo";
+import Inbox from "./pages/Inbox";
 import Login from "./pages/Login";
 import Mailboxes from "./pages/Mailboxes";
 import Playground from "./pages/Playground";
-import Review from "./pages/Review";
-import ReviewDetail from "./pages/ReviewDetail";
 import Settings from "./pages/Settings";
 import Tenants from "./pages/Tenants";
 import UseCaseEditor from "./pages/UseCaseEditor";
 import UseCases from "./pages/UseCases";
 import Users from "./pages/Users";
+
+/** Alte Adressen aus Mails und Doku */
+function ToCase() {
+  return <Navigate to={`/inbox/${useParams().id}`} replace />;
+}
 
 function Routed() {
   const { me, loading } = useAuth();
@@ -25,14 +29,15 @@ function Routed() {
   if (!me) return <Login />;
   return (
     <Routes>
+      <Route path="demo" element={<Demo />} />
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
-        <Route path="inbox" element={<Review />} />
-        <Route path="demo" element={<Navigate to="/playground" replace />} />
-        <Route path="review" element={<Review />} />
-        <Route path="review/:id" element={<ReviewDetail />} />
-        <Route path="jobs" element={<Jobs />} />
-        <Route path="jobs/:id" element={<JobDetail />} />
+        <Route path="inbox" element={<Inbox />} />
+        <Route path="inbox/:id" element={<CaseDetail />} />
+        <Route path="review" element={<Navigate to="/inbox" replace />} />
+        <Route path="review/:id" element={<ToCase />} />
+        <Route path="jobs" element={<Navigate to="/inbox?view=all" replace />} />
+        <Route path="jobs/:id" element={<ToCase />} />
         <Route path="playground" element={<Playground />} />
         <Route path="usecases" element={<UseCases />} />
         <Route path="usecases/:id" element={<UseCaseEditor />} />

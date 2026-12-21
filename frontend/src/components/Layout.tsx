@@ -16,7 +16,8 @@ function useOpenReviews(tenantId: number | undefined) {
         .catch(() => undefined);
     void load();
     const timer = window.setInterval(load, 30_000);
-    return () => { alive = false; window.clearInterval(timer); };
+    window.addEventListener("jobs-changed", load);
+    return () => { alive = false; window.clearInterval(timer); window.removeEventListener("jobs-changed", load); };
   }, [tenantId, location.pathname, location.search]);
   return count;
 }

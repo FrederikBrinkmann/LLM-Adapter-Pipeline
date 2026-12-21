@@ -31,7 +31,7 @@ X-Inbound-Signature: sha256=5d0c…
 |---|---|
 | `200`, `201`, `202`, `204` | zugestellt |
 | `408`, `425`, `429`, `5xx`, Zeitüberschreitung, Netzwerkfehler | Wiederholung mit wachsendem Abstand, bis zu 6 Versuche |
-| andere `4xx` | endgültig fehlgeschlagen, sichtbar unter „Vorgänge“ und von Hand wiederholbar |
+| andere `4xx` | endgültig fehlgeschlagen, sichtbar im „Posteingang“ und von Hand wiederholbar |
 
 Gibt Ihr System eine Vorgangsnummer zurück (`id`, `ticket_id`, `reference`, `key` oder `number` im JSON), erscheint sie beim
 Vorgang als externe Referenz.

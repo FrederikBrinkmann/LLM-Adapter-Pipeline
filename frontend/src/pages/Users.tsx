@@ -52,7 +52,7 @@ export default function Users() {
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
-                  <td>{u.name || "–"}{me?.user.id === u.id && <span className="faint small"> (Sie)</span>}</td>
+                  <td>{u.name || "–"}{me?.user.id === u.id && <span className="faint small"> (du)</span>}</td>
                   <td>{u.email}</td>
                   <td><span className="badge te">{ROLE_LABEL[u.role] ?? u.role}</span></td>
                   <td><span className={`badge ${u.active ? "ok" : "err"}`}>{u.active ? "ja" : "nein"}</span></td>

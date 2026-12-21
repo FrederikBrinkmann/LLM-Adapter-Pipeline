@@ -76,7 +76,7 @@ docker compose logs -f backend worker
 docker compose exec backend python -m alembic -c backend/alembic.ini current
 ```
 
-Fehlgeschlagene Jobs und Zustellungen stehen im Admin-Frontend unter „Vorgänge“ und lassen sich dort neu
+Fehlgeschlagene Jobs und Zustellungen stehen im Admin-Frontend im „Posteingang“ und lassen sich dort neu
 anstoßen.
 
 ## Lokale Entwicklung
