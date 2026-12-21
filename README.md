@@ -30,7 +30,7 @@ Danach:
 | Oberfläche | Adresse |
 |---|---|
 | Admin | http://localhost:5173 |
-| Demo-Zielsystem | http://localhost:5174 |
+| Demo-Zielsystem | http://localhost:5173/ziel/ |
 | API-Doku | http://localhost:8000/docs |
 
 Die Zugangsdaten der Demo stehen in `data/demo_credentials.txt`. Ohne `LLM_PIPELINE_OPENAI_API_KEY` in
@@ -66,7 +66,7 @@ Ein guter Ablauf für eine Vorführung:
 
 ## Einen Kunden einrichten
 
-1. **Mandant anlegen** (Superadmin, Seite „Mandanten“), optional gleich mit erstem Admin.
+1. **Mandant anlegen** (Superadmin, Seite „Mandanten“), optional gleich mit erstem Admin. Mit Keycloak bekommt der erste Admin einen Einladungslink.
 2. **Zielsystem anlegen** („Zielsysteme“):
    - **REST-API**: Methode, URL, Header und Anmeldung (Bearer, Basic, API-Key-Header oder OAuth2 Client Credentials). Dazu die Erfolgscodes und optional der Pfad zur Vorgangsnummer in der Antwort.
    - **Webhook**: Die Pipeline schickt einen signierten POST an eine URL des Kunden, siehe [docs/webhook.md](docs/webhook.md).
@@ -81,7 +81,7 @@ Ein guter Ablauf für eine Vorführung:
    - **Daten fürs Zielsystem** (Mapping): eine JSON-Vorlage mit Platzhaltern. Sie legt fest, wie das Payload fürs Zielsystem aussieht. Die Live-Vorschau zeigt das Ergebnis.
    - Jedes Speichern erzeugt eine neue Version. Jeder Vorgang merkt sich seine Version.
 4. **Mail-Eingang**: ein IMAP-**Postfach** pro Use-Case oder ein **API-Key** für `POST /ingest`.
-5. **Benutzer** anlegen. *Admins* richten ein, *Prüfer* arbeiten die Warteschlange ab.
+5. **Mitglieder** einladen. *Admins* richten ein, *Prüfer* arbeiten die Warteschlange ab.
 
 Sonderwünsche, die das Formular nicht abdeckt, gehen über die JSON-Ansicht des Use-Case-Editors. Für
 eine neue Art von Zielsystem kommt ein Typ in `backend/app/connectors/` dazu. Die Pipeline bleibt dabei
@@ -118,6 +118,38 @@ curl -X POST http://localhost:5173/api/ingest \
 Die Antwort ist `202` mit `job_id`. Den Status gibt es unter `GET /api/jobs/{job_id}`. Liefert jemand
 dieselbe `message_id` zweimal, antwortet die API mit `409`, es entsteht also nichts doppelt.
 
+## Anmeldung, Mandanten und Sandboxen
+
+Es gibt zwei Betriebsarten (`LLM_PIPELINE_AUTH_MODE`):
+
+- **`password`** – nur für Entwicklung und Tests. Der Seed legt Demo-Benutzer mit Passwort an.
+- **`oidc`** – öffentlicher Betrieb auf raum5.tech. Anmeldung nur über RAUM5-Keycloak, Passwort-Endpunkte
+  gibt es dann nicht (404), der Seed legt keine Benutzer an.
+
+Im Modus `oidc`:
+
+- **Kunden** melden sich im Realm `kunden` an (E-Mail und Passwort, Passkey oder Google, Client `inbound`).
+  Ein Konto ist über Issuer und `sub` festgelegt; die E-Mail-Adresse dient nur der Anzeige und den Einladungen.
+- Nach der ersten Anmeldung stimmt man in der App den **Nutzungsbedingungen** zu
+  (`LLM_PIPELINE_TERMS_VERSION`). Bis dahin beantwortet die API alles außer Konfiguration, eigenem Konto,
+  Zustimmung, Abmelden und Konto löschen mit `403` und dem Code `terms_required`.
+- Mit der Zustimmung entsteht die eigene **Sandbox**: ein Mandant mit drei Demo-Use-Cases auf dem Modell
+  `mock`, man selbst ist Admin. Admins laden weitere Personen per Link ein (7 Tage gültig, einmalig, nur
+  für die eingeladene E-Mail-Adresse). Mitglieder haben je Mandant eine Rolle; wer mehreren Mandanten
+  angehört, wechselt oben links.
+- **RAUM5-Team** meldet sich im Realm `raum5` an (Client `inbound-staff`, MFA). Superadmin wird nur, wer in
+  `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` steht; alle anderen Team-Konten werden abgewiesen.
+- Das Backend führt den Code-Flow mit PKCE selbst durch und prüft das ID-Token (RS256, Issuer, Audience,
+  Nonce). Die Sitzung ist ein signiertes HttpOnly-Cookie (8 Stunden); schreibende Anfragen mit Cookie
+  brauchen den Header `X-Requested-With: inbound-lab` und, falls vorhanden, den eigenen Origin.
+  API-Keys (`X-API-Key`) funktionieren unverändert.
+- Unter „Mein Konto“ löscht man Konto und Daten selbst. Grenzen je Mandant, Aufbewahrungsfristen und der
+  SSRF-Schutz für Zielsysteme sind in [docker/README.md](docker/README.md) beschrieben, die
+  Monitoring-Ereignisse in [MONITORING_EVENTS.md](MONITORING_EVENTS.md).
+- Rechtstexte liegen statisch unter `/datenschutz` und `/agb` (`frontend/public/`).
+
+Einrichtung der Keycloak-Clients und alle Variablen für raum5.tech: [docker/README.md](docker/README.md).
+
 ## Wie die Sicherheit entsteht
 
 1. **Klassifizieren**: Das Modell wählt eine Kategorie und gibt dazu hoch, mittel oder niedrig an.
@@ -151,9 +183,10 @@ dieselbe `message_id` zweimal, antwortet die API mit `409`, es entsteht also nic
 ## Entwicklung
 
 ```bash
-.venv/bin/pytest                      # 52 Tests, SQLite + Mock, ohne Netz
+.venv/bin/pytest                      # SQLite + Mock, ohne Netz (Keycloak wird in den Tests nachgebildet)
 .venv/bin/ruff check backend worker tests
-cd frontend && npm run build
+cd frontend && npm run typecheck && npm run build
+BASE_PATH=/inbound/app/ npm run build  # Build für den Betrieb unter einem Pfad
 ```
 
 ```bash
@@ -179,6 +212,6 @@ cd backend && python -m alembic -c alembic.ini revision --autogenerate -m "besch
 | `backend/app/demo/` | Demo-Use-Cases, Beispielmails, Seed |
 | `worker/` | Job- und Zustell-Worker, IMAP-Abruf |
 | `frontend/` | Admin-Frontend |
-| `ticket_service/`, `ticket_frontend/` | Demo-Zielsystem |
+| `ticket_service/`, `ticket_frontend/` | Demo-Zielsystem (Oberfläche unter `/ziel/`, Daten über `/api/demo-target`) |
 | `evaluation/` | Gold-Daten und Auswertung |
 | `website/` | Produktseite raum5.tech/inbound |

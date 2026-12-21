@@ -4,12 +4,11 @@
 
 | Dienst | Aufgabe | Erreichbar |
 |---|---|---|
-| `frontend` | Admin-Frontend (nginx), leitet `/api` an das Backend weiter | Port 5173 |
-| `ticket_frontend` | Demo-Zielsystem-UI, leitet `/api` an `ticket_service` weiter | Port 5174 |
+| `frontend` | nginx ohne root: Admin unter `/`, Demo-Zielsystem unter `/ziel/`, Rechtstexte, leitet `/api/` an das Backend weiter | Port 5173 |
 | `backend` | FastAPI; führt beim Start die Migrationen aus und legt optional die Demo an | intern |
 | `worker` | verarbeitet Jobs und Zustellungen, skalierbar | intern + Internet |
 | `mail_ingest` | ruft die IMAP-Postfächer der Mandanten ab | intern + Internet |
-| `ticket_service` | Demo-Zielsystem | intern |
+| `ticket_service` | Demo-Zielsystem (Datenhaltung), nur über das Backend erreichbar, verlangt `DEMO_TARGET_TOKEN` | intern |
 | `postgres` | Datenbank | intern |
 | `ollama` | lokale Modelle, nur mit `--profile with-ollama` | intern |
 
@@ -22,10 +21,11 @@ Das Netz `internal` hat keinen Zugang nach außen. Internet bekommen nur `backen
 cp .env.example .env
 ```
 
-In der `.env` diese drei Werte setzen:
+In der `.env` diese vier Werte setzen:
 - `POSTGRES_PASSWORD`
-- `LLM_PIPELINE_SECRET_KEY`
+- `LLM_PIPELINE_SECRET_KEY` (mindestens 32 Zeichen)
 - `LLM_PIPELINE_ENCRYPTION_KEY`
+- `DEMO_TARGET_TOKEN`
 
 Die Befehle zum Erzeugen stehen in der Datei.
 
@@ -39,14 +39,151 @@ docker compose exec backend cat /app/data/demo_credentials.txt
 - **Feste Passwörter für die Vorführung:** `DEMO_ADMIN_PASSWORD` und `DEMO_SUPERADMIN_PASSWORD` setzen.
 - **Ohne automatischen Seed:** `DEMO_SEED=false`. Den ersten Superadmin legst du dann einmal mit `docker compose exec backend python scripts/seed_demo.py` an. Das legt auch den Demo-Mandanten an, den du danach unter „Mandanten“ deaktivieren kannst.
 
+Lokal gilt die Anmeldung mit Passwort (`LLM_PIPELINE_AUTH_MODE=password`). Das ist nur für Entwicklung
+und Tests gedacht.
+
 ## Hinter einem Reverse Proxy
 
-Beide Oberflächen sind einfache HTTP-Server. Ein vorgeschaltetes nginx, Caddy oder Traefik übernimmt
-TLS und leitet etwa `inbound.example.de` auf Port 5173 weiter. Die API ist dann unter
-`https://inbound.example.de/api` erreichbar, auch für `POST /api/ingest` mit API-Key. CORS-Freigaben
-sind nicht nötig, weil Oberfläche und API denselben Ursprung haben.
+Der Container `frontend` ist ein einfacher HTTP-Server auf Port 5173. Ein vorgeschaltetes nginx, Caddy
+oder Traefik übernimmt TLS. Die API liegt unter `<App>/api`, auch für `POST /api/ingest` mit API-Key.
+CORS-Freigaben sind nicht nötig, weil Oberfläche und API denselben Ursprung haben.
 
-Die Ports lassen sich mit `ADMIN_PORT` und `DEMO_UI_PORT` in der `.env` ändern.
+- **Unter einem Pfad** (z. B. `/inbound/app/`): Das Image mit `BASE_PATH=/inbound/app/` bauen. Der
+  Reverse Proxy entfernt das Präfix und leitet an `/` des Containers weiter.
+- **Client-IP:** `TRUSTED_PROXY` ist die Adresse oder das Netz (CIDR), aus dem der Reverse Proxy den
+  Container erreicht. Nur von dort übernimmt nginx `X-Forwarded-For` und `X-Forwarded-Proto` und reicht
+  genau eine geprüfte Adresse an das Backend weiter.
+- **Sicherheits-Header** setzt der Container selbst (CSP ohne Inline-Skripte, `frame-ancestors 'none'`,
+  `X-Content-Type-Options`, `Referrer-Policy`). HSTS gehört zum TLS-Proxy.
+
+Der Port lässt sich mit `ADMIN_PORT` in der `.env` ändern.
+
+## Betrieb auf raum5.tech (Keycloak)
+
+Öffentlich unter `https://raum5.tech/inbound/app/`, Anmeldung nur über RAUM5-Keycloak.
+
+### Wege
+
+| Öffentlich | Container | Ziel |
+|---|---|---|
+| `https://raum5.tech/inbound/app/*` | `frontend:5173/*` (Präfix entfernt) | Admin, `/ziel/`, `/datenschutz`, `/agb` |
+| `https://raum5.tech/inbound/app/api/*` | `frontend:5173/api/*` → `backend:8000/*` | API |
+| `https://raum5.tech/inbound/app/api/health` | → `backend:8000/health` | Lebenszeichen für das Monitoring |
+| – | `frontend:5173/health` | Lebenszeichen des Containers (Docker-Healthcheck) |
+
+`backend`, `worker`, `ticket_service` und `postgres` sind nie öffentlich. `mail_ingest` wird auf raum5.tech
+nicht gestartet (kein IMAP), SMTP bleibt leer (keine Mails nach außen).
+
+### Keycloak
+
+| Realm | Client | Zweck | Redirect-URI | Post-Logout-Redirect |
+|---|---|---|---|---|
+| `kunden` | `inbound` (vertraulich) | Kunden, Selbstregistrierung, Google, Passkeys | `https://raum5.tech/inbound/app/api/auth/oidc/kunden/callback` | `https://raum5.tech/inbound/app/` |
+| `raum5` | `inbound-staff` (vertraulich) | RAUM5-Team mit MFA | `https://raum5.tech/inbound/app/api/auth/oidc/staff/callback` | `https://raum5.tech/inbound/app/` |
+
+Beide Clients: Standard Flow mit PKCE (S256), Client-Authentifizierung mit Secret, Scopes
+`openid email profile`. Das Backend ruft Discovery, JWKS und den Token-Endpunkt selbst auf; dafür
+muss der Name `raum5.tech` im Container auf den nginx des Servers zeigen (`extra_hosts`).
+
+Superadmin wird nur, wer sich im Realm `raum5` anmeldet **und** dessen `preferred_username` in
+`LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` steht. Andere Team-Konten werden abgewiesen und nicht angelegt.
+
+### Umgebung (Backend und Worker)
+
+| Variable | Bedeutung |
+|---|---|
+| `LLM_PIPELINE_ENVIRONMENT` | `production` (prüft beim Start Schlüssel und Secrets) |
+| `LLM_PIPELINE_DATABASE_URL` | Postgres-Verbindung |
+| `LLM_PIPELINE_SECRET_KEY` | signiert Sitzungs- und state-Cookies, mindestens 32 Zeichen |
+| `LLM_PIPELINE_ENCRYPTION_KEY` | Fernet-Schlüssel für Zugangsdaten von Zielsystemen und Postfächern |
+| `LLM_PIPELINE_AUTH_MODE` | `oidc` |
+| `LLM_PIPELINE_PUBLIC_BASE_URL` | `https://raum5.tech/inbound/app` – Redirect-URIs, Einladungslinks, Cookie-Pfad, erlaubter Origin |
+| `LLM_PIPELINE_COOKIE_SECURE` | leer lassen (bei `https://` automatisch an) |
+| `LLM_PIPELINE_OIDC_KUNDEN_ISSUER` | `https://raum5.tech/auth/realms/kunden` |
+| `LLM_PIPELINE_OIDC_KUNDEN_CLIENT_ID` | `inbound` |
+| `LLM_PIPELINE_OIDC_KUNDEN_CLIENT_SECRET` | Secret des Clients `inbound` |
+| `LLM_PIPELINE_OIDC_STAFF_ISSUER` | `https://raum5.tech/auth/realms/raum5` |
+| `LLM_PIPELINE_OIDC_STAFF_CLIENT_ID` | `inbound-staff` |
+| `LLM_PIPELINE_OIDC_STAFF_CLIENT_SECRET` | Secret des Clients `inbound-staff` |
+| `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` | JSON-Liste der Benutzernamen im Realm `raum5`, die Superadmin werden |
+| `LLM_PIPELINE_TERMS_VERSION` | aktuelle Fassung der Nutzungsbedingungen (`2026-12-21`); eine neue Fassung muss jeder erneut akzeptieren |
+| `LLM_PIPELINE_LLM_MODEL_IDS` | `["mock"]` – kein externer KI-Anbieter |
+| `LLM_PIPELINE_LLM_DEFAULT_MODEL` | `mock` |
+| `LLM_PIPELINE_DEMO_TARGET_BASE_URL` | `http://ticket_service:9000` |
+| `LLM_PIPELINE_DEMO_TARGET_TOKEN` | gleiches Token wie `DEMO_TARGET_TOKEN` am `ticket_service` |
+| `LLM_PIPELINE_ALLOW_PRIVATE_TARGETS` | `false` – Zielsysteme, Verbindungstests und IMAP nur an öffentliche Adressen |
+| `LLM_PIPELINE_MONITORING_EVENTS_DIR` | Ordner im Container für die Monitoring-Ereignisse, z. B. `/monitoring` |
+| `DEMO_SEED` | `false` – keine Demo-Benutzer; Sandboxen entstehen bei der Anmeldung |
+| `FORWARDED_ALLOW_IPS` | nur `backend`: Adressen, deren `X-Forwarded-For` Uvicorn glaubt (Netz des frontend-Containers) |
+
+Optional, mit sinnvollen Standardwerten:
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `LLM_PIPELINE_ACCESS_TOKEN_MINUTES` | `480` | Dauer der Sitzung |
+| `LLM_PIPELINE_INVITE_DAYS` | `7` | Gültigkeit von Einladungslinks |
+| `LLM_PIPELINE_MAX_JOBS_PER_DAY` | `200` | Vorgänge je Mandant und Tag |
+| `LLM_PIPELINE_MAX_USE_CASES` | `10` | Use-Cases je Mandant |
+| `LLM_PIPELINE_MAX_CONNECTORS` | `10` | Zielsysteme je Mandant |
+| `LLM_PIPELINE_MAX_MAILBOXES` | `3` | Postfächer je Mandant |
+| `LLM_PIPELINE_MAX_API_KEYS` | `5` | aktive API-Keys je Mandant |
+| `LLM_PIPELINE_MAX_MEMBERS` | `10` | Mitglieder je Mandant |
+| `LLM_PIPELINE_MAX_PENDING_INVITES` | `20` | offene Einladungen je Mandant |
+| `LLM_PIPELINE_MAX_EMAIL_BYTES` | `100000` | Größe eines Mail-Texts |
+| `LLM_PIPELINE_MAX_REQUEST_BYTES` | `1000000` | Größe einer Anfrage |
+| `LLM_PIPELINE_RATE_LIMIT_AUTH_PER_MINUTE` | `30` | Anmeldeversuche je IP |
+| `LLM_PIPELINE_RATE_LIMIT_INGEST_PER_MINUTE` | `60` | Einlieferungen je Mandant |
+| `LLM_PIPELINE_RATE_LIMIT_DRY_RUN_PER_MINUTE` | `30` | Testläufe je Benutzer |
+| `LLM_PIPELINE_RETENTION_JOB_DAYS` | `30` | Vorgänge löschen nach |
+| `LLM_PIPELINE_RETENTION_AUDIT_DAYS` | `180` | Protokoll löschen nach |
+| `LLM_PIPELINE_RETENTION_SANDBOX_INACTIVE_DAYS` | `90` | inaktive Sandboxen und Konten ohne Mandant löschen nach |
+| `LLM_PIPELINE_RETENTION_INTERVAL_SECONDS` | `3600` | wie oft der Worker aufräumt |
+
+Ein Superadmin kann Grenzen je Mandant in den Mandanten-Einstellungen unter `limits` überschreiben.
+Die Fristen stehen auch in den Datenschutzhinweisen und Nutzungsbedingungen (`frontend/public/`); wer sie
+ändert, passt die Texte an und erhöht `LLM_PIPELINE_TERMS_VERSION`.
+
+### Umgebung (frontend und ticket_service)
+
+| Variable | Dienst | Bedeutung |
+|---|---|---|
+| `BASE_PATH` | `frontend` (Build-Argument) | `/inbound/app/` |
+| `TRUSTED_PROXY` | `frontend` | Adresse oder CIDR des nginx von raum5.tech, wie der Container ihn sieht |
+| `DEMO_TARGET_TOKEN` | `ticket_service` | Token für alle Anfragen außer `/health` |
+| `DEMO_TARGET_RETENTION_DAYS` | `ticket_service` | Datensätze löschen nach (Standard `30`) |
+
+### Compose-Ergänzungen
+
+```yaml
+services:
+  backend:
+    extra_hosts: ["raum5.tech:<IP des nginx>"]   # Discovery, JWKS, Token-Endpunkt
+    volumes:
+      - /var/log/monitoring-inbound:/monitoring  # Ordner gehört uid 10001
+  worker:
+    volumes:
+      - /var/log/monitoring-inbound:/monitoring
+  frontend:
+    build:
+      args: { BASE_PATH: /inbound/app/ }
+    ports: ["127.0.0.1:5173:5173"]              # nur für den nginx des Servers
+```
+
+Das Netz `egress` braucht in diesem Betrieb nur das Backend, und auch nur zum nginx von raum5.tech.
+Worker und `mail_ingest` brauchen kein Internet, solange nur das Mock-Modell läuft.
+
+### Monitoring
+
+Siehe [MONITORING_EVENTS.md](../MONITORING_EVENTS.md). API und Worker schreiben nach
+`/var/log/monitoring-inbound/{api,worker}/events.log`; der Sammler fragt
+`https://raum5.tech/inbound/app/api/health` ab.
+
+### Aufräumen
+
+Der Worker löscht stündlich nach den Fristen oben: alte Vorgänge, altes Protokoll, abgelaufene
+Einladungen, inaktive Sandboxen und Konten ohne Mandant (Mandanten, die ein Superadmin angelegt hat,
+sind ausgenommen). Das `ticket_service` löscht Datensätze nach 30 Tagen. Datenbank-Sicherungen müssen
+zu diesen Fristen passen.
 
 ## Updates, Skalierung, Sicherung
 

@@ -3,11 +3,14 @@
 #   cp .env.example .env        # Schlüssel eintragen (siehe Datei)
 #   docker compose up -d --build
 #
-# Erreichbar sind nur die beiden Oberflächen:
-#   Admin:            http://localhost:5173   (API darunter unter /api)
-#   Demo-Zielsystem:  http://localhost:5174
-# Backend, Worker, Mail-Ingest und Postgres laufen im internen Netz.
-# Zugangsdaten der Demo: docker compose exec backend cat /app/data/demo_credentials.txt
+# Erreichbar ist nur der Container "frontend":
+#   Admin:            http://localhost:5173          (API darunter unter /api)
+#   Demo-Zielsystem:  http://localhost:5173/ziel/    (Daten nur über das Backend)
+#   Rechtstexte:      http://localhost:5173/datenschutz und /agb
+# Backend, Worker, Mail-Ingest, Demo-Zielsystem-API und Postgres laufen im internen Netz.
+# Lokal gilt die Passwort-Anmeldung; Zugangsdaten der Demo:
+#   docker compose exec backend cat /app/data/demo_credentials.txt
+# Betrieb auf raum5.tech mit Keycloak: siehe docker/README.md
 
 x-app-env: &app-env
   LLM_PIPELINE_ENVIRONMENT: ${LLM_PIPELINE_ENVIRONMENT:-production}
@@ -23,7 +26,7 @@ x-app-env: &app-env
   IONOS_AI_TOKEN: ${IONOS_AI_TOKEN:-}
   LLM_PIPELINE_OLLAMA_BASE_URL: ${LLM_PIPELINE_OLLAMA_BASE_URL:-http://ollama:11434}
   LLM_PIPELINE_DEMO_TARGET_BASE_URL: http://ticket_service:9000
-  LLM_PIPELINE_DEMO_TARGET_TOKEN: ${DEMO_TARGET_TOKEN:-}
+  LLM_PIPELINE_DEMO_TARGET_TOKEN: ${DEMO_TARGET_TOKEN:?DEMO_TARGET_TOKEN fehlt in .env}
   LLM_PIPELINE_SMTP_HOST: ${LLM_PIPELINE_SMTP_HOST:-}
   LLM_PIPELINE_SMTP_PORT: ${LLM_PIPELINE_SMTP_PORT:-587}
   LLM_PIPELINE_SMTP_USER: ${LLM_PIPELINE_SMTP_USER:-}
@@ -31,6 +34,22 @@ x-app-env: &app-env
   LLM_PIPELINE_SMTP_FROM_EMAIL: ${LLM_PIPELINE_SMTP_FROM_EMAIL:-}
   LLM_PIPELINE_SMTP_FROM_NAME: ${LLM_PIPELINE_SMTP_FROM_NAME:-}
   LLM_PIPELINE_SMTP_USE_TLS: ${LLM_PIPELINE_SMTP_USE_TLS:-true}
+  # Anmeldung: lokal "password", auf raum5.tech "oidc" (Keycloak)
+  LLM_PIPELINE_AUTH_MODE: ${LLM_PIPELINE_AUTH_MODE:-password}
+  LLM_PIPELINE_PUBLIC_BASE_URL: ${LLM_PIPELINE_PUBLIC_BASE_URL:-http://localhost:5173}
+  LLM_PIPELINE_COOKIE_SECURE: ${LLM_PIPELINE_COOKIE_SECURE:-}
+  LLM_PIPELINE_OIDC_KUNDEN_ISSUER: ${LLM_PIPELINE_OIDC_KUNDEN_ISSUER:-https://raum5.tech/auth/realms/kunden}
+  LLM_PIPELINE_OIDC_KUNDEN_CLIENT_ID: ${LLM_PIPELINE_OIDC_KUNDEN_CLIENT_ID:-inbound}
+  LLM_PIPELINE_OIDC_KUNDEN_CLIENT_SECRET: ${LLM_PIPELINE_OIDC_KUNDEN_CLIENT_SECRET:-}
+  LLM_PIPELINE_OIDC_STAFF_ISSUER: ${LLM_PIPELINE_OIDC_STAFF_ISSUER:-https://raum5.tech/auth/realms/raum5}
+  LLM_PIPELINE_OIDC_STAFF_CLIENT_ID: ${LLM_PIPELINE_OIDC_STAFF_CLIENT_ID:-inbound-staff}
+  LLM_PIPELINE_OIDC_STAFF_CLIENT_SECRET: ${LLM_PIPELINE_OIDC_STAFF_CLIENT_SECRET:-}
+  LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES: ${LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES:-[]}
+  LLM_PIPELINE_TERMS_VERSION: ${LLM_PIPELINE_TERMS_VERSION:-2026-12-21}
+  # Kundensysteme, Verbindungstests und IMAP nur an öffentliche Adressen (true nur für lokale Tests)
+  LLM_PIPELINE_ALLOW_PRIVATE_TARGETS: ${LLM_PIPELINE_ALLOW_PRIVATE_TARGETS:-false}
+  # Monitoring-Ereignisse (Vertrag v1, MONITORING_EVENTS.md); leer = aus
+  LLM_PIPELINE_MONITORING_EVENTS_DIR: ${LLM_PIPELINE_MONITORING_EVENTS_DIR:-}
 
 services:
   postgres:
@@ -58,6 +77,10 @@ services:
       DEMO_SEED_MODEL: ${DEMO_SEED_MODEL:-}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
       DEMO_SUPERADMIN_PASSWORD: ${DEMO_SUPERADMIN_PASSWORD:-}
+      # X-Forwarded-For nur von diesen Adressen glauben. Das Backend ist nur im internen Netz erreichbar,
+      # und der frontend-Container überschreibt X-Forwarded-For mit genau einer geprüften Adresse.
+      # Enger: Netz des internen Docker-Netzes, z. B. 172.30.0.0/16.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
     volumes:
       - backend-data:/app/data
     depends_on:
@@ -92,7 +115,7 @@ services:
   ticket_service:
     build: { context: ., dockerfile: docker/ticket_service/Dockerfile }
     environment:
-      DEMO_TARGET_TOKEN: ${DEMO_TARGET_TOKEN:-}
+      DEMO_TARGET_TOKEN: ${DEMO_TARGET_TOKEN:?DEMO_TARGET_TOKEN fehlt in .env}
     volumes:
       - target-data:/app/data
     networks: [internal]
@@ -103,17 +126,17 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Admin, Demo-Zielsystem (/ziel/) und Rechtstexte; einziger Container mit veröffentlichtem Port
   frontend:
-    build: { context: ., dockerfile: docker/frontend/Dockerfile }
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      args:
+        BASE_PATH: ${BASE_PATH:-/}
+    environment:
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1/32}
     ports: ["${ADMIN_PORT:-5173}:5173"]
     depends_on: [backend]
-    networks: [internal, public]
-    restart: unless-stopped
-
-  ticket_frontend:
-    build: { context: ., dockerfile: docker/ticket_frontend/Dockerfile }
-    ports: ["${DEMO_UI_PORT:-5174}:5174"]
-    depends_on: [ticket_service]
     networks: [internal, public]
     restart: unless-stopped
 

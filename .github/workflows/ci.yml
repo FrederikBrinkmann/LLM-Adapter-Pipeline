@@ -84,7 +84,15 @@ jobs:
           cache-dependency-path: ${{ matrix.app }}/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: ${{ matrix.app }}
-      - run: npm run build
+      - run: npm run typecheck
+        working-directory: ${{ matrix.app }}
+      - name: Build für den Betrieb auf raum5.tech (unter /inbound/app/)
+        run: npm run build
+        working-directory: ${{ matrix.app }}
+        env:
+          BASE_PATH: /inbound/app/
+      - name: Build für den Betrieb ab /
+        run: npm run build
         working-directory: ${{ matrix.app }}
 
   docker:
@@ -97,12 +105,15 @@ jobs:
           POSTGRES_PASSWORD: ci
           LLM_PIPELINE_SECRET_KEY: ci
           LLM_PIPELINE_ENCRYPTION_KEY: ci
+          DEMO_TARGET_TOKEN: ci
         run: docker compose config --quiet
       - name: Images bauen
         env:
           POSTGRES_PASSWORD: ci
           LLM_PIPELINE_SECRET_KEY: ci
           LLM_PIPELINE_ENCRYPTION_KEY: ci
+          DEMO_TARGET_TOKEN: ci
+          BASE_PATH: /inbound/app/
         run: docker compose build
 
   evaluation:

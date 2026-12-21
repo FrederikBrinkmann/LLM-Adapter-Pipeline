@@ -1,0 +1,105 @@
+# Wird beim Start per envsubst gefüllt (nur ${TRUSTED_PROXY}); nginx-Variablen bleiben unberührt.
+
+# Nur der vorgeschaltete Reverse-Proxy darf Client-IP und Protokoll mitteilen
+geo $realip_remote_addr $from_trusted_proxy {
+    default 0;
+    ${TRUSTED_PROXY} 1;
+}
+map $http_x_forwarded_proto $claimed_proto {
+    default $scheme;
+    https   https;
+    http    http;
+}
+map $from_trusted_proxy $forwarded_proto {
+    1       $claimed_proto;
+    default $scheme;
+}
+
+server {
+    listen 5173;
+    server_name _;
+    server_tokens off;
+    absolute_redirect off;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Größere Anfragen lehnt auch das Backend ab (LLM_PIPELINE_MAX_REQUEST_BYTES)
+    client_max_body_size 1m;
+
+    # Zugriffe protokolliert der vorgeschaltete Reverse-Proxy (gekürzte IP, 14 Tage)
+    access_log off;
+    error_log /dev/stderr warn;
+
+    set_real_ip_from ${TRUSTED_PROXY};
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive off;
+
+    include /etc/nginx/snippets/security-headers.conf;
+
+    location = /health {
+        default_type text/plain;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        return 200 "ok\n";
+    }
+
+    # API über denselben Ursprung: keine CORS-Freigaben, keine URLs im Build
+    location /api/ {
+        proxy_pass http://backend:8000/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        # Genau eine Adresse: die geprüfte Client-IP (nie die Kette des Clients)
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Real-IP "";
+        proxy_set_header Forwarded "";
+        proxy_read_timeout 180s;
+        proxy_redirect off;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Rechtstexte: statisch, ohne Anmeldung erreichbar
+    location = /datenschutz {
+        default_type text/html;
+        try_files /datenschutz.html =404;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+    location = /agb {
+        default_type text/html;
+        try_files /agb.html =404;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # Demo-Zielsystem
+    location /ziel/assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+    location = /ziel {
+        try_files /ziel/index.html =404;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+    location /ziel/ {
+        try_files $uri /ziel/index.html;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # Admin
+    location /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+    location / {
+        try_files $uri /index.html;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript image/svg+xml;
+}

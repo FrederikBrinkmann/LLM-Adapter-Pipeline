@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Startet die komplette Demo lokal ohne Docker:
-#   Backend :8000, Worker, Mail-Ingest, Demo-Zielsystem :9000, Admin :5173, Demo-UI :5174
+#   Backend :8000, Worker, Mail-Ingest, Demo-Zielsystem :9000, Admin :5173 (Demo-UI unter /ziel/, Vite :5174)
 # Datenbank: SQLite unter data/dev.db (ein anderes Ziel über LLM_PIPELINE_DATABASE_URL).
 # Ohne LLM_PIPELINE_OPENAI_API_KEY läuft alles mit dem Mock-Modell und den aufgezeichneten Antworten.
 #
@@ -19,6 +19,12 @@ mkdir -p data
 export PYTHONUNBUFFERED=1
 export LLM_PIPELINE_DATABASE_URL="${LLM_PIPELINE_DATABASE_URL:-sqlite:///$ROOT/data/dev.db}"
 export LLM_PIPELINE_DEMO_TARGET_BASE_URL="${LLM_PIPELINE_DEMO_TARGET_BASE_URL:-http://127.0.0.1:9000}"
+# Backend und Demo-Zielsystem nutzen dasselbe Token (leer = ohne Token, nur lokal)
+export LLM_PIPELINE_DEMO_TARGET_TOKEN="${LLM_PIPELINE_DEMO_TARGET_TOKEN:-${DEMO_TARGET_TOKEN:-}}"
+export DEMO_TARGET_TOKEN="${LLM_PIPELINE_DEMO_TARGET_TOKEN}"
+# Lokal: Anmeldung mit Passwort, Cookies ohne https
+export LLM_PIPELINE_AUTH_MODE="${LLM_PIPELINE_AUTH_MODE:-password}"
+export LLM_PIPELINE_PUBLIC_BASE_URL="${LLM_PIPELINE_PUBLIC_BASE_URL:-http://localhost:5173}"
 if [[ -z "${LLM_PIPELINE_OPENAI_API_KEY:-${OPENAI_API_KEY:-}}" ]]; then
   export LLM_PIPELINE_LLM_DEFAULT_MODEL="${LLM_PIPELINE_LLM_DEFAULT_MODEL:-mock}"
   SEED_MODEL="--model mock"
@@ -49,7 +55,7 @@ if [[ "${1:-}" != "--no-ui" ]]; then
   start admin npm --prefix frontend run dev -- --strictPort
   start demo npm --prefix ticket_frontend run dev -- --strictPort
   echo "[info] Admin:          http://localhost:5173"
-  echo "[info] Demo-Zielsystem: http://localhost:5174"
+  echo "[info] Demo-Zielsystem: http://localhost:5173/ziel/"
 fi
 echo "[info] API:            http://localhost:8000/docs"
 echo "[info] Zugangsdaten:   data/demo_credentials.txt"
