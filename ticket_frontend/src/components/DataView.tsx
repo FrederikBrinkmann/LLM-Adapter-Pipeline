@@ -41,13 +41,18 @@ function Value({ value }: { value: unknown }) {
   return <>{scalarDisplay(value)}</>;
 }
 
+/** Objekte und Tabellen brauchen die volle Breite */
+function isBlock(value: unknown): boolean {
+  return (isPlainObject(value) && Object.keys(value).length > 0) || (Array.isArray(value) && value.some(isPlainObject));
+}
+
 function DefinitionList({ obj }: { obj: Plain }) {
   const entries = Object.entries(obj);
   if (entries.length === 0) return <span className="muted">–</span>;
   return (
     <dl className="def">
       {entries.map(([key, item]) => (
-        <div className="def-row" key={key}>
+        <div className={`def-row${isBlock(item) ? " block" : ""}`} key={key}>
           <dt>{humanizeKey(key)}</dt>
           <dd>
             <Value value={item} />

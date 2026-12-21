@@ -23,11 +23,11 @@ export function RecordTable({ items, extraKeys, freshIds, selectedId, onSelect }
       <table className="records">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Eingang</th>
-            <th>Titel</th>
+            <th>Nr.</th>
+            <th>Vorgang</th>
             <th>Priorität</th>
             <th>Status</th>
+            <th>Eingang</th>
             {extraKeys.map((key) => (
               <th key={key}>{humanizeKey(key)}</th>
             ))}
@@ -50,8 +50,7 @@ export function RecordTable({ items, extraKeys, freshIds, selectedId, onSelect }
                 onClick={() => onSelect(record.id)}
                 onKeyDown={(event) => handleKey(event, record.id)}
               >
-                <td className="mono">#{record.id}</td>
-                <td className="nowrap">{formatDate(record.created_at)}</td>
+                <td className="num">{record.id}</td>
                 <td className="title-cell">{recordTitle(record)}</td>
                 <td>
                   <span className={`pill ${priorityClass(record.data.priority)}`}>
@@ -63,6 +62,7 @@ export function RecordTable({ items, extraKeys, freshIds, selectedId, onSelect }
                     {STATUS_LABELS[record.status] ?? record.status}
                   </span>
                 </td>
+                <td className="nowrap num">{formatDate(record.created_at)}</td>
                 {extraKeys.map((key) => (
                   <td key={key}>{scalarText(record.data[key])}</td>
                 ))}

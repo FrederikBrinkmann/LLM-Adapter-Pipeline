@@ -55,25 +55,24 @@ export function RecordDetail({ record, onUpdated, onClose }: Props) {
     <aside className="card detail" aria-label="Datensatz-Details">
       <div className="detail-head">
         <div>
-          <p className="eyebrow">
-            {collectionLabel(record.collection)} · #{record.id}
-          </p>
           <h2>{recordTitle(record)}</h2>
         </div>
-        <button type="button" className="ghost icon-button" onClick={onClose} aria-label="Details schließen">
-          ×
+        <button type="button" className="close" onClick={onClose}>
+          Schließen
         </button>
       </div>
 
       <p className="meta">
-        Eingegangen {formatDate(record.created_at)}
-        {record.idempotency_key && (
-          <>
-            {" · "}Idempotency-Key: <code className="key">{record.idempotency_key}</code>
-          </>
-        )}
+        {collectionLabel(record.collection)} Nr. {record.id}, eingegangen {formatDate(record.created_at)}
       </p>
 
+      <section className="detail-section">
+        <h3>Daten</h3>
+        <DataView value={record.data} />
+      </section>
+
+      <section className="detail-section">
+        <h3>Bearbeitung</h3>
       <div className="field">
         <label htmlFor="status-select">Status</label>
         <select
@@ -90,13 +89,13 @@ export function RecordDetail({ record, onUpdated, onClose }: Props) {
         </select>
       </div>
 
-      <form className="note-form" onSubmit={handleNote}>
+      <form className="field" onSubmit={handleNote}>
         <label htmlFor="note-text">Notiz</label>
         <textarea
           id="note-text"
           rows={3}
           value={note}
-          placeholder="Notiz zum Vorgang schreiben …"
+          placeholder="Was ist als Nächstes zu tun?"
           onChange={(event) => setNote(event.target.value)}
         />
         <button type="submit" className="primary" disabled={note.trim() === "" || busy !== null}>
@@ -106,12 +105,8 @@ export function RecordDetail({ record, onUpdated, onClose }: Props) {
 
       {error && <p className="error" role="alert">{error}</p>}
 
-      <section className="detail-section">
-        <h3>Notizen</h3>
-        {record.notes.length === 0 ? (
-          <p className="muted">Noch keine Notizen.</p>
-        ) : (
-          <ol className="notes">
+        {record.notes.length > 0 && (
+          <ol className="notes" style={{ marginTop: 16 }}>
             {record.notes.map((entry, index) => (
               <li key={`${entry.at}-${index}`}>
                 <p>{entry.text}</p>
@@ -120,11 +115,6 @@ export function RecordDetail({ record, onUpdated, onClose }: Props) {
             ))}
           </ol>
         )}
-      </section>
-
-      <section className="detail-section">
-        <h3>Daten</h3>
-        <DataView value={record.data} />
       </section>
 
       <details className="raw">

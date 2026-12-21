@@ -4,7 +4,7 @@ import type { CollectionInfo, RecordItem } from "./api";
 import { CollectionList } from "./components/CollectionList";
 import { RecordDetail } from "./components/RecordDetail";
 import { RecordTable } from "./components/RecordTable";
-import { extraColumns } from "./format";
+import { collectionLabel, extraColumns } from "./format";
 
 const POLL_MS = 4000;
 const HIGHLIGHT_MS = 2500;
@@ -147,36 +147,34 @@ function App() {
 
   return (
     <div className="app">
-      <header className="hero">
-        <div>
-          <p className="kicker">Demo</p>
-          <h1>Demo-Zielsystem</h1>
-          <p className="subtitle">So kommen die Vorgänge im System des Kunden an.</p>
-        </div>
-        <div className="hero-tools">
-          <label className="tenant-field">
-            <span>Mandant</span>
-            <input
-              type="text"
-              value={tenant}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => handleTenant(event.target.value)}
-            />
-          </label>
-          <div className={`live${online ? "" : " offline"}`} role="status">
-            <span className="dot" aria-hidden="true" />
-            {online ? "live" : "keine Verbindung"}
-          </div>
+      <header className="bar">
+        <span className="brand">Demo-Zielsystem</span>
+        <label className="tenant-field">
+          Mandant
+          <input
+            type="text"
+            value={tenant}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => handleTenant(event.target.value)}
+          />
+        </label>
+        <div className={`live${online ? "" : " offline"}`} role="status">
+          <span className="dot" aria-hidden="true" />
+          {online ? "Verbunden" : "Keine Verbindung"}
         </div>
       </header>
 
+      <div className="page">
+      <div className="intro">
+        <h1>So kommt es beim Kunden an</h1>
+        <p>Neue Vorgänge aus Inbound Lab erscheinen hier von allein.</p>
+      </div>
+
       {collections.length === 0 ? (
         <section className="card empty-state">
-          <h2>Noch keine Datensätze.</h2>
-          <p className="muted">
-            Sobald die Pipeline einen Vorgang zustellt, erscheint er hier.
-          </p>
+          <h2>Noch nichts angekommen</h2>
+          <p className="muted">Schicke im Admin unter „Vorführen“ eine Beispielmail ins System.</p>
         </section>
       ) : (
         <div className={`layout${selectedRecord ? " with-detail" : ""}`}>
@@ -187,15 +185,13 @@ function App() {
             onClear={handleClear}
           />
 
-          <main className="card table-card">
+          <main className="card">
             <div className="table-head">
-              <h2 className="card-title">
-                {active} <span className="count">{items.length}</span>
-              </h2>
+              <h2>{active && collectionLabel(active)}</h2>
               {notice && (
-                <p className="notice" role="status" onClick={() => setNotice(null)}>
+                <button type="button" className="notice" title="Ausblenden" onClick={() => setNotice(null)}>
                   {notice}
-                </p>
+                </button>
               )}
             </div>
             {items.length === 0 ? (
@@ -221,6 +217,7 @@ function App() {
           )}
         </div>
       )}
+      </div>
     </div>
   );
 }

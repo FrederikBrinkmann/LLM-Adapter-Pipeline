@@ -10,8 +10,7 @@ interface Props {
 
 export function CollectionList({ collections, active, onSelect, onClear }: Props) {
   return (
-    <aside className="card sidebar" aria-label="Sammlungen">
-      <h2 className="card-title">Sammlungen</h2>
+    <aside aria-label="Sammlungen">
       {collections.length > 0 && (
         <ul className="collections">
           {collections.map((collection) => {
@@ -33,8 +32,8 @@ export function CollectionList({ collections, active, onSelect, onClear }: Props
         </ul>
       )}
       {collections.length > 0 && (
-        <button type="button" className="ghost danger clear-button" onClick={onClear}>
-          Alle löschen
+        <button type="button" className="clear-button" onClick={onClear}>
+          Alle Datensätze löschen
         </button>
       )}
     </aside>
