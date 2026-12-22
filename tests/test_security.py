@@ -116,15 +116,45 @@ def test_demo_connector_is_exempt_by_type(client, admin_headers, strict_targets)
     assert client.get(f"/jobs/{job_id}", headers=admin_headers).json()["status"] == "delivered"
 
 
-def test_imap_hosts_are_checked(client, admin_headers, strict_targets):
+def test_imap_hosts_are_checked(client, admin_headers, strict_targets, monkeypatch):
     uc = client.get("/usecases", headers=admin_headers).json()[0]
     base = {"name": "Postfach", "username": "u", "password": "p", "use_case_id": uc["id"]}
     for host in ("imaps://imap.example.org", "imap.example.org/x", "imap example.org"):
         assert client.post("/mailboxes", headers=admin_headers, json={**base, "imap_host": host}).status_code == 422
     created = client.post("/mailboxes", headers=admin_headers, json={**base, "imap_host": "imap.example.org"}).json()
     strict_targets["imap.example.org"] = ["192.168.1.5"]
-    result = client.post(f"/mailboxes/{created['id']}/test", headers=admin_headers).json()
-    assert result["ok"] is False and "nicht erlaubt" in result["error"]
+    blocked = client.post(f"/mailboxes/{created['id']}/test", headers=admin_headers).json()
+    # Gleiche Meldung wie bei jedem anderen Verbindungsfehler: kein Hinweis auf interne Adressen
+    strict_targets["imap.example.org"] = ["93.184.216.34"]
+
+    def refuse(address, timeout=None):
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(net_guard.socket, "create_connection", refuse)
+    unreachable = client.post(f"/mailboxes/{created['id']}/test", headers=admin_headers).json()
+    assert blocked == unreachable == {"ok": False, "error": "Verbindung oder Anmeldung am IMAP-Server fehlgeschlagen"}
+
+
+def test_imap_connects_to_the_checked_address(strict_targets, monkeypatch):
+    """Kein zweites Auflösen: DNS-Rebinding zwischen Prüfung und Verbindung greift nicht."""
+    answers = iter([["93.184.216.34"], ["127.0.0.1"]])
+    lookups: list[str] = []
+
+    def resolve(host, port):
+        lookups.append(host)
+        return next(answers)
+
+    connected: list[tuple] = []
+
+    def connect(address, timeout=None):
+        connected.append(address)
+        raise OSError("kein Netz im Test")
+
+    monkeypatch.setattr(net_guard, "_resolve", resolve)
+    monkeypatch.setattr(net_guard.socket, "create_connection", connect)
+    with pytest.raises(OSError):
+        net_guard.open_imap("imap.example.org", 993, timeout=1)
+    assert lookups == ["imap.example.org"] and connected == [("93.184.216.34", 993)]
 
 
 # Grenzen ---------------------------------------------------------------------------------

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import imaplib
-import ssl
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
@@ -12,9 +11,10 @@ from sqlmodel import select
 from ..audit import audit_principal
 from ..db import Mailbox
 from ..deps import AdminPrincipal, DbSession
-from ..net_guard import BlockedTarget, check_hostname, check_imap_host
+from ..net_guard import BlockedTarget, check_hostname, open_imap
 from ..security import decrypt_secret, encrypt_secret
 from ..services.limits import enforce
+from ..services.mail import IMAP_FAILED
 from ..services.usecases import get_use_case
 from .serializers import mailbox_out
 
@@ -102,21 +102,16 @@ def update_mailbox(mailbox_id: int, body: MailboxUpdate, principal: AdminPrincip
 
 
 def _check_imap(host: str, port: int, user: str, password: str, folder: str) -> dict:
+    # Eine Meldung für alle Verbindungsfehler: verrät nichts darüber, welche Adressen und Ports es gibt
     try:
-        check_imap_host(host, port)
-    except BlockedTarget as exc:
-        return {"ok": False, "error": str(exc)}
-    try:
-        with imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=15) as imap:
+        with open_imap(host, port, timeout=15) as imap:
             imap.login(user, password)
             status, data = imap.select(folder, readonly=True)
             if status != "OK":
                 return {"ok": False, "error": f"Ordner '{folder}' nicht gefunden"}
             return {"ok": True, "messages": int(data[0]) if data and data[0] else 0}
-    except imaplib.IMAP4.error:
-        return {"ok": False, "error": "Anmeldung am IMAP-Server fehlgeschlagen"}
-    except OSError as exc:
-        return {"ok": False, "error": f"IMAP-Server nicht erreichbar ({exc.__class__.__name__})"}
+    except (BlockedTarget, imaplib.IMAP4.error, OSError, ValueError):
+        return {"ok": False, "error": IMAP_FAILED}
 
 
 @router.post("/{mailbox_id}/test", summary="IMAP-Anmeldung prüfen")

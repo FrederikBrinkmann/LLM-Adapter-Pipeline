@@ -4,6 +4,7 @@ Vor jeder Anfrage wird der Hostname aufgelöst. Jede Adresse muss öffentlich se
 Loopback, private Netze, Link-Local, CGNAT (100.64.0.0/10), Multicast, reservierte und Unique-
 Local-Adressen. Die Anfrage geht dann an genau die geprüfte Adresse (kein zweites Auflösen,
 das per DNS-Rebinding eine andere Antwort liefern könnte). Weiterleitungen werden nicht verfolgt.
+Für IMAP gilt dasselbe: Verbindung zur geprüften Adresse, TLS mit dem Hostnamen (Zertifikat und SNI).
 
 LLM_PIPELINE_ALLOW_PRIVATE_TARGETS=true schaltet die Prüfung ab (nur Entwicklung und Tests).
 Der eingebaute Demo-Konnektor ist nach Typ ausgenommen, nicht nach Adresse.
@@ -11,9 +12,11 @@ Der eingebaute Demo-Konnektor ist nach Typ ausgenommen, nicht nach Adresse.
 from __future__ import annotations
 
 import asyncio
+import imaplib
 import ipaddress
 import re
 import socket
+import ssl
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
@@ -116,13 +119,36 @@ async def pin_url(url: str) -> PinnedTarget:
     return PinnedTarget(pinned, host_header, host if parts.scheme == "https" else None)
 
 
-def check_imap_host(host: str, port: int) -> None:
-    """IMAP: nur ein Hostname (kein Schema, kein Pfad) mit öffentlicher Adresse."""
+def check_imap_host(host: str, port: int) -> str | None:
+    """IMAP: nur ein Hostname (kein Schema, kein Pfad) mit öffentlicher Adresse.
+
+    Liefert die geprüfte Adresse, mit der dann auch verbunden wird (None, wenn private Ziele erlaubt sind).
+    """
     host = check_hostname(host)
     if settings.allow_private_targets:
-        return
-    resolve_public(host, port)
+        return None
+    return resolve_public(host, port)
 
 
-__all__ = ["BlockedTarget", "PinnedTarget", "address_allowed", "check_hostname", "check_imap_host",
-           "check_url_static", "pin_url", "resolve_public"]
+class PinnedIMAP4_SSL(imaplib.IMAP4_SSL):  # noqa: N801 - Name wie in imaplib
+    """IMAP über TLS an genau die geprüfte Adresse; das Zertifikat wird weiter für den Hostnamen geprüft."""
+
+    def __init__(self, host: str, address: str | None, port: int, *, timeout: float) -> None:
+        self._pinned_address = address
+        super().__init__(host, port, ssl_context=ssl.create_default_context(), timeout=timeout)
+
+    def _create_socket(self, timeout):  # type: ignore[override]
+        if self._pinned_address is None:
+            return super()._create_socket(timeout)
+        sock = socket.create_connection((self._pinned_address, self.port), timeout)
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+
+
+def open_imap(host: str, port: int, timeout: float) -> PinnedIMAP4_SSL:
+    """Prüft das Ziel und verbindet mit der geprüften Adresse (kein zweites Auflösen, kein DNS-Rebinding)."""
+    address = check_imap_host(host, port)
+    return PinnedIMAP4_SSL(check_hostname(host), address, port, timeout=timeout)
+
+
+__all__ = ["BlockedTarget", "PinnedIMAP4_SSL", "PinnedTarget", "address_allowed", "check_hostname",
+           "check_imap_host", "check_url_static", "open_imap", "pin_url", "resolve_public"]

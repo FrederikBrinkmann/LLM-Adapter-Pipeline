@@ -5,7 +5,6 @@ import email
 import imaplib
 import logging
 import re
-import ssl
 from dataclasses import dataclass
 from email.header import decode_header, make_header
 from email.message import Message
@@ -15,11 +14,12 @@ from sqlmodel import Session
 
 from ..config import settings
 from ..db import Mailbox, UseCase, utcnow
-from ..net_guard import BlockedTarget, check_imap_host
+from ..net_guard import BlockedTarget, open_imap
 from ..security import decrypt_secret
 from .jobs import DuplicateMessage, create_job
 
 logger = logging.getLogger(__name__)
+IMAP_FAILED = "Verbindung oder Anmeldung am IMAP-Server fehlgeschlagen"
 
 
 @dataclass
@@ -144,9 +144,7 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
     password = decrypt_secret(mailbox.password_encrypted) or ""
     created = 0
     try:
-        check_imap_host(mailbox.imap_host, mailbox.imap_port)
-        with imaplib.IMAP4_SSL(mailbox.imap_host, mailbox.imap_port, ssl_context=ssl.create_default_context(),
-                               timeout=30) as imap:
+        with open_imap(mailbox.imap_host, mailbox.imap_port, timeout=30) as imap:
             imap.login(mailbox.username, password)
             status, _ = imap.select(mailbox.folder)
             if status != "OK":
@@ -165,11 +163,14 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
                     logger.info("Postfach %s: Mail als Vorgang %s angelegt", mailbox.id, job_id)
                 imap.uid("store", uid, "+FLAGS", "(\\Seen)")
         mailbox.last_error = None
-    except BlockedTarget as exc:
-        mailbox.last_error = str(exc)[:500]
+    except BlockedTarget:
+        mailbox.last_error = IMAP_FAILED
         logger.warning("Postfach %s: Ziel nicht erlaubt", mailbox.id)
-    except (imaplib.IMAP4.error, OSError, RuntimeError) as exc:
+    except RuntimeError as exc:  # eigene Meldungen nach erfolgreicher Anmeldung (Ordner, Suche)
         mailbox.last_error = str(exc)[:500]
+        logger.warning("Postfach %s: %s", mailbox.id, exc)
+    except (imaplib.IMAP4.error, OSError, ValueError) as exc:
+        mailbox.last_error = IMAP_FAILED
         logger.warning("Postfach %s: %s", mailbox.id, exc.__class__.__name__)
     mailbox.last_polled_at = utcnow()
     session.add(mailbox)
