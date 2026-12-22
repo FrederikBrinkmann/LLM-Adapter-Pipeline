@@ -14,7 +14,7 @@ from ..db import ApiKey, Membership, Role, Tenant, User, utcnow
 from ..deps import AdminPrincipal, DbSession, PasswordMode, SuperadminPrincipal
 from ..security import generate_api_key, hash_password
 from ..services.limits import enforce, limits_overview
-from ..services.tenants import clear_demo_records, delete_tenant, new_namespace
+from ..services.tenants import clear_demo_records, delete_tenant, new_namespace, revoke_sessions
 from .members import create_invite
 from .serializers import api_key_out, tenant_out, user_out
 
@@ -86,9 +86,13 @@ def update_tenant(tenant_id: int, body: TenantUpdate, principal: SuperadminPrinc
     tenant = session.get(Tenant, tenant_id)
     if tenant is None:
         raise HTTPException(404, "Mandant nicht gefunden")
+    deactivated = tenant.active and body.active is False
     for key, value in body.model_dump(exclude_none=True).items():
         setattr(tenant, key, value)
     session.add(tenant)
+    if deactivated:  # Sitzungen der Mitglieder enden, auch wenn sie noch anderen Mandanten angehören
+        for member_id in session.exec(select(Membership.user_id).where(Membership.tenant_id == tenant.id)).all():
+            revoke_sessions(session, member_id)
     session.commit()
     audit_principal(session, principal, "tenant.updated", tenant_id=tenant.id, target_type="tenant",
                     target_id=tenant.id, details=body.model_dump(exclude_none=True, exclude={"settings"}))

@@ -111,7 +111,8 @@ Die Allowlist gilt bei jeder Anfrage, nicht nur bei der Anmeldung: Wer entfernt 
 sofort. Andere Team-Konten werden abgewiesen und nicht angelegt.
 
 Jedes Sitzungs-Cookie trägt die Sitzungsepoche des Benutzers (`users.session_epoch`). Abmelden, ein
-Rollenwechsel, das Entfernen aus einem Mandanten und der Verlust der Superadmin-Rechte erhöhen sie; ältere
+Rollenwechsel, das Entfernen aus einem Mandanten, das Deaktivieren eines Mandanten (für alle Mitglieder) und
+der Verlust der Superadmin-Rechte erhöhen sie; ältere
 Cookies (auch kopierte) gelten dann nicht mehr.
 
 **Einladungen** nimmt nur an, wessen E-Mail-Adresse Keycloak bestätigt hat (`email_verified` im ID-Token,

@@ -88,3 +88,17 @@ def test_allowlist_is_checked_on_every_request(client, idp, monkeypatch):
     assert client.get("/tenants").status_code == 200
     monkeypatch.setattr(settings, "superadmin_staff_subjects", ["jemand-anders"])
     assert client.get("/tenants").status_code == 401  # ohne neue Anmeldung
+
+
+def test_deactivating_a_tenant_ends_member_sessions(client, seeded, superadmin_headers):
+    from .helpers import add_member, bearer, make_user, new_tenant
+
+    tenant = new_tenant("kunde-x")
+    member = make_user("mitglied@example.org")
+    add_member(member, tenant.id, Role.REVIEWER)
+    headers = bearer(member, "kunde-x")
+    assert client.get("/auth/me", headers=headers).status_code == 200
+    assert client.patch(f"/tenants/{tenant.id}", json={"active": False}, headers=superadmin_headers).status_code == 200
+    assert client.get("/auth/me", headers=headers).status_code == 401
+    with get_session() as session:
+        assert session.get(User, member.id).session_epoch == 1
