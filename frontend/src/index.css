@@ -458,3 +458,13 @@ div.field .hint { font-size: 13px; color: var(--faint); }
 .nav-group { display: flex; flex-direction: column; gap: 1px; }
 .nav-backdrop { display: none; }
 @media (max-width: 860px) { .nav-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(8, 57, 46, 0.3); } }
+
+/* Erste Schritte */
+.onboarding { margin-bottom: 22px; }
+.steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.steps li { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line-soft); border-radius: var(--r1); background: var(--sf); }
+.steps li.done { background: var(--card); }
+.steps li.done h3 { color: var(--mute); }
+.step-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 750; flex: none; background: var(--te-soft); color: var(--te); }
+.steps li.done .step-num { background: var(--lime); color: var(--ink); }
+@media (max-width: 1000px) { .steps { grid-template-columns: 1fr; } }

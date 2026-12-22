@@ -1,17 +1,82 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { get, formatPercent, type UseCase } from "../api";
+import { get, formatPercent, type ApiKey, type Mailbox, type UseCase, type UseCaseStats as Stats } from "../api";
 import { useAuth } from "../auth";
-import { Empty, Loading, PageHead, useLoad } from "../components/ui";
+import { Alert, Empty, Loading, PageHead, useLoad } from "../components/ui";
 
-interface Stats {
-  total: number; by_status: Record<string, number>; reviewed: number;
-  automation_rate: number | null; avg_confidence: number | null;
+interface Step { title: string; text: string; done: boolean; to: string; action: string; alt?: { to: string; label: string } }
+
+/** Erste Schritte für Admins, bis alles eingerichtet ist (oder ausgeblendet wurde). */
+function Onboarding({ tenantId, useCases, total }: { tenantId: number; useCases: UseCase[]; total: number }) {
+  const storageKey = `ilab.onboarding.hidden.${tenantId}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(storageKey) === "1"; } catch { return false; } });
+  const { data: inbound } = useLoad(async () => {
+    const [mailboxes, keys] = await Promise.all([
+      get<Mailbox[]>("/mailboxes").catch(() => [] as Mailbox[]),
+      get<ApiKey[]>("/api-keys").catch(() => [] as ApiKey[]),
+    ]);
+    return { mailboxes: mailboxes.length, keys: keys.filter((k) => !k.revoked_at).length };
+  }, [tenantId]);
+  if (hidden || !inbound) return null;
+
+  const steps: Step[] = [
+    {
+      title: "Anwendungsfall wählen",
+      text: "Lege fest, welche Mails erkannt und welche Angaben ausgelesen werden. Die Vorlagen kannst du übernehmen oder anpassen.",
+      done: useCases.some((u) => u.active), to: "/usecases", action: "Anwendungsfälle ansehen",
+      alt: { to: "/playground", label: "Erst ausprobieren" },
+    },
+    {
+      title: "Postfach verbinden",
+      text: "Neue Mails kommen aus einem Postfach oder über die Schnittstelle mit einem API-Key.",
+      done: inbound.mailboxes > 0 || inbound.keys > 0, to: "/mailboxes", action: "Postfach verbinden",
+      alt: { to: "/api-keys", label: "API-Key anlegen" },
+    },
+    {
+      title: "Ergebnisse prüfen",
+      text: "Was sicher erkannt wurde, geht von allein ins Zielsystem. Den Rest prüfst du im Posteingang.",
+      done: total > 0, to: "/inbox", action: "Zum Posteingang",
+      alt: { to: "/demo", label: "Beispielmail vorführen" },
+    },
+  ];
+  const doneCount = steps.filter((s) => s.done).length;
+  if (doneCount === steps.length) return null;
+  const hide = () => { try { localStorage.setItem(storageKey, "1"); } catch { /* egal */ } setHidden(true); };
+
+  return (
+    <section className="card onboarding" aria-labelledby="onboarding-title">
+      <div className="row between">
+        <div>
+          <h2 id="onboarding-title">Erste Schritte</h2>
+          <p className="small muted">{doneCount} von {steps.length} erledigt</p>
+        </div>
+        <button type="button" className="linkbtn small" onClick={hide}>Ausblenden</button>
+      </div>
+      <ol className="steps">
+        {steps.map((step, i) => (
+          <li key={step.title} className={step.done ? "done" : ""}>
+            <span className="step-num" aria-hidden="true">{step.done ? "✓" : i + 1}</span>
+            <div className="stack tight">
+              <div className="row" style={{ gap: 8 }}><h3>{step.title}</h3>{step.done && <span className="badge ok">Erledigt</span>}</div>
+              <p className="small muted">{step.text}</p>
+              {!step.done && (
+                <div className="row">
+                  <Link className="btn small" to={step.to}>{step.action}</Link>
+                  {step.alt && <Link className="btn ghost small" to={step.alt.to}>{step.alt.label}</Link>}
+                </div>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
 }
 
 export default function Dashboard() {
   const { tenant, can } = useAuth();
-  const { data: overview } = useLoad(() => get<{ by_status: Record<string, number>; total: number }>("/jobs/overview"), [tenant?.id]);
-  const { data: useCases } = useLoad(async () => {
+  const { data: overview, error: overviewError } = useLoad(() => get<{ by_status: Record<string, number>; total: number }>("/jobs/overview"), [tenant?.id]);
+  const { data: useCases, error: useCasesError } = useLoad(async () => {
     const list = await get<UseCase[]>("/usecases");
     const stats = await Promise.all(list.map((u) => get<Stats>(`/usecases/${u.id}/stats`).catch(() => null)));
     return list.map((u, i) => ({ ...u, stats: stats[i] }));
@@ -26,6 +91,8 @@ export default function Dashboard() {
   return (
     <>
       <PageHead title={tenant?.name ?? "Übersicht"} />
+      <Alert>{overviewError ?? useCasesError}</Alert>
+      {tenant && can("admin") && useCases && overview && <Onboarding tenantId={tenant.id} useCases={useCases} total={overview.total} />}
       <div className="today">
         <Link to="/inbox" className={`today-main ${review ? "todo" : ""}`}>
           <b className="num">{review}</b>
@@ -38,15 +105,18 @@ export default function Dashboard() {
         </dl>
       </div>
       <div className="row between" style={{ margin: "28px 0 12px" }}>
-        <h2>So laufen die Use-Cases</h2>
-        {can("admin") && <Link className="btn ghost small" to="/usecases">Use-Cases bearbeiten</Link>}
+        <h2>So laufen die Anwendungsfälle</h2>
+        {can("admin") && <Link className="btn ghost small" to="/usecases">Anwendungsfälle bearbeiten</Link>}
       </div>
       <div className="card flat overflow">
-        {!useCases ? <div style={{ padding: 18 }}><Loading /></div> : useCases.length === 0 ? (
-          <Empty title="Noch kein Use-Case" action={can("admin") && <Link className="btn" to="/usecases">Use-Case anlegen</Link>}>Lege fest, welche Mails eingehen und was daraus ausgelesen wird.</Empty>
+        {!useCases ? !useCasesError && <div style={{ padding: 18 }}><Loading /></div> : useCases.length === 0 ? (
+          <Empty title="Noch kein Anwendungsfall" action={can("admin") && <Link className="btn" to="/usecases">Anwendungsfall anlegen</Link>}>
+            {can("admin") ? "Lege fest, welche Mails eingehen und was daraus ausgelesen wird." : "Sobald ein Admin einen Anwendungsfall eingerichtet hat, siehst du hier, wie er läuft."}
+          </Empty>
         ) : (
           <table>
-            <thead><tr><th>Use-Case</th><th>Vorgänge</th><th style={{ width: "30%" }}>Ohne Eingriff zugestellt</th><th>Mittlere Sicherheit</th><th /></tr></thead>
+            <caption className="sr-only">Anwendungsfälle mit Vorgängen und Automatisierungsquote</caption>
+            <thead><tr><th>Anwendungsfall</th><th>Vorgänge</th><th style={{ width: "30%" }}>Ohne Eingriff zugestellt</th><th>Mittlere Sicherheit</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
             <tbody>
               {useCases.map((u) => (
                 <tr key={u.id}>
@@ -58,7 +128,7 @@ export default function Dashboard() {
                     )}
                   </td>
                   <td className="num">{formatPercent(u.stats?.avg_confidence)}</td>
-                  <td style={{ textAlign: "right" }}><Link className="btn ghost small" to={`/demo?usecase=${u.id}`}>Vorführen</Link></td>
+                  <td style={{ textAlign: "right" }}><Link className="btn ghost small" to={`/demo?usecase=${u.id}`} aria-label={`${u.name} vorführen`}>Vorführen</Link></td>
                 </tr>
               ))}
             </tbody>
