@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { get, formatPercent, type ApiKey, type Mailbox, type UseCase, type UseCaseStats as Stats } from "../api";
+import { get, formatPercent, session, type ApiKey, type Mailbox, type UseCase, type UseCaseStats as Stats } from "../api";
 import { useAuth } from "../auth";
 import { Alert, Empty, Loading, PageHead, useLoad } from "../components/ui";
 
@@ -8,8 +8,7 @@ interface Step { title: string; text: string; done: boolean; to: string; action:
 
 /** Erste Schritte für Admins, bis alles eingerichtet ist (oder ausgeblendet wurde). */
 function Onboarding({ tenantId, useCases, total }: { tenantId: number; useCases: UseCase[]; total: number }) {
-  const storageKey = `ilab.onboarding.hidden.${tenantId}`;
-  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(storageKey) === "1"; } catch { return false; } });
+  const [hidden, setHidden] = useState(() => session.onboardingHidden(tenantId));
   const { data: inbound } = useLoad(async () => {
     const [mailboxes, keys] = await Promise.all([
       get<Mailbox[]>("/mailboxes").catch(() => [] as Mailbox[]),
@@ -41,7 +40,7 @@ function Onboarding({ tenantId, useCases, total }: { tenantId: number; useCases:
   ];
   const doneCount = steps.filter((s) => s.done).length;
   if (doneCount === steps.length) return null;
-  const hide = () => { try { localStorage.setItem(storageKey, "1"); } catch { /* egal */ } setHidden(true); };
+  const hide = () => { session.hideOnboarding(tenantId); setHidden(true); };
 
   return (
     <section className="card onboarding" aria-labelledby="onboarding-title">

@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { session } from "../api";
 import { fail } from "../test/api-mock";
 import { fx } from "../test/fixtures";
 import { expectNoA11yViolations, renderApp } from "../test/render";
@@ -38,7 +39,7 @@ describe("Übersicht", () => {
     expect(within(steps).getAllByRole("listitem")[1]).not.toHaveTextContent("Erledigt");
     await user.click(within(steps).getByRole("button", { name: "Ausblenden" }));
     expect(screen.queryByRole("region", { name: "Erste Schritte" })).not.toBeInTheDocument();
-    expect(localStorage.getItem(`ilab.onboarding.hidden.${fx.meAdmin().current_tenant!.id}`)).toBe("1");
+    expect(session.onboardingHidden(fx.meAdmin().current_tenant!.id)).toBe(true);
   });
 
   it("zeigt keine Einrichtungsschritte, wenn alles läuft", async () => {
