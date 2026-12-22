@@ -15,7 +15,7 @@ from ..db import Invite, Membership, Role, Tenant, User, utcnow
 from ..deps import AdminPrincipal, DbSession, UserPrincipal
 from ..security import hash_token
 from ..services.limits import enforce
-from ..services.tenants import admin_count, get_membership, revoke_sessions
+from ..services.tenants import admin_count, get_membership, lock_tenant, revoke_sessions
 from .serializers import invite_out, member_out
 
 router = APIRouter(tags=["members"])
@@ -84,13 +84,24 @@ def _member(session: Session, tenant_id: int, user_id: int) -> Membership:
     return membership
 
 
+def _protect_owner(tenant: Tenant | None, user_id: int, principal) -> None:
+    """Die Inhaberin oder der Inhaber einer Sandbox kann nur selbst die Rolle abgeben oder gehen."""
+    if tenant is not None and tenant.owner_user_id == user_id and principal.user_id != user_id:
+        raise HTTPException(403, {"code": "owner_protected",
+                                  "message": "Die Inhaberin oder der Inhaber der Sandbox kann nicht herabgestuft "
+                                             "oder entfernt werden"})
+
+
 @router.patch("/members/{user_id}", summary="Rolle eines Mitglieds ändern")
 def change_role(user_id: int, body: RoleBody, principal: AdminPrincipal, session: DbSession) -> dict:
     if body.role not in ASSIGNABLE:
         raise HTTPException(422, "Rolle muss Admin oder Prüfer sein")
+    tenant = lock_tenant(session, principal.tenant_id)  # bis zum Commit: Prüfen und Ändern in einem Zug
     membership = _member(session, principal.tenant_id, user_id)
-    if membership.role == Role.ADMIN and body.role != Role.ADMIN and admin_count(session, principal.tenant_id) <= 1:
-        raise HTTPException(409, "Der letzte Admin kann nicht herabgestuft werden")
+    if membership.role == Role.ADMIN and body.role != Role.ADMIN:
+        _protect_owner(tenant, user_id, principal)
+        if admin_count(session, principal.tenant_id) <= 1:
+            raise HTTPException(409, "Der letzte Admin kann nicht herabgestuft werden")
     changed = membership.role != body.role
     membership.role = body.role
     session.add(membership)
@@ -105,7 +116,9 @@ def change_role(user_id: int, body: RoleBody, principal: AdminPrincipal, session
 
 @router.delete("/members/{user_id}", summary="Mitglied entfernen")
 def remove_member(user_id: int, principal: AdminPrincipal, session: DbSession) -> dict:
+    tenant = lock_tenant(session, principal.tenant_id)
     membership = _member(session, principal.tenant_id, user_id)
+    _protect_owner(tenant, user_id, principal)
     if membership.role == Role.ADMIN and admin_count(session, principal.tenant_id) <= 1:
         raise HTTPException(409, "Der letzte Admin kann nicht entfernt werden")
     session.delete(membership)

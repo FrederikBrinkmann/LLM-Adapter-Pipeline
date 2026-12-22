@@ -55,6 +55,19 @@ def admin_count(session: Session, tenant_id: int) -> int:
     ).one()
 
 
+def tenant_lock_statement(tenant_id: int):
+    return select(Tenant).where(Tenant.id == tenant_id).with_for_update()
+
+
+def lock_tenant(session: Session, tenant_id: int) -> Tenant | None:
+    """Sperrt den Mandanten bis zum Commit, damit Prüfen und Ändern der Mitglieder nicht überholt werden.
+
+    Postgres: SELECT … FOR UPDATE, gleichzeitige Änderungen warten. SQLite (Tests, Entwicklung) kennt
+    keine Zeilensperren; dort serialisiert die Datenbank Schreibzugriffe ohnehin.
+    """
+    return session.exec(tenant_lock_statement(tenant_id)).one_or_none()
+
+
 def get_membership(session: Session, tenant_id: int, user_id: int) -> Membership | None:
     return session.exec(
         select(Membership).where(Membership.tenant_id == tenant_id, Membership.user_id == user_id)
@@ -208,6 +221,7 @@ __all__ = [
     "ensure_sandbox",
     "get_membership",
     "is_customer",
+    "lock_tenant",
     "member_count",
     "new_namespace",
     "owned_sandbox",

@@ -300,3 +300,30 @@ def test_ticket_service_requires_token_and_tenant(tmp_path, monkeypatch):
     target.reset_store()
     monkeypatch.delenv("DEMO_TARGET_TOKEN")
     importlib.reload(target)
+
+
+# Inhaber einer Sandbox ---------------------------------------------------------------------
+def test_sandbox_owner_cannot_be_demoted_or_removed_by_others(client, seeded):
+    owner = make_user("inhaber@example.org")
+    sandbox = new_tenant("sandbox-inhaber", sandbox=True, owner=owner)
+    add_member(owner, sandbox.id, Role.ADMIN)
+    other = make_user("mitadmin@example.org")
+    add_member(other, sandbox.id, Role.ADMIN)
+    as_other = bearer(other, "sandbox-inhaber")
+    response = client.patch(f"/members/{owner.id}", json={"role": "reviewer"}, headers=as_other)
+    assert response.status_code == 403 and response.json()["detail"]["code"] == "owner_protected"
+    assert client.delete(f"/members/{owner.id}", headers=as_other).status_code == 403
+    # Der Inhaber selbst darf die Admin-Rolle abgeben, solange es einen anderen Admin gibt
+    response = client.patch(f"/members/{owner.id}", json={"role": "reviewer"}, headers=bearer(owner, "sandbox-inhaber"))
+    assert response.status_code == 200
+    # und der andere Admin kann ihn danach nicht entfernen
+    assert client.delete(f"/members/{owner.id}", headers=bearer(other, "sandbox-inhaber")).status_code == 403
+    assert client.delete(f"/members/{other.id}", headers=bearer(other, "sandbox-inhaber")).status_code == 409
+
+
+def test_member_changes_lock_the_tenant_row():
+    from sqlalchemy.dialects import postgresql
+
+    from backend.app.services.tenants import tenant_lock_statement
+
+    assert "FOR UPDATE" in str(tenant_lock_statement(1).compile(dialect=postgresql.dialect()))

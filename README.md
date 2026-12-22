@@ -154,7 +154,8 @@ Im Modus `oidc`:
 - Mit der Zustimmung entsteht die eigene **Sandbox**: ein Mandant mit drei Demo-Use-Cases auf dem Modell
   `mock`, man selbst ist Admin. Admins laden weitere Personen per Link ein (7 Tage gültig, einmalig, nur
   für die eingeladene E-Mail-Adresse). Mitglieder haben je Mandant eine Rolle; wer mehreren Mandanten
-  angehört, wechselt oben links.
+  angehört, wechselt oben links. Die Inhaberin oder der Inhaber einer Sandbox kann nur selbst die
+  Admin-Rolle abgeben oder gehen; der letzte Admin bleibt immer (geprüft unter Sperre des Mandanten).
 - **RAUM5-Team** meldet sich im Realm `raum5` an (Client `inbound-staff`, MFA). Superadmin wird nur, wessen
   Keycloak-`sub` in `LLM_PIPELINE_SUPERADMIN_STAFF_SUBJECTS` steht (Rückfall bzw. Zusatzbedingung:
   `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES`); geprüft wird bei jeder Anfrage, alle anderen Team-Konten werden
