@@ -36,30 +36,30 @@ router = APIRouter(prefix="/usecases", tags=["use cases"])
 
 
 class UseCaseCreate(BaseModel):
-    name: str = Field(min_length=2)
-    slug: Optional[str] = None
-    description: str = ""
+    name: str = Field(min_length=2, max_length=120)
+    slug: Optional[str] = Field(default=None, max_length=60)
+    description: str = Field(default="", max_length=2_000)
     config: dict[str, Any]
 
 
 class UseCaseUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    description: Optional[str] = Field(default=None, max_length=2_000)
     active: Optional[bool] = None
 
 
 class ConfigUpdate(BaseModel):
     config: dict[str, Any]
-    note: str = ""
+    note: str = Field(default="", max_length=500)
 
 
 class DryRunRequest(BaseModel):
     text: str = Field(min_length=1, max_length=200_000)
-    subject: Optional[str] = None
-    sender_email: Optional[str] = None
-    sender_name: Optional[str] = None
-    model_id: Optional[str] = None
-    category: Optional[str] = None
+    subject: Optional[str] = Field(default=None, max_length=998)
+    sender_email: Optional[str] = Field(default=None, max_length=254)
+    sender_name: Optional[str] = Field(default=None, max_length=200)
+    model_id: Optional[str] = Field(default=None, max_length=100)
+    category: Optional[str] = Field(default=None, max_length=48)
     config: Optional[dict[str, Any]] = Field(default=None, description="Ungespeicherte Konfiguration testen")
 
 
@@ -98,8 +98,13 @@ def list_use_cases(principal: ReviewerPrincipal, session: DbSession) -> list[dic
     return out
 
 
+def _config_ratelimit(principal) -> None:
+    ratelimit.hit("config-save", f"tenant:{principal.tenant_id}", settings.rate_limit_config_saves_per_minute)
+
+
 @router.post("", status_code=201)
 def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbSession) -> dict:
+    _config_ratelimit(principal)
     enforce(session, principal.tenant, "max_use_cases")
     slug = slugify(body.slug or body.name)
     exists = session.exec(
@@ -170,6 +175,7 @@ def update_meta(use_case_id: int, body: UseCaseUpdate, principal: AdminPrincipal
 @router.put("/{use_case_id}/config", summary="Neue Version der Konfiguration speichern")
 def update_config(use_case_id: int, body: ConfigUpdate, principal: AdminPrincipal, session: DbSession) -> dict:
     uc = get_use_case(session, principal.tenant_id, use_case_id)
+    _config_ratelimit(principal)
     try:
         version = save_version(session, uc, body.config, user_id=principal.user_id, note=body.note)
     except ValidationError as exc:

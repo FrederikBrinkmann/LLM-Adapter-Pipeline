@@ -4,9 +4,11 @@ import re
 from typing import Any
 
 from fastapi import HTTPException, status
+from sqlalchemy import delete
 from sqlmodel import Session, select
 
-from ..db import Connector, UseCase, UseCaseVersion, utcnow
+from ..config import settings
+from ..db import Connector, Job, UseCase, UseCaseVersion, utcnow
 from ..usecases.config import UseCaseConfig, validate_config
 
 
@@ -50,7 +52,7 @@ def check_connectors(session: Session, tenant_id: int, config: UseCaseConfig) ->
     for cid in config.connector_ids():
         connector = session.get(Connector, cid)
         if connector is None or connector.tenant_id != tenant_id:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Konnektor {cid} gehört nicht zu diesem Mandanten")
+            raise HTTPException(422, f"Konnektor {cid} gehört nicht zu diesem Mandanten")
 
 
 def save_version(
@@ -78,7 +80,29 @@ def save_version(
     session.add(use_case)
     session.commit()
     session.refresh(row)
+    prune_versions(session, use_case)
     return row
+
+
+def prune_versions(session: Session, use_case: UseCase) -> int:
+    """Behält die letzten LLM_PIPELINE_MAX_USE_CASE_VERSIONS Versionen und alle, auf die Vorgänge verweisen."""
+    keep = settings.max_use_case_versions
+    if keep <= 0:
+        return 0
+    old = session.exec(
+        select(UseCaseVersion.id, UseCaseVersion.version)
+        .where(UseCaseVersion.use_case_id == use_case.id)
+        .order_by(UseCaseVersion.version.desc())
+        .offset(keep)
+    ).all()
+    if not old:
+        return 0
+    used = set(session.exec(select(Job.use_case_version).where(Job.use_case_id == use_case.id).distinct()).all())
+    ids = [vid for vid, version in old if version not in used and version != use_case.current_version]
+    if ids:
+        session.exec(delete(UseCaseVersion).where(UseCaseVersion.id.in_(ids)))  # type: ignore[call-overload]
+        session.commit()
+    return len(ids)
 
 
 __all__ = [
@@ -87,6 +111,7 @@ __all__ = [
     "get_use_case",
     "get_version",
     "load_config",
+    "prune_versions",
     "save_version",
     "slugify",
 ]

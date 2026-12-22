@@ -79,7 +79,12 @@ Ein guter Ablauf für eine Vorführung:
    - Zielsysteme je Kategorie.
    - Prüfschwelle und „immer prüfen“.
    - **Daten fürs Zielsystem** (Mapping): eine JSON-Vorlage mit Platzhaltern. Sie legt fest, wie das Payload fürs Zielsystem aussieht. Die Live-Vorschau zeigt das Ergebnis.
-   - Jedes Speichern erzeugt eine neue Version. Jeder Vorgang merkt sich seine Version.
+   - Jedes Speichern erzeugt eine neue Version. Jeder Vorgang merkt sich seine Version. Aufbewahrt werden
+     die letzten 50 Versionen (`LLM_PIPELINE_MAX_USE_CASE_VERSIONS`) und alle, auf die noch Vorgänge verweisen.
+   - Grenzen je Konfiguration: höchstens 200 kB, 20 Kategorien, 25 Felder je Kategorie (inkl. gemeinsamer),
+     15 Unterfelder, 50 Auswahlwerte, 30 Stichwörter und 30 Prioritätsregeln mit je 10 Bedingungen;
+     Beschreibungen bis 2000, Prompt-Hinweise und Nachfrage-Hinweise bis 4000 Zeichen. Gespeicherte ältere
+     Versionen bleiben lesbar, auch wenn sie darüber liegen.
 4. **Mail-Eingang**: ein IMAP-**Postfach** pro Use-Case oder ein **API-Key** für `POST /ingest`.
 5. **Mitglieder** einladen. *Admins* richten ein, *Prüfer* arbeiten die Warteschlange ab.
 
