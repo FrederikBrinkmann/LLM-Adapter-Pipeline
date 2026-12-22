@@ -136,6 +136,14 @@ export interface AuditEntry {
 }
 export interface ModelInfo { model_id: string; display_name: string; provider: string; experimental: boolean; is_default: boolean }
 export interface JobPage { items: JobSummary[]; has_more: boolean }
+export interface UseCaseStats {
+  total: number; by_status: Record<string, number>; by_category: Record<string, number>; reviewed: number;
+  automation_rate: number | null; avg_confidence: number | null;
+  corrections: { category: string; field: string; count: number; rate: number | null }[];
+}
+/** Grenzen des Mandanten und Verbrauch (GET /tenant/limits) */
+export type Limits = Record<string, { used: number; limit: number }>;
+export interface Health { status: string; version: string }
 
 // --- Sitzung ---
 // Nur die Wahl des Mandanten liegt im Browser-Speicher, nie ein Token.

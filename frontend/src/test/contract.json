@@ -1,0 +1,1618 @@
+{
+  "DELETE /demo-target/records": {
+    "deleted": 3
+  },
+  "GET /account": {
+    "confirm_word": "LÖSCHEN",
+    "keycloak_account_url": "https://raum5.tech/auth/realms/kunden/account",
+    "tenants": [
+      {
+        "deleted_with_account": false,
+        "id": 1,
+        "is_sandbox": false,
+        "name": "Demo GmbH",
+        "role": "admin",
+        "slug": "demo"
+      }
+    ],
+    "user": {
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "email": "demo@inbound.local",
+      "email_verified": true,
+      "id": 2,
+      "is_superadmin": false,
+      "last_login_at": "2026-12-20T09:30:00+00:00",
+      "name": "Demo-Admin",
+      "provider": "password",
+      "terms_accepted_at": null,
+      "terms_version": null
+    }
+  },
+  "GET /api-keys": [
+    {
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 2,
+      "last_used_at": null,
+      "name": "Altes System",
+      "prefix": "ilab_K4-V8O",
+      "revoked_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 1,
+      "last_used_at": null,
+      "name": "Mailserver",
+      "prefix": "ilab_eMoXs_",
+      "revoked_at": null
+    }
+  ],
+  "GET /audit": [
+    {
+      "action": "demo_target.cleared",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {},
+      "id": 11,
+      "target_id": "1",
+      "target_type": "tenant",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "invite.created",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "role": "reviewer"
+      },
+      "id": 10,
+      "target_id": "1",
+      "target_type": "invite",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "api_key.revoked",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {},
+      "id": 9,
+      "target_id": "2",
+      "target_type": "api_key",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "api_key.created",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "name": "Altes System",
+        "prefix": "ilab_K4-V8O"
+      },
+      "id": 8,
+      "target_id": "2",
+      "target_type": "api_key",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "api_key.created",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "name": "Mailserver",
+        "prefix": "ilab_eMoXs_"
+      },
+      "id": 7,
+      "target_id": "1",
+      "target_type": "api_key",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "use_case.config_saved",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "note": "Hinweis zu Schadennummern",
+        "version": 2
+      },
+      "id": 6,
+      "target_id": "1",
+      "target_type": "use_case",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "review.rejected",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "reason": "Spam"
+      },
+      "id": 5,
+      "target_id": "3",
+      "target_type": "job",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "review.corrected",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "fields": [
+          "policy_number"
+        ]
+      },
+      "id": 4,
+      "target_id": "2",
+      "target_type": "job",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "delivery.delivered",
+      "actor": "system",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "job_id": 1,
+        "reference": "42"
+      },
+      "id": 3,
+      "target_id": "1",
+      "target_type": "delivery",
+      "tenant_id": 1,
+      "user_id": null
+    }
+  ],
+  "GET /auth/config": {
+    "account_url": "https://raum5.tech/auth/realms/kunden/account",
+    "google": false,
+    "mode": "password",
+    "providers": [],
+    "terms_version": "2026-12-21"
+  },
+  "GET /auth/me (admin)": {
+    "auth_mode": "password",
+    "current_role": "admin",
+    "current_tenant": {
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 1,
+      "is_sandbox": false,
+      "name": "Demo GmbH",
+      "settings": {
+        "sender_name": "Demo GmbH",
+        "signature": "Ihr Team der Demo GmbH"
+      },
+      "slug": "demo"
+    },
+    "tenants": [
+      {
+        "active": true,
+        "created_at": "2026-12-20T09:30:00+00:00",
+        "id": 1,
+        "is_sandbox": false,
+        "name": "Demo GmbH",
+        "role": "admin",
+        "settings": {
+          "sender_name": "Demo GmbH",
+          "signature": "Ihr Team der Demo GmbH"
+        },
+        "slug": "demo"
+      }
+    ],
+    "terms": {
+      "accepted_version": null,
+      "required": false,
+      "version": "2026-12-21"
+    },
+    "user": {
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "email": "demo@inbound.local",
+      "email_verified": true,
+      "id": 2,
+      "is_superadmin": false,
+      "last_login_at": "2026-12-20T09:30:00+00:00",
+      "name": "Demo-Admin",
+      "provider": "password",
+      "role": "admin",
+      "terms_accepted_at": null,
+      "terms_version": null
+    }
+  },
+  "GET /auth/me (superadmin)": {
+    "auth_mode": "password",
+    "current_role": "superadmin",
+    "current_tenant": {
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 1,
+      "is_sandbox": false,
+      "name": "Demo GmbH",
+      "settings": {
+        "sender_name": "Demo GmbH",
+        "signature": "Ihr Team der Demo GmbH"
+      },
+      "slug": "demo"
+    },
+    "tenants": [
+      {
+        "active": true,
+        "created_at": "2026-12-20T09:30:00+00:00",
+        "id": 1,
+        "is_sandbox": false,
+        "name": "Demo GmbH",
+        "role": "superadmin",
+        "settings": {
+          "sender_name": "Demo GmbH",
+          "signature": "Ihr Team der Demo GmbH"
+        },
+        "slug": "demo"
+      }
+    ],
+    "terms": {
+      "accepted_version": null,
+      "required": false,
+      "version": "2026-12-21"
+    },
+    "user": {
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "email": "admin@inbound.local",
+      "email_verified": true,
+      "id": 1,
+      "is_superadmin": true,
+      "last_login_at": "2026-12-20T09:30:00+00:00",
+      "name": "Superadmin",
+      "provider": "password",
+      "role": "superadmin",
+      "terms_accepted_at": null,
+      "terms_version": null
+    }
+  },
+  "GET /connectors": [
+    {
+      "active": true,
+      "config": {
+        "collection": "crm_leads"
+      },
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 4,
+      "name": "CRM",
+      "secrets_set": [],
+      "type": "demo",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "config": {
+        "collection": "auftraege"
+      },
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 3,
+      "name": "ERP",
+      "secrets_set": [],
+      "type": "demo",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "config": {
+        "collection": "schaeden"
+      },
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 1,
+      "name": "Schadensystem",
+      "secrets_set": [],
+      "type": "demo",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "config": {
+        "collection": "tickets"
+      },
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 2,
+      "name": "Ticketsystem",
+      "secrets_set": [],
+      "type": "demo",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    }
+  ],
+  "GET /health": {
+    "status": "ok",
+    "version": "0.2.0"
+  },
+  "GET /invites": [
+    {
+      "accepted_at": null,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "email": "pruefer@example.org",
+      "expires_at": "2026-12-20T09:30:00+00:00",
+      "id": 1,
+      "revoked_at": null,
+      "role": "reviewer",
+      "status": "pending"
+    }
+  ],
+  "GET /jobs": {
+    "has_more": false,
+    "items": [
+      {
+        "attempts": 1,
+        "category": "shipment_status",
+        "completed_at": "2026-12-20T09:30:00+00:00",
+        "confidence": 0.8,
+        "created_at": "2026-12-20T09:30:00+00:00",
+        "error_message": "Spam",
+        "id": 3,
+        "missing_fields": [
+          "tracking_number"
+        ],
+        "model_id": "mock",
+        "priority": "low",
+        "review_reasons": [
+          "missing_required"
+        ],
+        "sender_email": "anna.schulz@example.net",
+        "sender_name": "Anna Schulz",
+        "source": "admin",
+        "status": "rejected",
+        "subject": "Paket nicht angekommen",
+        "summary": "Paket seit über einer Woche nicht angekommen, keine Sendungsnummer",
+        "updated_at": "2026-12-20T09:30:00+00:00",
+        "use_case_id": 2,
+        "use_case_version": 1
+      },
+      {
+        "attempts": 1,
+        "category": "medical",
+        "completed_at": "2026-12-20T09:30:00+00:00",
+        "confidence": 0.95,
+        "created_at": "2026-12-20T09:30:00+00:00",
+        "error_message": null,
+        "id": 2,
+        "missing_fields": [],
+        "model_id": "mock",
+        "priority": "urgent",
+        "review_reasons": [],
+        "sender_email": "ingrid.hansen@example.com",
+        "sender_name": "Ingrid Hansen",
+        "source": "admin",
+        "status": "needs_review",
+        "subject": "Unfall vor unserem Haus",
+        "summary": "Personenschaden: Sturz auf Glatteis, Handgelenk gebrochen",
+        "updated_at": "2026-12-20T09:30:00+00:00",
+        "use_case_id": 1,
+        "use_case_version": 1
+      },
+      {
+        "attempts": 1,
+        "category": "damage",
+        "completed_at": "2026-12-20T09:30:00+00:00",
+        "confidence": 0.95,
+        "created_at": "2026-12-20T09:30:00+00:00",
+        "error_message": null,
+        "id": 1,
+        "missing_fields": [],
+        "model_id": "mock",
+        "priority": "high",
+        "review_reasons": [],
+        "sender_email": "s.aydin@example.org",
+        "sender_name": "Familie Aydin",
+        "source": "admin",
+        "status": "delivered",
+        "subject": "Wasserschaden Keller – VS-482913",
+        "summary": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro",
+        "updated_at": "2026-12-20T09:30:00+00:00",
+        "use_case_id": 1,
+        "use_case_version": 1
+      }
+    ]
+  },
+  "GET /jobs/overview": {
+    "by_status": {
+      "delivered": 1,
+      "needs_review": 1,
+      "rejected": 1
+    },
+    "total": 3
+  },
+  "GET /jobs/{id}": {
+    "attempts": 1,
+    "category": "damage",
+    "classification_confidence": 0.95,
+    "completed_at": "2026-12-20T09:30:00+00:00",
+    "confidence": 0.95,
+    "created_at": "2026-12-20T09:30:00+00:00",
+    "deliveries": [
+      {
+        "attempts": 1,
+        "connector_id": 1,
+        "created_at": "2026-12-20T09:30:00+00:00",
+        "delivered_at": "2026-12-20T09:30:00+00:00",
+        "external_reference": "42",
+        "id": 1,
+        "idempotency_key": "ilab-BEISPIEL",
+        "job_id": 1,
+        "last_error": null,
+        "next_attempt_at": "2026-12-20T09:30:00+00:00",
+        "request_payload": {
+          "amount": 4800.0,
+          "claim_type": "damage",
+          "claimant": {
+            "email": "s.aydin@example.org",
+            "name": "Selin Aydin",
+            "phone": "0431 556 210"
+          },
+          "damage_type": "wasser",
+          "inbound": {
+            "confidence": 0.95,
+            "job_id": 1
+          },
+          "incident": {
+            "date": "2026-12-14",
+            "description": "Im Keller ist ein Rohr geplatzt, Waschmaschine und Regale sind beschädigt.",
+            "location": "Lornsenstraße 12, 24105 Kiel"
+          },
+          "injury": null,
+          "missing": [],
+          "policy_number": "VS-482913",
+          "priority": "high",
+          "third_party": null,
+          "title": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro"
+        },
+        "response_body": {
+          "collection": "schaeden",
+          "id": 42
+        },
+        "response_status": 201,
+        "status": "delivered"
+      }
+    ],
+    "error_message": null,
+    "id": 1,
+    "in_reply_to": null,
+    "input_text": "Guten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin",
+    "llm_usage": {
+      "classify": {},
+      "extract": {},
+      "model_id": "mock"
+    },
+    "message_id": null,
+    "missing_fields": [],
+    "model_id": "mock",
+    "payload": {
+      "amount": 4800.0,
+      "claim_type": "damage",
+      "claimant": {
+        "email": "s.aydin@example.org",
+        "name": "Selin Aydin",
+        "phone": "0431 556 210"
+      },
+      "damage_type": "wasser",
+      "inbound": {
+        "confidence": 0.95,
+        "job_id": 1
+      },
+      "incident": {
+        "date": "2026-12-14",
+        "description": "Im Keller ist ein Rohr geplatzt, Waschmaschine und Regale sind beschädigt.",
+        "location": "Lornsenstraße 12, 24105 Kiel"
+      },
+      "injury": null,
+      "missing": [],
+      "policy_number": "VS-482913",
+      "priority": "high",
+      "third_party": null,
+      "title": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro"
+    },
+    "priority": "high",
+    "result": {
+      "category": "damage",
+      "category_label": "Sachschaden",
+      "classification_confidence": 0.95,
+      "classification_reason": "Rohrbruch mit Sachschaden im Keller",
+      "confidence": 0.95,
+      "fields": {
+        "claim_amount": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "auf ca. 4.800 Euro geschätzt",
+          "evidence_found": true,
+          "required": false,
+          "span": [
+            272,
+            300
+          ],
+          "valid": true,
+          "value": 4800.0
+        },
+        "claimant_email": {
+          "confidence": 0.8,
+          "confidence_label": "medium",
+          "corrected": false,
+          "error": null,
+          "evidence": "s.aydin@example.org",
+          "evidence_found": true,
+          "required": false,
+          "span": [
+            62,
+            81
+          ],
+          "valid": true,
+          "value": "s.aydin@example.org"
+        },
+        "claimant_name": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "Selin Aydin",
+          "evidence_found": true,
+          "required": true,
+          "span": [
+            426,
+            437
+          ],
+          "valid": true,
+          "value": "Selin Aydin"
+        },
+        "claimant_phone": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "0431 556 210",
+          "evidence_found": true,
+          "required": false,
+          "span": [
+            360,
+            372
+          ],
+          "valid": true,
+          "value": "0431 556 210"
+        },
+        "damage_type": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "ein Rohr geplatzt",
+          "evidence_found": true,
+          "required": false,
+          "span": [
+            132,
+            149
+          ],
+          "valid": true,
+          "value": "wasser"
+        },
+        "description": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "im Keller ein Rohr geplatzt",
+          "evidence_found": true,
+          "required": false,
+          "span": [
+            122,
+            149
+          ],
+          "valid": true,
+          "value": "Im Keller ist ein Rohr geplatzt, Waschmaschine und Regale sind beschädigt."
+        },
+        "incident_date": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "am 14.12.2026",
+          "evidence_found": true,
+          "required": true,
+          "span": [
+            96,
+            109
+          ],
+          "valid": true,
+          "value": "2026-12-14"
+        },
+        "incident_location": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "Lornsenstraße 12, 24105 Kiel",
+          "evidence_found": true,
+          "required": false,
+          "span": [
+            384,
+            412
+          ],
+          "valid": true,
+          "value": "Lornsenstraße 12, 24105 Kiel"
+        },
+        "policy_number": {
+          "confidence": 0.95,
+          "confidence_label": "high",
+          "corrected": false,
+          "error": null,
+          "evidence": "Unsere Police lautet VS-482913",
+          "evidence_found": true,
+          "required": true,
+          "span": [
+            303,
+            333
+          ],
+          "valid": true,
+          "value": "VS-482913"
+        }
+      },
+      "invalid_fields": [],
+      "mapping_error": null,
+      "missing_fields": [],
+      "priority": "high",
+      "review_reasons": [],
+      "summary": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro",
+      "text": "Betreff: Wasserschaden Keller – VS-482913\nVon: Familie Aydin <s.aydin@example.org>\n\nGuten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin"
+    },
+    "review_reasons": [],
+    "reviewed_at": null,
+    "reviewed_by": null,
+    "sender_email": "s.aydin@example.org",
+    "sender_name": "Familie Aydin",
+    "source": "admin",
+    "status": "delivered",
+    "subject": "Wasserschaden Keller – VS-482913",
+    "summary": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro",
+    "updated_at": "2026-12-20T09:30:00+00:00",
+    "use_case_id": 1,
+    "use_case_version": 1
+  },
+  "GET /members": [
+    {
+      "email": "demo@inbound.local",
+      "last_login_at": "2026-12-20T09:30:00+00:00",
+      "name": "Demo-Admin",
+      "provider": "password",
+      "role": "admin",
+      "since": "2026-12-20T09:30:00+00:00",
+      "user_id": 2
+    }
+  ],
+  "GET /models": [
+    {
+      "display_name": "Demo-Aufzeichnung (offline)",
+      "experimental": false,
+      "is_default": true,
+      "model_id": "mock",
+      "provider": "mock"
+    }
+  ],
+  "GET /review": [
+    {
+      "attempts": 1,
+      "category": "medical",
+      "completed_at": "2026-12-20T09:30:00+00:00",
+      "confidence": 0.95,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "error_message": null,
+      "id": 2,
+      "missing_fields": [
+        "policy_number"
+      ],
+      "model_id": "mock",
+      "priority": "urgent",
+      "review_reasons": [
+        "missing_required"
+      ],
+      "sender_email": "ingrid.hansen@example.com",
+      "sender_name": "Ingrid Hansen",
+      "source": "admin",
+      "status": "needs_review",
+      "subject": "Unfall vor unserem Haus",
+      "summary": "Personenschaden: Sturz auf Glatteis, Handgelenk gebrochen",
+      "updated_at": "2026-12-20T09:30:00+00:00",
+      "use_case_id": 1,
+      "use_case_version": 1
+    },
+    {
+      "attempts": 1,
+      "category": "shipment_status",
+      "completed_at": "2026-12-20T09:30:00+00:00",
+      "confidence": 0.8,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "error_message": null,
+      "id": 3,
+      "missing_fields": [
+        "tracking_number"
+      ],
+      "model_id": "mock",
+      "priority": "low",
+      "review_reasons": [
+        "missing_required"
+      ],
+      "sender_email": "anna.schulz@example.net",
+      "sender_name": "Anna Schulz",
+      "source": "admin",
+      "status": "needs_review",
+      "subject": "Paket nicht angekommen",
+      "summary": "Paket seit über einer Woche nicht angekommen, keine Sendungsnummer",
+      "updated_at": "2026-12-20T09:30:00+00:00",
+      "use_case_id": 2,
+      "use_case_version": 1
+    }
+  ],
+  "GET /tenant/limits": {
+    "max_api_keys": {
+      "limit": 5,
+      "used": 1
+    },
+    "max_connectors": {
+      "limit": 10,
+      "used": 4
+    },
+    "max_jobs_per_day": {
+      "limit": 200,
+      "used": 3
+    },
+    "max_mailboxes": {
+      "limit": 3,
+      "used": 0
+    },
+    "max_members": {
+      "limit": 10,
+      "used": 1
+    },
+    "max_pending_invites": {
+      "limit": 20,
+      "used": 1
+    },
+    "max_use_cases": {
+      "limit": 10,
+      "used": 3
+    }
+  },
+  "GET /tenants": [
+    {
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 1,
+      "is_sandbox": false,
+      "name": "Demo GmbH",
+      "settings": {
+        "sender_name": "Demo GmbH",
+        "signature": "Ihr Team der Demo GmbH"
+      },
+      "slug": "demo"
+    }
+  ],
+  "GET /usecases": [
+    {
+      "active": true,
+      "categories": [
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Bestellung"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Bestelländerung"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Angebotsanfrage"
+        }
+      ],
+      "category_count": 3,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "current_version": 1,
+      "description": "Bestellungen mit Positionen auslesen und als Auftrag im ERP anlegen.",
+      "id": 3,
+      "job_count": 0,
+      "name": "Bestellung ins ERP",
+      "slug": "bestellung-erp",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "categories": [
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Sendungsstatus"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Reklamation"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Rückfrage"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Kündigung"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Sonstiges"
+        }
+      ],
+      "category_count": 5,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "current_version": 1,
+      "description": "Anfragen im Onlinehandel vorsortieren und im Ticketsystem anlegen.",
+      "id": 2,
+      "job_count": 1,
+      "name": "Kundenservice",
+      "slug": "kundenservice",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "categories": [
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Sachschaden"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Personenschaden"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Haftpflicht"
+        },
+        {
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "label": "Sonstiges"
+        }
+      ],
+      "category_count": 4,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "current_version": 1,
+      "description": "Schadenmeldungen erkennen, auslesen und im Schadensystem anlegen.",
+      "id": 1,
+      "job_count": 2,
+      "name": "Versicherung · Schadenmeldung",
+      "slug": "versicherung-schaden",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    }
+  ],
+  "GET /usecases/{id}": {
+    "active": true,
+    "config": {
+      "categories": [
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "high",
+          "description": "Schäden an Gebäude, Hausrat oder Fahrzeug",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Geschätzte Schadenhöhe",
+              "name": "claim_amount",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "description": "",
+              "enum_values": [
+                "wasser",
+                "feuer",
+                "sturm",
+                "einbruch",
+                "kfz",
+                "sonstiges"
+              ],
+              "example": null,
+              "item_fields": [],
+              "label": "Schadenart",
+              "name": "damage_type",
+              "required": false,
+              "type": "enum"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [
+            "Wasserschaden",
+            "Sturm",
+            "Einbruch",
+            "Brand",
+            "Rohrbruch"
+          ],
+          "label": "Sachschaden",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "urgent",
+          "description": "Verletzungen, Unfälle mit Personenschaden",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Verletzung",
+              "name": "injury",
+              "required": false,
+              "type": "text"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Behandlungsdatum",
+              "name": "treatment_date",
+              "required": false,
+              "type": "date"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [
+            "verletzt",
+            "Krankenhaus",
+            "Unfall",
+            "Arzt"
+          ],
+          "label": "Personenschaden",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "high",
+          "description": "Der Kunde hat einem Dritten Schaden zugefügt",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Geschädigter Dritter",
+              "name": "third_party",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Geschätzte Schadenhöhe",
+              "name": "claim_amount",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [
+            "beschädigt",
+            "Nachbar",
+            "fremdes Auto",
+            "Schuld"
+          ],
+          "label": "Haftpflicht",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": false,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "low",
+          "description": "Keine Schadenmeldung, z. B. Vertragsfrage",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Art des Anliegens",
+              "name": "request_type",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [],
+          "label": "Sonstiges",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        }
+      ],
+      "common_fields": [
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Name des Versicherungsnehmers",
+          "name": "claimant_name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "E-Mail",
+          "name": "claimant_email",
+          "required": false,
+          "type": "email"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Telefon",
+          "name": "claimant_phone",
+          "required": false,
+          "type": "phone"
+        },
+        {
+          "description": "Format VS-123456",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Versicherungsscheinnummer",
+          "name": "policy_number",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Schadendatum",
+          "name": "incident_date",
+          "required": true,
+          "type": "date"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Schadenort",
+          "name": "incident_location",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "description": "Was ist passiert, in 1 bis 3 Sätzen",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Schadenbeschreibung",
+          "name": "description",
+          "required": false,
+          "type": "text"
+        }
+      ],
+      "default_mapping": {
+        "amount": "{{ fields.claim_amount }}",
+        "claim_type": "{{ category }}",
+        "claimant": {
+          "email": "{{ fields.claimant_email }}",
+          "name": "{{ fields.claimant_name }}",
+          "phone": "{{ fields.claimant_phone }}"
+        },
+        "damage_type": "{{ fields.damage_type }}",
+        "inbound": {
+          "confidence": "{{ confidence }}",
+          "job_id": "{{ job.id }}"
+        },
+        "incident": {
+          "date": "{{ fields.incident_date }}",
+          "description": "{{ fields.description }}",
+          "location": "{{ fields.incident_location }}"
+        },
+        "injury": "{{ fields.injury }}",
+        "missing": "{{ missing_fields }}",
+        "policy_number": "{{ fields.policy_number }}",
+        "priority": "{{ priority }}",
+        "third_party": "{{ fields.third_party }}",
+        "title": "{{ summary }}"
+      },
+      "default_model": "mock",
+      "domain": "Sachversicherung, Schadenbearbeitung",
+      "fallback_category": "other",
+      "language": "de",
+      "priority_rules": [
+        {
+          "note": "Großschaden",
+          "priority": "urgent",
+          "when": [
+            {
+              "field": "claim_amount",
+              "op": "gte",
+              "value": 50000
+            }
+          ]
+        },
+        {
+          "note": "",
+          "priority": "high",
+          "when": [
+            {
+              "field": "claim_amount",
+              "op": "gte",
+              "value": 10000
+            }
+          ]
+        },
+        {
+          "note": "",
+          "priority": "low",
+          "when": [
+            {
+              "field": "claim_amount",
+              "op": "lt",
+              "value": 3000
+            },
+            {
+              "field": "category",
+              "op": "not_in",
+              "value": [
+                "medical",
+                "liability",
+                "damage"
+              ]
+            }
+          ]
+        }
+      ],
+      "prompt_hints": "Versicherungsscheinnummern haben das Format VS-123456. Beträge sind in Euro.\nSchadennummern beginnen mit S-.",
+      "review_threshold": 0.8,
+      "sender_name": "Schadenservice",
+      "signature": ""
+    },
+    "created_at": "2026-12-20T09:30:00+00:00",
+    "current_version": 2,
+    "description": "Schadenmeldungen erkennen, auslesen und im Schadensystem anlegen.",
+    "id": 1,
+    "name": "Versicherung · Schadenmeldung",
+    "slug": "versicherung-schaden",
+    "updated_at": "2026-12-20T09:30:00+00:00"
+  },
+  "GET /usecases/{id}/samples": [
+    {
+      "sender_email": "s.aydin@example.org",
+      "sender_name": "Familie Aydin",
+      "subject": "Wasserschaden Keller – VS-482913",
+      "text": "Guten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin",
+      "title": "Wasserschaden im Keller"
+    },
+    {
+      "sender_email": "jonas.petersen@example.net",
+      "sender_name": "Jonas Petersen",
+      "subject": "Unfall auf dem Parkplatz",
+      "text": "Hallo,\n\nich bin gestern, am 17.12.2026, beim Ausparken am Sophienhof in Kiel gegen einen parkenden Wagen gefahren. Der Halter heißt Herr Lars Brandt, wir haben Daten ausgetauscht. Laut Werkstatt kostet die Reparatur an seinem Auto rund 12.500 €.\n\nMeine Haftpflicht läuft unter VS-201877.\n\nMit freundlichen Grüßen\nJonas Petersen\nTel. 0151 2233 4455",
+      "title": "Auffahrunfall mit fremdem Auto"
+    }
+  ],
+  "GET /usecases/{id}/stats": {
+    "automation_rate": 0.5,
+    "avg_confidence": 0.95,
+    "by_category": {
+      "damage": 1,
+      "medical": 1
+    },
+    "by_status": {
+      "delivered": 1,
+      "needs_review": 1
+    },
+    "corrections": [
+      {
+        "category": "medical",
+        "count": 1,
+        "field": "policy_number",
+        "rate": null
+      }
+    ],
+    "reviewed": 0,
+    "total": 2
+  },
+  "GET /usecases/{id}/versions": [
+    {
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "created_by": 2,
+      "id": 4,
+      "note": "Hinweis zu Schadennummern",
+      "version": 2
+    },
+    {
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "created_by": null,
+      "id": 1,
+      "note": "Demo-Vorlage",
+      "version": 1
+    }
+  ],
+  "GET /usecases/{id}/versions/{version}": {
+    "config": {
+      "categories": [
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "high",
+          "description": "Schäden an Gebäude, Hausrat oder Fahrzeug",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Geschätzte Schadenhöhe",
+              "name": "claim_amount",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "description": "",
+              "enum_values": [
+                "wasser",
+                "feuer",
+                "sturm",
+                "einbruch",
+                "kfz",
+                "sonstiges"
+              ],
+              "example": null,
+              "item_fields": [],
+              "label": "Schadenart",
+              "name": "damage_type",
+              "required": false,
+              "type": "enum"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [
+            "Wasserschaden",
+            "Sturm",
+            "Einbruch",
+            "Brand",
+            "Rohrbruch"
+          ],
+          "label": "Sachschaden",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "urgent",
+          "description": "Verletzungen, Unfälle mit Personenschaden",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Verletzung",
+              "name": "injury",
+              "required": false,
+              "type": "text"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Behandlungsdatum",
+              "name": "treatment_date",
+              "required": false,
+              "type": "date"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [
+            "verletzt",
+            "Krankenhaus",
+            "Unfall",
+            "Arzt"
+          ],
+          "label": "Personenschaden",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "high",
+          "description": "Der Kunde hat einem Dritten Schaden zugefügt",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Geschädigter Dritter",
+              "name": "third_party",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Geschätzte Schadenhöhe",
+              "name": "claim_amount",
+              "required": false,
+              "type": "number"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [
+            "beschädigt",
+            "Nachbar",
+            "fremdes Auto",
+            "Schuld"
+          ],
+          "label": "Haftpflicht",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": false,
+          "connector_ids": [
+            1
+          ],
+          "default_priority": "low",
+          "description": "Keine Schadenmeldung, z. B. Vertragsfrage",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Art des Anliegens",
+              "name": "request_type",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+          "keywords": [],
+          "label": "Sonstiges",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        }
+      ],
+      "common_fields": [
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Name des Versicherungsnehmers",
+          "name": "claimant_name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "E-Mail",
+          "name": "claimant_email",
+          "required": false,
+          "type": "email"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Telefon",
+          "name": "claimant_phone",
+          "required": false,
+          "type": "phone"
+        },
+        {
+          "description": "Format VS-123456",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Versicherungsscheinnummer",
+          "name": "policy_number",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Schadendatum",
+          "name": "incident_date",
+          "required": true,
+          "type": "date"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Schadenort",
+          "name": "incident_location",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "description": "Was ist passiert, in 1 bis 3 Sätzen",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Schadenbeschreibung",
+          "name": "description",
+          "required": false,
+          "type": "text"
+        }
+      ],
+      "default_mapping": {
+        "amount": "{{ fields.claim_amount }}",
+        "claim_type": "{{ category }}",
+        "claimant": {
+          "email": "{{ fields.claimant_email }}",
+          "name": "{{ fields.claimant_name }}",
+          "phone": "{{ fields.claimant_phone }}"
+        },
+        "damage_type": "{{ fields.damage_type }}",
+        "inbound": {
+          "confidence": "{{ confidence }}",
+          "job_id": "{{ job.id }}"
+        },
+        "incident": {
+          "date": "{{ fields.incident_date }}",
+          "description": "{{ fields.description }}",
+          "location": "{{ fields.incident_location }}"
+        },
+        "injury": "{{ fields.injury }}",
+        "missing": "{{ missing_fields }}",
+        "policy_number": "{{ fields.policy_number }}",
+        "priority": "{{ priority }}",
+        "third_party": "{{ fields.third_party }}",
+        "title": "{{ summary }}"
+      },
+      "default_model": "mock",
+      "domain": "Sachversicherung, Schadenbearbeitung",
+      "fallback_category": "other",
+      "language": "de",
+      "priority_rules": [
+        {
+          "note": "Großschaden",
+          "priority": "urgent",
+          "when": [
+            {
+              "field": "claim_amount",
+              "op": "gte",
+              "value": 50000
+            }
+          ]
+        },
+        {
+          "note": "",
+          "priority": "high",
+          "when": [
+            {
+              "field": "claim_amount",
+              "op": "gte",
+              "value": 10000
+            }
+          ]
+        },
+        {
+          "note": "",
+          "priority": "low",
+          "when": [
+            {
+              "field": "claim_amount",
+              "op": "lt",
+              "value": 3000
+            },
+            {
+              "field": "category",
+              "op": "not_in",
+              "value": [
+                "medical",
+                "liability",
+                "damage"
+              ]
+            }
+          ]
+        }
+      ],
+      "prompt_hints": "Versicherungsscheinnummern haben das Format VS-123456. Beträge sind in Euro.",
+      "review_threshold": 0.8,
+      "sender_name": "Schadenservice",
+      "signature": ""
+    },
+    "created_at": "2026-12-20T09:30:00+00:00",
+    "created_by": null,
+    "id": 1,
+    "note": "Demo-Vorlage",
+    "version": 1
+  },
+  "POST /api-keys": {
+    "created_at": "2026-12-20T09:30:00+00:00",
+    "id": 1,
+    "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
+    "last_used_at": null,
+    "name": "Mailserver",
+    "prefix": "ilab_eMoXs_",
+    "revoked_at": null
+  },
+  "POST /invites": {
+    "accepted_at": null,
+    "created_at": "2026-12-20T09:30:00+00:00",
+    "email": "pruefer@example.org",
+    "expires_at": "2026-12-20T09:30:00+00:00",
+    "id": 1,
+    "link": "http://testserver/einladung#BEISPIEL-TOKEN",
+    "revoked_at": null,
+    "role": "reviewer",
+    "status": "pending"
+  }
+}
