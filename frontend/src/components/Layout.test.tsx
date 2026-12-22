@@ -10,7 +10,7 @@ async function navigation() {
 }
 
 function linkNames(nav: ReturnType<typeof within>) {
-  return nav.getAllByRole("link").map((l) => l.textContent?.replace(/\d+.*$/, "").trim());
+  return nav.getAllByRole("link").map((l: HTMLElement) => l.textContent?.replace(/\d+.*$/, "").trim());
 }
 
 describe("Navigation", () => {

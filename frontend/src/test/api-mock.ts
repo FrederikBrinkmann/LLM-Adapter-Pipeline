@@ -67,8 +67,8 @@ export function mockApi(routes: Routes) {
       if (!params) continue;
       const req: ApiRequest = { method, path, params, query: url.searchParams, body, headers };
       calls.push(req);
-      const result = typeof route.handler === "function"
-        ? await (route.handler as (r: ApiRequest) => unknown)(req)
+      const result = route.handler instanceof Reply ? route.handler
+        : typeof route.handler === "function" ? await (route.handler as (r: ApiRequest) => unknown)(req)
         : structuredClone(route.handler);
       return result instanceof Reply ? json(result.status, result.body) : json(200, result);
     }

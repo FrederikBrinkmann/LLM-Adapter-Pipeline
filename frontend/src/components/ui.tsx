@@ -132,7 +132,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * Dialog mit Fokusführung: Fokus geht beim Öffnen hinein, bleibt beim Tabben im Dialog und kehrt
  * beim Schließen zum auslösenden Element zurück. Escape und Klick auf den Hintergrund schließen.
  */
-export function Modal({ title, onClose, children, wide, closeLabel = "Schließen" }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; closeLabel?: string }) {
+export function Modal({ title, onClose, children, wide, closeLabel = "Schließen", hideClose }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; closeLabel?: string; hideClose?: boolean }) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -170,7 +170,7 @@ export function Modal({ title, onClose, children, wide, closeLabel = "Schließen
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className={`dialog ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <div className="row between"><h2 id={titleId}>{title}</h2><button type="button" className="btn ghost small" onClick={onClose}>{closeLabel}</button></div>
+        <div className="row between"><h2 id={titleId}>{title}</h2>{!hideClose && <button type="button" className="btn ghost small" onClick={onClose}>{closeLabel}</button>}</div>
         <div className="dialog-body stack">{children}</div>
       </div>
     </div>
@@ -215,7 +215,7 @@ function ConfirmDialog({ options, onDone }: { options: ConfirmOptions; onDone: (
     onDone(true);
   };
   return (
-    <Modal title={options.title} onClose={() => onDone(false)} closeLabel="Abbrechen">
+    <Modal title={options.title} onClose={() => onDone(false)} hideClose>
       <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {options.message && <div className="muted">{options.message}</div>}
         {options.requireText && (
