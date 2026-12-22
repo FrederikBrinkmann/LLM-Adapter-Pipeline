@@ -1,8 +1,9 @@
 // Ein Vorgang als Durchlauf: in der Prüfung bearbeitbar, sonst mit Zustellverlauf.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type UseCase } from "../api";
+import { formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type ReplyDraft, type ReplyOptions, type UseCase } from "../api";
 import { Flow, fieldDefs } from "../components/Flow";
+import ReplyDialog from "../components/ReplyDialog";
 import { Alert, Json, Loading, Modal, PageHead, StatusBadge, useAction, useLoad } from "../components/ui";
 
 interface Draft { subject: string; body: string; recipient_email: string | null; generated_by: string }
@@ -14,13 +15,17 @@ export default function CaseDetail() {
   const { data: job, setData: setJob, reload, error } = useLoad(() => get<JobDetail>(`/jobs/${id}`), [id]);
   const { data: useCase } = useLoad(() => (job ? get<UseCase>(`/usecases/${job.use_case_id}`) : Promise.resolve(null)), [job?.use_case_id]);
   const { data: connectors } = useLoad(() => get<Connector[]>("/connectors").catch(() => []), []);
+  // Antworten gibt es nur für Vorgänge aus einem Postfach; was erlaubt ist, bestimmt dessen Modus
+  const { data: replyOptions } = useLoad(
+    () => (job?.source === "mail" ? get<ReplyOptions>(`/jobs/${job.id}/reply`) : Promise.resolve(null)), [job?.id, job?.source]);
+  const [reply, setReply] = useState<ReplyDraft | null>(null);
   const [edits, setEdits] = useState<Record<string, unknown>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sent, setSent] = useState(false);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const action = useAction();
 
-  useEffect(() => { setEdits({}); setDraft(null); setRejecting(null); }, [id]);
+  useEffect(() => { setEdits({}); setDraft(null); setReply(null); setRejecting(null); }, [id]);
   const live = !!job && LIVE.includes(job.status);
   useEffect(() => {
     if (!live) return;
@@ -65,6 +70,10 @@ export default function CaseDetail() {
     if (!draft) return;
     if (await action.run(() => post(`/jobs/${job.id}/followup/send`, { recipient_email: draft.recipient_email, subject: draft.subject, body: draft.body }))) setSent(true);
   };
+  const makeReply = async () => {
+    const d = await action.run(() => post<ReplyDraft>(`/jobs/${job.id}/reply/draft`));
+    if (d) setReply(d);
+  };
   const retry = async (path: string) => { await action.run(() => post(path)); await reload(); };
 
   return (
@@ -97,7 +106,12 @@ export default function CaseDetail() {
               </select>
             </label>
           ) : undefined}
-          mailFoot={open && <button className="btn ghost small" onClick={() => void makeDraft()} disabled={action.busy}>Nachfrage an Absender entwerfen</button>}
+          mailFoot={(open || replyOptions?.can_draft) && (
+            <div className="row">
+              {open && <button className="btn ghost small" onClick={() => void makeDraft()} disabled={action.busy}>Nachfrage an Absender entwerfen</button>}
+              {replyOptions?.can_draft && <button className="btn ghost small" onClick={() => void makeReply()} disabled={action.busy}>Antwort entwerfen</button>}
+            </div>
+          )}
           fieldsFoot={open && dirty && <div className="row between"><button className="linkbtn" onClick={() => setEdits({})}>Korrekturen verwerfen</button><button className="btn ghost small" onClick={() => void save()} disabled={action.busy}>Übernehmen und Datensatz aktualisieren</button></div>}
           targetFoot={open && (
             <div className="row between">
@@ -151,6 +165,9 @@ export default function CaseDetail() {
           <Alert>{action.error}</Alert>
           <div className="row end"><button className="btn danger" onClick={() => void reject()} disabled={action.busy}>Ablehnen</button></div>
         </Modal>
+      )}
+      {reply && replyOptions && (
+        <ReplyDialog jobId={job.id} options={replyOptions} initial={reply} onClose={() => setReply(null)} />
       )}
       {draft && (
         <Modal title="Nachfrage an den Absender" onClose={() => setDraft(null)} wide>
