@@ -18,7 +18,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import unquote, urlencode
 
 import httpx
 import jwt
@@ -155,10 +155,25 @@ def clear_caches() -> None:
 
 # Ablauf ----------------------------------------------------------------------------------
 def safe_next(value: str | None) -> str:
-    """Nur relative Pfade innerhalb der App, nie eine fremde Adresse."""
+    """Nur relative Pfade innerhalb der App, nie eine fremde Adresse.
+
+    Geprüft wird die dekodierte Form: Ein vorgeschalteter Proxy könnte %2f oder %2e%2e auflösen und aus
+    /..%2f..%2frechnungen/ einen Pfad außerhalb der App machen.
+    """
     if not value or len(value) > 500 or not _NEXT.match(value):
         return "/"
-    if value.startswith("//") or "/../" in value or value.endswith("/..") or "\\" in value:
+    decoded = value
+    for _ in range(3):
+        once = unquote(decoded)
+        if once == decoded:
+            break
+        decoded = once
+    else:
+        return "/"  # mehrfach kodiert
+    path = decoded.split("?", 1)[0]
+    if decoded.startswith("//") or "\\" in decoded or any(ord(c) < 32 or ord(c) == 127 for c in decoded):
+        return "/"
+    if any(segment in (".", "..") for segment in path.split("/")):
         return "/"
     return value
 

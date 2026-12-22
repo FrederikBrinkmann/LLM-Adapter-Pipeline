@@ -72,6 +72,24 @@ def test_unsafe_next_falls_back_to_root(client, idp):
         assert response.headers["location"] == PUBLIC + "/", bad
 
 
+@pytest.mark.parametrize("bad", [
+    "/..%2f..%2frechnungen/", "/..%2F..%2Frechnungen/", "/%2e%2e/%2e%2e/rechnungen/", "/a/%2E%2E/b",
+    "/%252e%252e/x", "/%2f%2fevil.example/x", "/%5cevil", "/x%0d%0aSet-Cookie:a=b", "/.", "/a/./b",
+    "/%25252e%25252e/x",
+])
+def test_next_is_checked_after_decoding(bad):
+    from backend.app.oidc import safe_next
+
+    assert safe_next(bad) == "/"
+
+
+@pytest.mark.parametrize("good", ["/", "/usecases", "/inbox?view=all", "/inbox?q=M%C3%BCller", "/einladung"])
+def test_harmless_next_is_kept(good):
+    from backend.app.oidc import safe_next
+
+    assert safe_next(good) == good
+
+
 def test_password_endpoints_disabled_in_oidc_mode(client, idp):
     assert client.post("/auth/login", json={"email": "a@b.c", "password": "x" * 12}).status_code == 404
     assert client.post("/auth/password", json={"current_password": "x", "new_password": "y" * 12}).status_code == 404
