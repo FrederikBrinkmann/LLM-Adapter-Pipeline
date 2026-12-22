@@ -4,8 +4,9 @@ FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 
-COPY backend/requirements.txt ./requirements.txt
-RUN pip install -r requirements.txt
+# Feste Versionen mit Hashes (backend/requirements.lock, erzeugt aus backend/requirements.txt)
+COPY backend/requirements.lock ./requirements.lock
+RUN pip install --no-deps --require-hashes -r requirements.lock
 
 COPY backend/ ./backend/
 COPY worker/ ./worker/

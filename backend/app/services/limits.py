@@ -91,7 +91,7 @@ def enforce(session: Session, tenant: Tenant, name: str, *, adding: int = 1) -> 
 def check_email_size(text: str) -> None:
     if len(text.encode("utf-8")) > settings.max_email_bytes:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            413,  # Inhalt zu groß
             {"code": "email_too_large", "message": f"Mailtext zu groß (höchstens {settings.max_email_bytes // 1000} kB)"},
         )
 

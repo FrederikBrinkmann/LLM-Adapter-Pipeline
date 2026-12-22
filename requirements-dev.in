@@ -1,0 +1,7 @@
+# Testwerkzeuge (Bereiche). requirements-dev.txt entsteht daraus, abgestimmt auf backend/requirements.lock:
+#   uv pip compile requirements-dev.in -c backend/requirements.lock --python-version 3.12 \
+#     --python-platform x86_64-manylinux_2_28 --no-header --no-annotate
+pytest>=8,<10
+pytest-asyncio>=0.23,<2
+respx>=0.22,<1
+ruff>=0.6,<1

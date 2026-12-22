@@ -38,8 +38,10 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            backend/requirements.txt
+            backend/requirements.lock
             requirements-dev.txt
+      # Dieselben Versionen wie im Image, dann die Testwerkzeuge
+      - run: pip install --no-deps --require-hashes -r backend/requirements.lock
       - run: pip install -r requirements-dev.txt
       - name: Ruff
         run: ruff check backend worker tests scripts/seed_demo.py ticket_service evaluation/runner.py evaluation/metrics.py --select F,E9

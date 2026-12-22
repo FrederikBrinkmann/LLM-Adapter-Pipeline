@@ -216,6 +216,9 @@ Einrichtung der Keycloak-Clients und alle Variablen für raum5.tech: [docker/REA
 ## Entwicklung
 
 ```bash
+python3.12 -m venv .venv
+.venv/bin/pip install --no-deps --require-hashes -r backend/requirements.lock   # wie im Image
+.venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest                      # SQLite + Mock, ohne Netz (Keycloak wird in den Tests nachgebildet)
 .venv/bin/ruff check backend worker tests
 cd frontend && npm run typecheck && npm run build
@@ -228,6 +231,12 @@ python -m evaluation.runner --use-case all --models gpt-5.2 --limit 20
 
 Der zweite Befehl ist die Auswertung gegen die Gold-Daten. Sie braucht einen API-Key, siehe
 [evaluation/README.md](evaluation/README.md).
+
+Abhängigkeiten: `backend/requirements.txt` und `ticket_service/requirements.txt` nennen die direkten
+Abhängigkeiten mit Bereichen, die Images installieren aus den Lock-Dateien (feste Versionen mit Hashes).
+Nach einer Änderung neu erzeugen (Befehl jeweils im Kopf der Lock-Datei, z. B.
+`uv pip compile backend/requirements.txt --python-version 3.12 --python-platform x86_64-manylinux_2_28
+--generate-hashes -o backend/requirements.lock`), ebenso `requirements-dev.txt` aus `requirements-dev.in`.
 
 Neue Datenbankmigration nach einer Modelländerung:
 

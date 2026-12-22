@@ -3,7 +3,9 @@ FROM python:3.12-slim
 
 WORKDIR /app
 ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
-RUN pip install "fastapi>=0.115,<0.120" "uvicorn[standard]>=0.30"
+# Feste Versionen mit Hashes (ticket_service/requirements.lock, erzeugt aus ticket_service/requirements.txt)
+COPY ticket_service/requirements.lock ./requirements.lock
+RUN pip install --no-deps --require-hashes -r requirements.lock
 COPY ticket_service/ ./ticket_service/
 RUN mkdir -p /app/data && useradd --uid 10001 --no-create-home app && chown -R app /app/data
 USER app
