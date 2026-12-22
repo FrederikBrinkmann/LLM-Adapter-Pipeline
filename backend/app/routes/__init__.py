@@ -9,6 +9,7 @@ from . import (
     mailboxes,
     members,
     misc,
+    replies,
     review,
     usecases,
 )
@@ -25,6 +26,7 @@ ROUTERS = [
     jobs.router,
     review.router,
     followup.router,
+    replies.router,
     demo_target.router,
 ]
 

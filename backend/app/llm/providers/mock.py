@@ -3,7 +3,8 @@
 Aufnahmen liegen als JSON in backend/app/demo/recordings/. Der Schlüssel besteht aus
 Stufe (classify oder extract), Kategorie (bei extract) und einem Hash des Mailtexts.
 Gibt es keine Aufnahme, antwortet der Provider mit einer einfachen Heuristik und niedriger
-Sicherheit, sodass der Vorgang in der Prüfung landet statt abzubrechen.
+Sicherheit, sodass der Vorgang in der Prüfung landet statt abzubrechen. Für Antwortentwürfe
+(Stufe reply) liefert er einen neutralen Text mit Platzhaltern.
 """
 from __future__ import annotations
 
@@ -106,11 +107,24 @@ def _heuristic_extract(request: StructuredRequest) -> dict[str, Any]:
     return {"summary": first_line[:120], "fields": out}
 
 
+def _heuristic_reply(request: StructuredRequest) -> dict[str, Any]:
+    name = request.context.get("sender_name")
+    greeting = f"Guten Tag {name}," if name else "Guten Tag,"
+    body = (
+        f"{greeting}\n\nvielen Dank für Ihre Nachricht. Wir haben Ihr Anliegen erhalten und kümmern uns darum. "
+        "Bis [Datum einsetzen] erhalten Sie eine ausführliche Antwort.\n\nFreundliche Grüße\n"
+        + (request.context.get("signature") or "")
+    )
+    return {"body": body.strip()}
+
+
 async def complete_json(config: ModelConfig, request: StructuredRequest) -> LLMResult:
     recorded = find_recording(request)
     if recorded is not None:
         return LLMResult(recorded, config.model_id, replayed=True)
     stage = request.context.get("stage")
+    if stage == "reply":
+        return LLMResult(_heuristic_reply(request), config.model_id, usage={"heuristic": True})
     data = _heuristic_classify(request) if stage == "classify" else _heuristic_extract(request)
     return LLMResult(data, config.model_id, usage={"heuristic": True})
 

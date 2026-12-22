@@ -1,4 +1,9 @@
-"""Nachfrage-Mail bei fehlenden Pflichtfeldern. Ein Mensch löst den Versand aus."""
+"""Nachfrage-Mail bei fehlenden Pflichtfeldern. Ein Mensch löst den Versand aus.
+
+Stammt der Vorgang aus einem Postfach im Modus send_with_approval, geht die Nachfrage über
+dessen SMTP-Zugang raus (mit Kopie im Gesendet-Ordner). Sonst gilt wie bisher der globale
+SMTP-Zugang aus LLM_PIPELINE_SMTP_*.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -11,13 +16,15 @@ from email.utils import formataddr, make_msgid
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from .. import ratelimit
+from .. import monitoring, ratelimit
 from ..audit import audit_principal
+from ..channels import ChannelError
 from ..config import settings
 from ..db import Tenant
 from ..deps import DbSession, ReviewerPrincipal
 from ..llm.base import LLMError, StructuredRequest
 from ..llm.registry import get_model
+from ..services import replies
 from ..services.usecases import load_config
 from .jobs import get_job_for
 
@@ -132,6 +139,9 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
     if body.recipient_email and body.recipient_email.strip().lower() != recipient.lower():
         raise HTTPException(422, {"code": "recipient_mismatch",
                                   "message": "Nachfragen gehen nur an den Absender des Vorgangs"})
+    caps = replies.capabilities(session, job)
+    if caps.can_send and caps.mailbox is not None:
+        return await _send_via_mailbox(job, caps.mailbox, recipient, body, principal, session)
     if not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.smtp_from_email):
         raise HTTPException(503, "SMTP ist nicht eingerichtet (LLM_PIPELINE_SMTP_*)")
     ratelimit.hit("followup-send", f"tenant:{principal.tenant_id}", settings.rate_limit_followups_per_minute)
@@ -160,3 +170,21 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
                     details={"body_sha256": hashlib.sha256(body.body.encode()).hexdigest(),
                              "body_chars": len(body.body)})
     return {"ok": True, "message_id": message["Message-ID"]}
+
+
+async def _send_via_mailbox(job, mailbox, recipient: str, body: FollowupSend, principal, session) -> dict:
+    ratelimit.hit("followup-send", f"tenant:{principal.tenant_id}", settings.rate_limit_followups_per_minute)
+    try:
+        message = replies.compose(job, mailbox, recipient, body.subject, body.body)
+    except replies.ReplyNotAllowed as exc:
+        raise HTTPException(409, {"code": exc.code, "message": exc.message}) from exc
+    try:
+        result = await asyncio.to_thread(replies.send, mailbox, message, recipient)
+    except ChannelError as exc:
+        monitoring.emit("api", "mail_out", action="send", outcome="failed")
+        raise HTTPException(502, {"code": "mail_failed", "message": exc.message}) from exc
+    monitoring.emit("api", "mail_out", action="send", outcome="ok")
+    audit_principal(session, principal, "followup.sent", target_type="job", target_id=job.id,
+                    details={"body_sha256": hashlib.sha256(body.body.encode()).hexdigest(),
+                             "body_chars": len(body.body), "mailbox_id": mailbox.id})
+    return {"ok": True, "message_id": message["Message-ID"], "warning": result.warning}
