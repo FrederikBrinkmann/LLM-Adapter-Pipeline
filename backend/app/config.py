@@ -67,8 +67,14 @@ class Settings(BaseSettings):
     oidc_staff_issuer: str = "https://raum5.tech/auth/realms/raum5"
     oidc_staff_client_id: str = "inbound-staff"
     oidc_staff_client_secret: str | None = None
+    superadmin_staff_subjects: list[str] = Field(
+        default_factory=list,
+        description="Keycloak-sub aus dem Mitarbeiter-Realm, die Superadmin werden. Ist die Liste gesetzt, "
+        "muss der sub passen (und, falls auch Benutzernamen gesetzt sind, zusätzlich der Benutzername).",
+    )
     superadmin_staff_usernames: list[str] = Field(
-        default_factory=list, description="preferred_username aus dem Mitarbeiter-Realm, die Superadmin werden"
+        default_factory=list,
+        description="preferred_username aus dem Mitarbeiter-Realm; nur Rückfall ohne sub-Liste oder zusätzliche Bedingung",
     )
     terms_version: str = Field(default="2026-12-21", description="Aktuelle Fassung der Nutzungsbedingungen")
     sandbox_model_id: str = Field(default="mock", description="Standardmodell der Use-Cases einer neuen Sandbox")
@@ -157,7 +163,8 @@ class Settings(BaseSettings):
     smtp_from_name: str = "Kundenservice"
     smtp_use_tls: bool = True
 
-    @field_validator("backend_cors_origins", "llm_model_ids", "superadmin_staff_usernames", mode="before")
+    @field_validator("backend_cors_origins", "llm_model_ids", "superadmin_staff_usernames", "superadmin_staff_subjects",
+                     mode="before")
     @classmethod
     def _parse_list(cls, value: Any) -> Any:
         if isinstance(value, str):

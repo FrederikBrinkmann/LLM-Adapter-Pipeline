@@ -89,7 +89,10 @@ def test_members_roles_and_last_admin(client, seeded, admin_headers):
     # Jetzt gibt es zwei Admins: einer darf gehen
     assert client.patch(f"/members/{admin_id}", json={"role": "reviewer"}, headers=admin_headers).status_code == 200
     assert client.delete(f"/members/{admin_id}", headers=bearer(reviewer)).status_code == 200
-    assert client.get("/usecases", headers=admin_headers).status_code == 403
+    # Rollenwechsel und Entfernen beenden die Sitzungen des Betroffenen
+    assert client.get("/usecases", headers=admin_headers).status_code == 401
+    with get_session() as session:
+        assert session.get(User, admin_id).session_epoch == 2
 
 
 # Einladungen -----------------------------------------------------------------------------

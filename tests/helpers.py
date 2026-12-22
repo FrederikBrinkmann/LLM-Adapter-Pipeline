@@ -23,7 +23,10 @@ def add_member(user: User, tenant_id: int, role: Role) -> None:
 
 
 def bearer(user: User, tenant: str | None = None) -> dict[str, str]:
-    headers = {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    """Sitzungs-Token mit der aktuellen Sitzungsepoche des Benutzers."""
+    with get_session() as session:
+        epoch = session.get(User, user.id).session_epoch
+    headers = {"Authorization": f"Bearer {create_access_token(user.id, {'sev': epoch})}"}
     if tenant:
         headers["X-Tenant"] = tenant
     return headers

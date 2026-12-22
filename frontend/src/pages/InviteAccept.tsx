@@ -5,7 +5,13 @@ import { useAuth } from "../auth";
 import { LegalFooter } from "../components/Legal";
 import { Alert, Loading, useAction } from "../components/ui";
 
-interface InviteInfo { tenant_name: string; role: Role; expires_at: string; email_matches: boolean; already_member: boolean }
+interface InviteInfo {
+  tenant_name: string; role: Role; expires_at: string; email_matches: boolean; email_verified: boolean; already_member: boolean;
+}
+
+const UNVERIFIED =
+  "Bitte mit Google anmelden oder E-Mail-Adresse bestätigen. Einladungen kann nur annehmen, wessen E-Mail-Adresse " +
+  "bei RAUM5 bestätigt ist. Melde dich danach neu an und öffne den Einladungslink noch einmal.";
 
 const PROBLEMS: Record<string, string> = {
   invite_invalid: "Diese Einladung gibt es nicht (mehr). Prüfe den Link oder bitte um eine neue Einladung.",
@@ -13,6 +19,7 @@ const PROBLEMS: Record<string, string> = {
   invite_used: "Diese Einladung wurde schon angenommen.",
   invite_revoked: "Diese Einladung wurde zurückgezogen.",
   invite_email_mismatch: "Die Einladung gilt für eine andere E-Mail-Adresse als die deines Kontos.",
+  email_unverified: UNVERIFIED,
 };
 
 function describe(e: unknown): string {
@@ -64,12 +71,13 @@ export default function InviteAccept() {
                 Melde dich mit dem passenden Konto an.
               </Alert>
             )}
+            {info.email_matches && !info.email_verified && <Alert kind="warn">{UNVERIFIED}</Alert>}
             <Alert>{error}</Alert>
             <div className="row between">
-              {info.email_matches
+              {info.email_matches && info.email_verified
                 ? <Link className="btn ghost" to="/">Später</Link>
                 : <button className="btn ghost" onClick={() => void logout()}>Abmelden</button>}
-              <button className="btn" onClick={accept} disabled={busy || !info.email_matches}>
+              <button className="btn" onClick={accept} disabled={busy || !info.email_matches || !info.email_verified}>
                 {busy ? "Nehme an …" : "Einladung annehmen"}
               </button>
             </div>

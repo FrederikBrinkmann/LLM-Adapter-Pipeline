@@ -155,8 +155,13 @@ Im Modus `oidc`:
   `mock`, man selbst ist Admin. Admins laden weitere Personen per Link ein (7 Tage gültig, einmalig, nur
   für die eingeladene E-Mail-Adresse). Mitglieder haben je Mandant eine Rolle; wer mehreren Mandanten
   angehört, wechselt oben links.
-- **RAUM5-Team** meldet sich im Realm `raum5` an (Client `inbound-staff`, MFA). Superadmin wird nur, wer in
-  `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` steht; alle anderen Team-Konten werden abgewiesen.
+- **RAUM5-Team** meldet sich im Realm `raum5` an (Client `inbound-staff`, MFA). Superadmin wird nur, wessen
+  Keycloak-`sub` in `LLM_PIPELINE_SUPERADMIN_STAFF_SUBJECTS` steht (Rückfall bzw. Zusatzbedingung:
+  `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES`); geprüft wird bei jeder Anfrage, alle anderen Team-Konten werden
+  abgewiesen.
+- Einladungen nimmt nur an, wessen E-Mail-Adresse Keycloak bestätigt hat (`email_verified`).
+- Abmelden, Rollenwechsel und Entfernen aus einem Mandanten beenden alle Sitzungen des Betroffenen
+  (Sitzungsepoche im Cookie).
 - Das Backend führt den Code-Flow mit PKCE selbst durch und prüft das ID-Token (RS256, Issuer, Audience,
   Nonce). Die Sitzung ist ein signiertes HttpOnly-Cookie (8 Stunden); schreibende Anfragen mit Cookie
   brauchen den Header `X-Requested-With: inbound-lab` und, falls vorhanden, den eigenen Origin.

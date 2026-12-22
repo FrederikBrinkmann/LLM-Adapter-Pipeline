@@ -10,6 +10,7 @@ from sqlmodel import Session, select
 
 from .config import settings
 from .db import ApiKey, Membership, Role, Tenant, User, session_dependency, utcnow
+from .oidc import staff_allowlisted
 from .security import decode_access_token, hash_api_key
 
 DbSession = Annotated[Session, Depends(session_dependency)]
@@ -101,15 +102,20 @@ def user_from_request(session: Session, request: Request, authorization: str | N
     try:
         payload = decode_access_token(token)
         user_id = int(payload.get("sub", 0))
-    except (jwt.PyJWTError, ValueError):
+        epoch = int(payload.get("sev", 0))
+    except (jwt.PyJWTError, ValueError, TypeError):
         raise _unauthorized() from None
     user = session.get(User, user_id)
     if user is None or not user.active:
         raise _unauthorized()
+    if epoch != (user.session_epoch or 0):
+        raise _unauthorized()  # abgemeldet, Rolle geändert oder entfernt: ältere Sitzungen gelten nicht mehr
     if settings.auth_mode == "oidc" and user.issuer is None:
         raise _unauthorized()  # Passwort-Benutzer gibt es im OIDC-Betrieb nicht
-    if user.issuer and user.issuer == settings.oidc_staff_issuer and not user.is_superadmin:
-        raise _unauthorized()
+    if user.issuer and user.issuer == settings.oidc_staff_issuer:
+        # Team-Konten: Allowlist bei jeder Anfrage, nicht nur bei der Anmeldung
+        if not user.is_superadmin or not staff_allowlisted(user.subject, payload.get("usr")):
+            raise _unauthorized()
     return user, via_cookie
 
 

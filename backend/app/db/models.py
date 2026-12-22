@@ -67,6 +67,8 @@ class User(SQLModel, table=True):
     issuer: Optional[str] = None
     subject: Optional[str] = None
     email: str = Field(index=True)
+    # email_verified aus dem ID-Token der letzten Anmeldung; Einladungen nimmt nur an, wer bestätigt ist
+    email_verified: bool = False
     name: str = ""
     # Nur im Passwort-Modus (lokale Entwicklung); Keycloak-Benutzer haben kein Passwort
     password_hash: Optional[str] = None
@@ -74,6 +76,8 @@ class User(SQLModel, table=True):
     active: bool = True
     terms_version: Optional[str] = None
     terms_accepted_at: Optional[datetime] = None
+    # Steht in jedem Sitzungs-Token; erhöhen macht alle bisherigen Sitzungen ungültig
+    session_epoch: int = 0
     created_at: datetime = Field(default_factory=utcnow)
     last_login_at: Optional[datetime] = None
 

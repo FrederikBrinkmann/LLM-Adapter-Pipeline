@@ -135,6 +135,19 @@ async def signing_key(provider: Provider, kid: str) -> jwt.PyJWK:
     return keys[kid]
 
 
+def staff_allowlisted(subject: str | None, username: str | None) -> bool:
+    """Superadmin nur laut Allowlist: sub (bevorzugt) und, falls gesetzt, zusätzlich der Benutzername."""
+    subjects = {s.strip() for s in settings.superadmin_staff_subjects if s.strip()}
+    usernames = {u.strip().lower() for u in settings.superadmin_staff_usernames if u.strip()}
+    if not subjects and not usernames:
+        return False
+    if subjects and (subject or "") not in subjects:
+        return False
+    if usernames and (username or "").strip().lower() not in usernames:
+        return False
+    return True
+
+
 def clear_caches() -> None:
     _discovery.clear()
     _jwks.clear()
@@ -284,6 +297,7 @@ __all__ = [
     "get_provider",
     "logout_url",
     "safe_next",
+    "staff_allowlisted",
     "start",
     "verify_id_token",
 ]

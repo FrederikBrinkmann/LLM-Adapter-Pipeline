@@ -211,6 +211,8 @@ def test_terms_gate_allows_only_account_endpoints(client, seeded, monkeypatch):
     assert client.get("/account").status_code == 200
     assert client.post("/auth/logout", headers=CSRF).status_code == 200
     client.cookies.set(settings.session_cookie_name, create_access_token(customer.id))
+    assert client.get("/account").status_code == 401  # Abmelden beendet auch alte Cookies
+    client.cookies.set(settings.session_cookie_name, create_access_token(customer.id, {"sev": 1}))
     assert client.request("DELETE", "/account", json={"confirm": "LÖSCHEN"}, headers=CSRF).status_code == 200
 
 
@@ -228,6 +230,7 @@ def test_outdated_terms_version_must_be_accepted_again(client, seeded, monkeypat
     assert me["terms"]["required"] is False
     assert client.get("/usecases").status_code == 200
     staff = make_user("team@raum5.test", issuer=settings.oidc_staff_issuer, sub="st", superadmin=True)
+    monkeypatch.setattr(settings, "superadmin_staff_subjects", ["st"])
     client.cookies.set(settings.session_cookie_name, create_access_token(staff.id))
     assert client.get("/tenants").status_code == 200  # Team ist ausgenommen
 

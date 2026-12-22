@@ -61,6 +61,12 @@ def get_membership(session: Session, tenant_id: int, user_id: int) -> Membership
     ).first()
 
 
+def revoke_sessions(session: Session, user_id: int | None) -> None:
+    """Macht alle bisherigen Sitzungen des Benutzers ungültig (ohne Commit)."""
+    if user_id is not None:
+        session.exec(update(User).where(User.id == user_id).values(session_epoch=User.session_epoch + 1))  # type: ignore[call-overload]
+
+
 # Sandbox ---------------------------------------------------------------------------------
 def owned_sandbox(session: Session, user: User) -> Tenant | None:
     return session.exec(select(Tenant).where(Tenant.owner_user_id == user.id, Tenant.is_sandbox == True)).first()  # noqa: E712
@@ -205,4 +211,5 @@ __all__ = [
     "member_count",
     "new_namespace",
     "owned_sandbox",
+    "revoke_sessions",
 ]

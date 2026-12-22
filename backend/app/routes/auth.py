@@ -32,6 +32,7 @@ from ..oidc import (
     get_provider,
     logout_url,
     safe_next,
+    staff_allowlisted,
     start,
     verify_id_token,
 )
@@ -43,7 +44,7 @@ from ..security import (
     hash_password,
     verify_password,
 )
-from ..services.tenants import ensure_sandbox
+from ..services.tenants import ensure_sandbox, revoke_sessions
 from .serializers import tenant_out, user_out
 
 logger = logging.getLogger(__name__)
@@ -135,7 +136,7 @@ def login(body: LoginRequest, session: DbSession, response: Response) -> dict:
     session.add(user)
     audit(session, "auth.login", user_id=user.id, actor=user.email, details={"method": "password"}, commit=False)
     session.commit()
-    token = create_access_token(user.id, {"prv": "password"})
+    token = create_access_token(user.id, {"prv": "password", "sev": user.session_epoch or 0})
     set_session_cookie(response, token)
     monitoring.emit("api", "auth", outcome="login")
     return {"access_token": token, "token_type": "bearer", "user": user_out(user)}
@@ -202,6 +203,20 @@ def accept_terms(body: AcceptTerms, principal: AccountPrincipal, session: DbSess
     return me_payload(session, principal)
 
 
+def _end_sessions(claims: dict[str, Any]) -> None:
+    """Abmelden beendet alle Sitzungen des Benutzers, auch kopierte oder ältere Cookies."""
+    try:
+        user_id = int(claims.get("sub", 0))
+    except (TypeError, ValueError):
+        return
+    with get_session() as session:
+        user = session.get(User, user_id)
+        if user is None or int(claims.get("sev", 0) or 0) != (user.session_epoch or 0):
+            return  # schon ungültig
+        revoke_sessions(session, user_id)
+        session.commit()
+
+
 @router.post("/logout", summary="Abmelden; liefert die Adresse zum Abmelden bei Keycloak")
 async def logout(request: Request, response: Response) -> dict:
     token = request.cookies.get(settings.session_cookie_name)
@@ -212,6 +227,8 @@ async def logout(request: Request, response: Response) -> dict:
             claims = decode_access_token(token)
         except jwt.PyJWTError:
             claims = {}
+    if claims:
+        await run_in_threadpool(_end_sessions, claims)
     clear_session_cookie(response)
     response.headers["Cache-Control"] = "no-store"
     if claims:
@@ -247,28 +264,31 @@ def _display_name(claims: dict[str, Any]) -> str:
     return str(name or "")[:120]
 
 
-def _upsert_user(provider_name: str, issuer: str, claims: dict[str, Any]) -> tuple[int | None, str]:
-    """Legt den Benutzer an oder aktualisiert ihn. Liefert (user_id, Ergebnis)."""
+def _upsert_user(provider_name: str, issuer: str, claims: dict[str, Any]) -> tuple[int | None, str, dict[str, Any]]:
+    """Legt den Benutzer an oder aktualisiert ihn. Liefert (user_id, Ergebnis, Angaben fürs Sitzungs-Token)."""
     sub = claims["sub"]
-    email = str(claims.get("email") or claims.get("preferred_username") or "").strip().lower()[:254]
+    # Nur die E-Mail-Adresse selbst, nie preferred_username (den kann man in Keycloak frei wählen)
+    email = str(claims.get("email") or "").strip().lower()[:254]
+    verified = claims.get("email_verified") is True and bool(email)
+    username = str(claims.get("preferred_username") or "").strip().lower()[:254]
     with get_session() as session:
         user = session.exec(select(User).where(User.issuer == issuer, User.subject == sub)).first()
-        if provider_name == "staff":
-            username = str(claims.get("preferred_username") or "").strip().lower()
-            allowed = {u.strip().lower() for u in settings.superadmin_staff_usernames if u.strip()}
-            if username not in allowed:
-                if user is not None and user.is_superadmin:
-                    user.is_superadmin = False  # von der Allowlist entfernt
-                    session.add(user)
-                audit(session, "auth.denied", details={"provider": "staff", "reason": "not_allowlisted"})
-                return None, "staff_denied"
+        if provider_name == "staff" and not staff_allowlisted(sub, username):
+            if user is not None and user.is_superadmin:
+                user.is_superadmin = False  # von der Allowlist entfernt
+                session.add(user)
+                revoke_sessions(session, user.id)
+            audit(session, "auth.denied", details={"provider": "staff", "reason": "not_allowlisted"})
+            return None, "staff_denied", {}
         created = user is None
         if created:
             user = User(issuer=issuer, subject=sub, email=email, name=_display_name(claims))
         elif not user.active:
             audit(session, "auth.denied", user_id=user.id, actor=user.email, details={"reason": "inactive"})
-            return None, "inactive"
-        user.email = email or user.email
+            return None, "inactive", {}
+        if email:
+            user.email = email
+        user.email_verified = verified
         user.name = _display_name(claims) or user.name
         user.is_superadmin = provider_name == "staff"
         user.last_login_at = utcnow()
@@ -278,7 +298,8 @@ def _upsert_user(provider_name: str, issuer: str, claims: dict[str, Any]) -> tup
         audit(session, "auth.signup" if created else "auth.login", user_id=user.id, actor=user.email,
               details={"method": "oidc", "provider": provider_name})
         ensure_sandbox(session, user)  # nur wenn die Nutzungsbedingungen schon akzeptiert sind
-        return user.id, "signup" if created and provider_name == "kunden" else "login"
+        extra = {"sev": user.session_epoch or 0, **({"usr": username} if provider_name == "staff" else {})}
+        return user.id, "signup" if created and provider_name == "kunden" else "login", extra
 
 
 @router.get("/oidc/{provider}/callback", summary="Rückkehr von Keycloak",
@@ -315,7 +336,7 @@ async def oidc_callback(
         monitoring.emit("api", "auth", outcome="denied")
         return _login_error(exc.code)
 
-    user_id, outcome = await run_in_threadpool(_upsert_user, prov.name, prov.issuer, claims)
+    user_id, outcome, extra = await run_in_threadpool(_upsert_user, prov.name, prov.issuer, claims)
     if user_id is None:
         monitoring.emit("api", "auth", outcome="denied")
         return _login_error(outcome)
@@ -323,5 +344,5 @@ async def oidc_callback(
     response = _redirect(safe_next(stored.get("next")))
     response.delete_cookie(settings.state_cookie_name, path=_state_path(), secure=settings.secure_cookies,
                            httponly=True, samesite="lax")
-    set_session_cookie(response, create_access_token(user_id, {"prv": prov.name, "idt": tokens["id_token"]}))
+    set_session_cookie(response, create_access_token(user_id, {**extra, "prv": prov.name, "idt": tokens["id_token"]}))
     return response

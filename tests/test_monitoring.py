@@ -124,7 +124,7 @@ def test_all_emitted_lines_match_the_contract(client, seeded, events_dir, monkey
 
     # OIDC: Neuanmeldung, abgelehnt, Einladung angenommen
     configure(monkeypatch)
-    idp = FakeIdP()
+    idp = FakeIdP(claims={"email_verified": True})
     idp.install(respx.mock)
     login(client, idp)
     client.post("/auth/accept-terms", json={"version": settings.terms_version}, headers=CSRF)

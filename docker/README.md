@@ -85,8 +85,25 @@ Beide Clients: Standard Flow mit PKCE (S256), Client-Authentifizierung mit Secre
 `openid email profile`. Das Backend ruft Discovery, JWKS und den Token-Endpunkt selbst auf; dafür
 muss der Name `raum5.tech` im Container auf den nginx des Servers zeigen (`extra_hosts`).
 
-Superadmin wird nur, wer sich im Realm `raum5` anmeldet **und** dessen `preferred_username` in
-`LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` steht. Andere Team-Konten werden abgewiesen und nicht angelegt.
+Superadmin wird nur, wer sich im Realm `raum5` anmeldet **und** auf der Allowlist steht:
+
+- `LLM_PIPELINE_SUPERADMIN_STAFF_SUBJECTS` (empfohlen): JSON-Liste der Keycloak-`sub` (Benutzer-ID im Realm
+  `raum5`, in der Keycloak-Konsole unter „Users“ → „ID“). Ist sie gesetzt, muss der `sub` passen.
+- `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES`: JSON-Liste der `preferred_username`. Ohne `sub`-Liste ist sie der
+  Rückfall; sind beide gesetzt, müssen beide passen.
+
+Die Allowlist gilt bei jeder Anfrage, nicht nur bei der Anmeldung: Wer entfernt wird, verliert den Zugang
+sofort. Andere Team-Konten werden abgewiesen und nicht angelegt.
+
+Jedes Sitzungs-Cookie trägt die Sitzungsepoche des Benutzers (`users.session_epoch`). Abmelden, ein
+Rollenwechsel, das Entfernen aus einem Mandanten und der Verlust der Superadmin-Rechte erhöhen sie; ältere
+Cookies (auch kopierte) gelten dann nicht mehr.
+
+**Einladungen** nimmt nur an, wessen E-Mail-Adresse Keycloak bestätigt hat (`email_verified` im ID-Token,
+gespeichert bei jeder Anmeldung; `preferred_username` gilt nie als E-Mail-Adresse). Im Realm `kunden` sind
+derzeit nur Konten aus der Google-Anmeldung bestätigt, weil Keycloak noch keine Mails verschickt (kein SMTP).
+Wer sich mit E-Mail und Passwort registriert hat, sieht auf der Einladungsseite „Bitte mit Google anmelden
+oder E-Mail-Adresse bestätigen“.
 
 ### Umgebung (Backend und Worker)
 
@@ -105,7 +122,8 @@ Superadmin wird nur, wer sich im Realm `raum5` anmeldet **und** dessen `preferre
 | `LLM_PIPELINE_OIDC_STAFF_ISSUER` | `https://raum5.tech/auth/realms/raum5` |
 | `LLM_PIPELINE_OIDC_STAFF_CLIENT_ID` | `inbound-staff` |
 | `LLM_PIPELINE_OIDC_STAFF_CLIENT_SECRET` | Secret des Clients `inbound-staff` |
-| `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` | JSON-Liste der Benutzernamen im Realm `raum5`, die Superadmin werden |
+| `LLM_PIPELINE_SUPERADMIN_STAFF_SUBJECTS` | JSON-Liste der Keycloak-`sub` im Realm `raum5`, die Superadmin werden (empfohlen) |
+| `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` | JSON-Liste der Benutzernamen im Realm `raum5`; Rückfall ohne `sub`-Liste, sonst zusätzliche Bedingung |
 | `LLM_PIPELINE_TERMS_VERSION` | aktuelle Fassung der Nutzungsbedingungen (`2026-12-21`); eine neue Fassung muss jeder erneut akzeptieren |
 | `LLM_PIPELINE_LLM_MODEL_IDS` | `["mock"]` – kein externer KI-Anbieter |
 | `LLM_PIPELINE_LLM_DEFAULT_MODEL` | `mock` |

@@ -15,7 +15,7 @@ from ..db import Invite, Membership, Role, Tenant, User, utcnow
 from ..deps import AdminPrincipal, DbSession, UserPrincipal
 from ..security import hash_token
 from ..services.limits import enforce
-from ..services.tenants import admin_count, get_membership
+from ..services.tenants import admin_count, get_membership, revoke_sessions
 from .serializers import invite_out, member_out
 
 router = APIRouter(tags=["members"])
@@ -91,8 +91,11 @@ def change_role(user_id: int, body: RoleBody, principal: AdminPrincipal, session
     membership = _member(session, principal.tenant_id, user_id)
     if membership.role == Role.ADMIN and body.role != Role.ADMIN and admin_count(session, principal.tenant_id) <= 1:
         raise HTTPException(409, "Der letzte Admin kann nicht herabgestuft werden")
+    changed = membership.role != body.role
     membership.role = body.role
     session.add(membership)
+    if changed:
+        revoke_sessions(session, user_id)  # neue Rolle gilt ab der nächsten Anmeldung, alte Sitzungen enden
     session.commit()
     audit_principal(session, principal, "member.role_changed", target_type="user", target_id=user_id,
                     details={"role": body.role.value})
@@ -106,6 +109,7 @@ def remove_member(user_id: int, principal: AdminPrincipal, session: DbSession) -
     if membership.role == Role.ADMIN and admin_count(session, principal.tenant_id) <= 1:
         raise HTTPException(409, "Der letzte Admin kann nicht entfernt werden")
     session.delete(membership)
+    revoke_sessions(session, user_id)
     session.commit()
     audit_principal(session, principal, "member.removed", target_type="user", target_id=user_id)
     return {"ok": True}
@@ -156,6 +160,14 @@ def _find_invite(session: Session, token: str) -> Invite:
     return invite
 
 
+def email_verified(user: User) -> bool:
+    """Einladungen gelten für eine E-Mail-Adresse: Keycloak muss sie bestätigt haben.
+
+    Passwort-Benutzer gibt es nur in der lokalen Entwicklung; ihre Adresse legt ein Admin fest.
+    """
+    return user.issuer is None or bool(user.email_verified)
+
+
 def _invite_ratelimit(request: Request, principal: UserPrincipal) -> None:
     ratelimit.hit("invite", f"user:{principal.user_id}", 20)
     ratelimit.hit("invite-ip", ratelimit.client_ip(request), 60)
@@ -171,6 +183,7 @@ def lookup_invite(body: InviteToken, principal: UserPrincipal, session: DbSessio
         "role": invite.role,
         "expires_at": invite_out(invite)["expires_at"],
         "email_matches": principal.user.email.strip().lower() == invite.email,
+        "email_verified": email_verified(principal.user),
         "already_member": get_membership(session, invite.tenant_id, principal.user_id) is not None,
     }
 
@@ -183,6 +196,9 @@ def accept_invite(body: InviteToken, principal: UserPrincipal, session: DbSessio
     if user.email.strip().lower() != invite.email:
         raise HTTPException(403, {"code": "invite_email_mismatch",
                                   "message": "Die Einladung gilt für eine andere E-Mail-Adresse"})
+    if not email_verified(user):
+        raise HTTPException(403, {"code": "email_unverified",
+                                  "message": "Bitte mit Google anmelden oder E-Mail-Adresse bestätigen"})
     tenant = session.get(Tenant, invite.tenant_id)
     if tenant is None or not tenant.active:
         raise HTTPException(410, {"code": "invite_invalid", "message": "Der Mandant ist nicht mehr aktiv"})

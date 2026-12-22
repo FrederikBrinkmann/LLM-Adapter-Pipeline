@@ -41,7 +41,8 @@ def login_provider(u: User) -> str:
 
 
 def user_out(u: User) -> dict:
-    return {"id": u.id, "email": u.email, "name": u.name, "is_superadmin": u.is_superadmin,
+    return {"id": u.id, "email": u.email, "email_verified": bool(u.email_verified or u.issuer is None),
+            "name": u.name, "is_superadmin": u.is_superadmin,
             "provider": login_provider(u), "active": u.active, "created_at": _dt(u.created_at),
             "last_login_at": _dt(u.last_login_at), "terms_version": u.terms_version,
             "terms_accepted_at": _dt(u.terms_accepted_at)}
