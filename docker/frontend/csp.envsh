@@ -1,0 +1,52 @@
+#!/bin/sh
+# Content-Security-Policy aus öffentlicher Adresse und BASE_PATH.
+#
+# Der Entrypoint des nginx-Images liest diese Datei ein (". datei"), bevor 20-envsubst-on-templates.sh
+# default.conf.template füllt; dort landet CSP_POLICY in der Variablen $content_security_policy.
+# Kein "exit" hier: das würde den Start des Containers beenden.
+#
+#   PUBLIC_BASE_URL  öffentliche Adresse der App, z. B. https://raum5.tech/inbound/app (wie
+#                    LLM_PIPELINE_PUBLIC_BASE_URL); daraus kommt der Origin
+#   BASE_PATH        Pfad, mit dem gebaut wurde, z. B. /inbound/app/ (Build-Argument, im Image gesetzt)
+#
+# Skripte, Styles und Schriften nur aus den Asset-Pfaden der beiden Oberflächen, API-Aufrufe nur an
+# <App>/api/. Dazu die cookielose Reichweitenmessung von raum5.tech, die der äußere Proxy vor </head>
+# einfügt: Skript <Origin>/u/script.js, Meldungen an <Origin>/u/api/send. Ohne gültige PUBLIC_BASE_URL
+# gilt wie bisher 'self' (lokale Entwicklung).
+
+inbound_csp() {
+    _path="${BASE_PATH:-/}"
+    case "$_path" in /*) ;; *) _path="/$_path" ;; esac
+    case "$_path" in */) ;; *) _path="$_path/" ;; esac
+    case "$_path" in
+        *[!A-Za-z0-9/._~-]* | *//* | *..*) _path="" ;;
+    esac
+    _origin=$(printf '%s\n' "${PUBLIC_BASE_URL:-}" \
+        | sed -n 's#^\(https\{0,1\}://[A-Za-z0-9.-]\{1,253\}\(:[0-9]\{1,5\}\)\{0,1\}\)\(/[A-Za-z0-9/._~-]*\)\{0,1\}$#\1#p')
+    _url_path=$(printf '%s\n' "${PUBLIC_BASE_URL:-}" | sed -n 's#^https\{0,1\}://[^/]*\(/.*\)\{0,1\}$#\1#p')
+    case "$_url_path" in */) ;; *) _url_path="$_url_path/" ;; esac
+
+    if [ -z "$_origin" ] || [ -z "$_path" ]; then
+        echo "csp.envsh: PUBLIC_BASE_URL fehlt oder ist ungültig, CSP mit 'self'" >&2
+        _scripts="'self'"
+        _styles="'self'"
+        _fonts="'self'"
+        _connect="'self'"
+    else
+        if [ "$_url_path" != "$_path" ]; then
+            echo "csp.envsh: Pfad von PUBLIC_BASE_URL ($_url_path) passt nicht zu BASE_PATH ($_path)" >&2
+        fi
+        _app="$_origin$_path"
+        _assets="${_app}assets/ ${_app}ziel/assets/"
+        _scripts="$_assets $_origin/u/script.js"
+        _styles="$_assets ${_app}legal.css"
+        _fonts="$_assets"
+        _connect="${_app}api/ $_origin/u/api/send"
+    fi
+    CSP_POLICY="default-src 'self'; script-src $_scripts; style-src $_styles; font-src $_fonts; img-src 'self' data:; connect-src $_connect; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    export CSP_POLICY
+    unset _path _origin _url_path _app _assets _scripts _styles _fonts _connect
+}
+
+inbound_csp
+unset -f inbound_csp

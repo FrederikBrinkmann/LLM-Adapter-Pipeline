@@ -53,8 +53,23 @@ CORS-Freigaben sind nicht nötig, weil Oberfläche und API denselben Ursprung ha
 - **Client-IP:** `TRUSTED_PROXY` ist die Adresse oder das Netz (CIDR), aus dem der Reverse Proxy den
   Container erreicht. Nur von dort übernimmt nginx `X-Forwarded-For` und `X-Forwarded-Proto` und reicht
   genau eine geprüfte Adresse an das Backend weiter.
-- **Sicherheits-Header** setzt der Container selbst (CSP ohne Inline-Skripte, `frame-ancestors 'none'`,
-  `X-Content-Type-Options`, `Referrer-Policy`). HSTS gehört zum TLS-Proxy.
+- **Sicherheits-Header** setzt der Container selbst (CSP, `frame-ancestors 'none'`,
+  `X-Content-Type-Options`, `Referrer-Policy`, auf `/einladung` `no-referrer`). HSTS gehört zum TLS-Proxy;
+  eine eigene CSP sollte der Proxy nicht zusätzlich setzen (Browser wenden dann beide an).
+- **Content-Security-Policy:** Beim Start berechnet `csp.envsh` (im Image unter
+  `/docker-entrypoint.d/18-inbound-csp.envsh`) sie aus `PUBLIC_BASE_URL` (Compose übergibt
+  `LLM_PIPELINE_PUBLIC_BASE_URL`) und dem `BASE_PATH` aus dem Build. Skripte, Styles und Schriften kommen
+  dann nur aus `<App>/assets/`, `<App>/ziel/assets/` (Styles auch `<App>/legal.css`), API-Aufrufe nur an
+  `<App>/api/`. Erlaubt ist außerdem die Reichweitenmessung, die der nginx von raum5.tech vor `</head>`
+  einfügt: `<Origin>/u/script.js` (script-src) und `<Origin>/u/api/send` (connect-src). Ohne gültige
+  `PUBLIC_BASE_URL` gilt `'self'`. Die Oberfläche funktioniert nur unter genau dieser Adresse, lokal also
+  unter `http://localhost:5173` (nicht `127.0.0.1`), wie es auch die Origin-Prüfung des Backends verlangt.
+- **Zwischenspeichern:** HTML (`index.html`, Rechtstexte) mit `Cache-Control: no-store`, die Dateien unter
+  `assets/` (Hash im Namen) ein Jahr `immutable`.
+- **Weitergeleitete Header:** An das Backend gehen nur die geprüfte Client-IP und das Protokoll;
+  `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Prefix`, `Forwarded` und `X-Real-IP` werden geleert.
+- **Image:** `nginxinc/nginx-unprivileged:stable-alpine` (uid 101, Port 5173). Für Sicherheitsupdates
+  regelmäßig mit `docker compose build --pull frontend` neu bauen.
 
 Der Port lässt sich mit `ADMIN_PORT` in der `.env` ändern.
 
@@ -180,6 +195,7 @@ Die Fristen stehen auch in den Datenschutzhinweisen und Nutzungsbedingungen (`fr
 |---|---|---|
 | `BASE_PATH` | `frontend` (Build-Argument) | `/inbound/app/` |
 | `TRUSTED_PROXY` | `frontend` | Adresse oder CIDR des nginx von raum5.tech, wie der Container ihn sieht |
+| `PUBLIC_BASE_URL` | `frontend` | öffentliche Adresse für die CSP; Compose setzt `LLM_PIPELINE_PUBLIC_BASE_URL` ein |
 | `DEMO_TARGET_TOKEN` | `ticket_service` | Token für alle Anfragen außer `/health` |
 | `DEMO_TARGET_RETENTION_DAYS` | `ticket_service` | Datensätze löschen nach (Standard `30`) |
 | `DEMO_TARGET_MAX_RECORDS` | `ticket_service` | Datensätze je Mandant (Standard `500`), die ältesten fallen weg |

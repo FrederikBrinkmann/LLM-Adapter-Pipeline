@@ -118,9 +118,8 @@ def test_nginx_serves_legal_pages_without_backend():
 
 def test_security_headers():
     conf = HEADERS.read_text()
-    csp = re.search(r'Content-Security-Policy "([^"]+)"', conf).group(1)
-    assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
-    assert "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
+    # Die CSP selbst prüft tests/test_frontend_container.py (csp.envsh)
+    assert "Content-Security-Policy $content_security_policy" in conf
     assert "X-Content-Type-Options" in conf and "Referrer-Policy" in conf
 
 

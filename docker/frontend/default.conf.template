@@ -1,4 +1,5 @@
-# Wird beim Start per envsubst gefüllt (nur ${TRUSTED_PROXY}); nginx-Variablen bleiben unberührt.
+# Wird beim Start per envsubst gefüllt (${TRUSTED_PROXY} und ${CSP_POLICY} aus csp.envsh);
+# nginx-Variablen bleiben unberührt.
 
 # Nur der vorgeschaltete Reverse-Proxy darf Client-IP und Protokoll mitteilen
 geo $realip_remote_addr $from_trusted_proxy {
@@ -13,6 +14,11 @@ map $http_x_forwarded_proto $claimed_proto {
 map $from_trusted_proxy $forwarded_proto {
     1       $claimed_proto;
     default $scheme;
+}
+
+# Content-Security-Policy, beim Start aus PUBLIC_BASE_URL und BASE_PATH berechnet (csp.envsh)
+map $scheme $content_security_policy {
+    default "${CSP_POLICY}";
 }
 
 # Einladungsseite ohne Referer (das Token steht im Fragment, alte Links hatten es im Pfad)
@@ -59,24 +65,30 @@ server {
         proxy_set_header X-Forwarded-Proto $forwarded_proto;
         proxy_set_header X-Real-IP "";
         proxy_set_header Forwarded "";
+        # Was der Client sonst noch über Host, Port und Pfad behauptet, erreicht das Backend nicht
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Port "";
+        proxy_set_header X-Forwarded-Prefix "";
         proxy_read_timeout 180s;
         proxy_redirect off;
         include /etc/nginx/snippets/security-headers.conf;
         add_header Cache-Control "no-store" always;
     }
 
+    # HTML nie zwischenspeichern (no-store), Assets mit Hash im Namen dagegen dauerhaft (immutable)
+
     # Rechtstexte: statisch, ohne Anmeldung erreichbar
     location = /datenschutz {
         default_type text/html;
         try_files /datenschutz.html =404;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Cache-Control "no-cache" always;
+        add_header Cache-Control "no-store" always;
     }
     location = /agb {
         default_type text/html;
         try_files /agb.html =404;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Cache-Control "no-cache" always;
+        add_header Cache-Control "no-store" always;
     }
 
     # Demo-Zielsystem
@@ -87,12 +99,12 @@ server {
     location = /ziel {
         try_files /ziel/index.html =404;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Cache-Control "no-cache" always;
+        add_header Cache-Control "no-store" always;
     }
     location /ziel/ {
         try_files $uri /ziel/index.html;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Cache-Control "no-cache" always;
+        add_header Cache-Control "no-store" always;
     }
 
     # Admin
@@ -103,7 +115,7 @@ server {
     location / {
         try_files $uri /index.html;
         include /etc/nginx/snippets/security-headers.conf;
-        add_header Cache-Control "no-cache" always;
+        add_header Cache-Control "no-store" always;
     }
 
     gzip on;

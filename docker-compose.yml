@@ -135,6 +135,8 @@ services:
         BASE_PATH: ${BASE_PATH:-/}
     environment:
       TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1/32}
+      # Origin und Pfad für die Content-Security-Policy; wie beim Backend
+      PUBLIC_BASE_URL: ${LLM_PIPELINE_PUBLIC_BASE_URL:-http://localhost:5173}
     ports: ["${ADMIN_PORT:-5173}:5173"]
     depends_on: [backend]
     networks: [internal, public]
