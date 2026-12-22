@@ -26,6 +26,9 @@ from .test_api import _created_record, _ingest, run_worker_until_idle
 CONTRACT = Path(__file__).resolve().parents[1] / "frontend" / "src" / "test" / "contract.json"
 DEMO = "http://demo-target.test"
 FIXED_TIME = "2026-12-20T09:30:00+00:00"
+# Platzhalter statt echter Schlüssel und Einladungstoken
+SAMPLE_KEY = "ilab_BEISPIEL_nur_fuer_tests_0000000000"
+SAMPLE_LINK = "http://testserver/einladung#BEISPIEL-TOKEN"
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
 # Inhalt frei gestaltbar (Konfiguration, Zähler je Status, Felder je Kategorie): nur der Typ zählt
 OPAQUE = {"config", "settings", "details", "by_status", "by_category", "fields", "payload", "request_payload",
@@ -33,17 +36,13 @@ OPAQUE = {"config", "settings", "details", "by_status", "by_category", "fields",
 
 
 def _normalize(value: Any, key: str = "") -> Any:
-    """Feste Zeiten, Platzhalter statt Schlüssel und Tokens: die Datei bleibt stabil und ohne Geheimnisse."""
+    """Feste Zeiten und Idempotenzschlüssel: die Datei bleibt stabil."""
     if isinstance(value, dict):
         return {k: _normalize(v, k) for k, v in value.items()}
     if isinstance(value, list):
         return [_normalize(v, key) for v in value]
     if isinstance(value, str):
-        if key == "key":
-            return "ilab_BEISPIEL_nur_fuer_tests_0000000000"
-        if key in ("link", "invite_link"):
-            return "http://testserver/einladung#BEISPIEL-TOKEN"
-        if key in ("idempotency_key",):
+        if key == "idempotency_key":
             return "ilab-BEISPIEL"
         if ISO.match(value):
             return FIXED_TIME
@@ -112,13 +111,14 @@ def _collect(client) -> dict[str, Any]:
     out["GET /jobs/{id}"] = get(f"/jobs/{delivered}")
     out["GET /connectors"] = get("/connectors")
 
-    out["POST /api-keys"] = send("POST", "/api-keys", {"name": "Mailserver"})
+    out["POST /api-keys"] = {**send("POST", "/api-keys", {"name": "Mailserver"}), "key": SAMPLE_KEY}
     revoked = send("POST", "/api-keys", {"name": "Altes System"})
     send("DELETE", f"/api-keys/{revoked['id']}")
     out["GET /api-keys"] = get("/api-keys")
 
     out["GET /members"] = get("/members")
-    out["POST /invites"] = send("POST", "/invites", {"email": "pruefer@example.org", "role": "reviewer"})
+    out["POST /invites"] = {**send("POST", "/invites", {"email": "pruefer@example.org", "role": "reviewer"}),
+                            "link": SAMPLE_LINK}
     out["GET /invites"] = get("/invites")
     out["GET /tenant/limits"] = get("/tenant/limits")
     out["DELETE /demo-target/records"] = send("DELETE", "/demo-target/records?tenant=demo")
