@@ -87,6 +87,10 @@ Ein guter Ablauf für eine Vorführung:
      Versionen bleiben lesbar, auch wenn sie darüber liegen.
 4. **Mail-Eingang**: ein IMAP-**Postfach** pro Use-Case oder ein **API-Key** für `POST /ingest`.
 5. **Mitglieder** einladen. *Admins* richten ein, *Prüfer* arbeiten die Warteschlange ab.
+6. **Nachfragen**: Fehlen Pflichtfelder, entwirft die App eine Rückfrage. Sie geht nur an den Absender des
+   Vorgangs (ein anderer Empfänger wird abgelehnt), höchstens `LLM_PIPELINE_RATE_LIMIT_FOLLOWUPS_PER_MINUTE`
+   je Mandant und Minute; das Protokoll hält nur Prüfsumme und Länge des Texts fest. Ohne SMTP-Zugang
+   (`LLM_PIPELINE_SMTP_*`) gibt es keinen Versand.
 
 Sonderwünsche, die das Formular nicht abdeckt, gehen über die JSON-Ansicht des Use-Case-Editors. Für
 eine neue Art von Zielsystem kommt ein Typ in `backend/app/connectors/` dazu. Die Pipeline bleibt dabei

@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     rate_limit_dry_run_per_minute: int = 30
     rate_limit_render_mapping_per_minute: int = 120
     rate_limit_config_saves_per_minute: int = 20
+    rate_limit_followups_per_minute: int = 5
     max_use_case_versions: int = Field(
         default=50, description="Versionen je Use-Case; ältere ohne Vorgänge werden beim Speichern gelöscht"
     )

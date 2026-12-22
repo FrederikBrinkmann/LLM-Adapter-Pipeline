@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import smtplib
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
+from .. import ratelimit
 from ..audit import audit_principal
 from ..config import settings
 from ..db import Tenant
@@ -38,9 +40,17 @@ class FollowupDraft(BaseModel):
 
 
 class FollowupSend(BaseModel):
-    recipient_email: str = Field(min_length=3)
-    subject: str = Field(min_length=1)
-    body: str = Field(min_length=1)
+    # Empfänger ist immer der Absender des Vorgangs; das Feld dient nur der Kontrolle
+    recipient_email: str | None = Field(default=None, max_length=254)
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=20_000)
+
+    @field_validator("subject")
+    @classmethod
+    def _one_line(cls, value: str) -> str:
+        if any(c in value for c in "\r\n\x00"):
+            raise ValueError("Der Betreff muss eine Zeile sein")
+        return value
 
 
 def _sender(tenant: Tenant, config_sender: str) -> tuple[str, str]:
@@ -116,14 +126,21 @@ def _send_smtp(message: EmailMessage) -> None:
 @router.post("/{job_id}/followup/send", summary="Nachfrage-Mail senden (im selben Mail-Thread)")
 async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, session: DbSession) -> dict:
     job = get_job_for(session, principal.tenant_id, job_id)
+    recipient = (job.sender_email or "").strip()
+    if not recipient or "@" not in recipient or any(c in recipient for c in "\r\n,;<>"):
+        raise HTTPException(409, {"code": "no_sender", "message": "Der Vorgang hat keine Absenderadresse"})
+    if body.recipient_email and body.recipient_email.strip().lower() != recipient.lower():
+        raise HTTPException(422, {"code": "recipient_mismatch",
+                                  "message": "Nachfragen gehen nur an den Absender des Vorgangs"})
     if not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.smtp_from_email):
         raise HTTPException(503, "SMTP ist nicht eingerichtet (LLM_PIPELINE_SMTP_*)")
+    ratelimit.hit("followup-send", f"tenant:{principal.tenant_id}", settings.rate_limit_followups_per_minute)
     config = load_config(session, job.use_case_id, job.use_case_version)
     tenant = session.get(Tenant, job.tenant_id)
     sender_name, _ = _sender(tenant, config.sender_name)
     message = EmailMessage()
     message["From"] = formataddr((sender_name, settings.smtp_from_email))
-    message["To"] = body.recipient_email
+    message["To"] = recipient
     message["Subject"] = body.subject
     message["Message-ID"] = make_msgid(domain=settings.smtp_from_email.split("@")[-1])
     if job.message_id:
@@ -138,6 +155,8 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
     except (smtplib.SMTPException, OSError) as exc:
         logger.warning("Versand der Nachfrage fehlgeschlagen (%s)", type(exc).__name__)
         raise HTTPException(502, "Versand fehlgeschlagen") from exc
+    # Kein Mail-Text im Protokoll: nur Prüfsumme und Länge
     audit_principal(session, principal, "followup.sent", target_type="job", target_id=job.id,
-                    details={"recipient": body.recipient_email})
+                    details={"body_sha256": hashlib.sha256(body.body.encode()).hexdigest(),
+                             "body_chars": len(body.body)})
     return {"ok": True, "message_id": message["Message-ID"]}

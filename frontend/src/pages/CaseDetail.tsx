@@ -63,7 +63,7 @@ export default function CaseDetail() {
   };
   const sendDraft = async () => {
     if (!draft) return;
-    if (await action.run(() => post(`/jobs/${job.id}/followup/send`, { recipient_email: draft.recipient_email ?? "", subject: draft.subject, body: draft.body }))) setSent(true);
+    if (await action.run(() => post(`/jobs/${job.id}/followup/send`, { recipient_email: draft.recipient_email, subject: draft.subject, body: draft.body }))) setSent(true);
   };
   const retry = async (path: string) => { await action.run(() => post(path)); await reload(); };
 
@@ -155,9 +155,9 @@ export default function CaseDetail() {
       {draft && (
         <Modal title="Nachfrage an den Absender" onClose={() => setDraft(null)} wide>
           <p className="small muted">Entwurf aus {draft.generated_by === "template" ? "der Vorlage" : "dem Sprachmodell"}. Die Mail geht erst raus, wenn du auf „Senden“ klickst.</p>
-          <label className="field">An<input value={draft.recipient_email ?? ""} onChange={(e) => setDraft({ ...draft, recipient_email: e.target.value })} /></label>
-          <label className="field">Betreff<input value={draft.subject} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>
-          <label className="field">Text<textarea rows={12} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
+          <label className="field">An (Absender des Vorgangs)<input value={draft.recipient_email ?? "keine Absenderadresse"} readOnly /></label>
+          <label className="field">Betreff<input value={draft.subject} maxLength={200} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>
+          <label className="field">Text<textarea rows={12} value={draft.body} maxLength={20000} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
           <Alert>{action.error}</Alert>
           {sent ? <Alert kind="ok">Gesendet.</Alert> : <div className="row end"><button className="btn" onClick={() => void sendDraft()} disabled={action.busy || !draft.recipient_email}>Senden</button></div>}
         </Modal>

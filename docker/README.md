@@ -154,6 +154,7 @@ Optional, mit sinnvollen Standardwerten:
 | `LLM_PIPELINE_RATE_LIMIT_DRY_RUN_PER_MINUTE` | `30` | Testläufe je Benutzer |
 | `LLM_PIPELINE_RATE_LIMIT_RENDER_MAPPING_PER_MINUTE` | `120` | Mapping-Vorschauen je Benutzer |
 | `LLM_PIPELINE_RATE_LIMIT_CONFIG_SAVES_PER_MINUTE` | `20` | neue Use-Cases und gespeicherte Konfigurationen je Mandant |
+| `LLM_PIPELINE_RATE_LIMIT_FOLLOWUPS_PER_MINUTE` | `5` | gesendete Nachfrage-Mails je Mandant (Empfänger ist immer der Absender des Vorgangs) |
 | `LLM_PIPELINE_MAX_USE_CASE_VERSIONS` | `50` | Versionen je Use-Case; ältere ohne Vorgänge werden beim Speichern gelöscht |
 | `LLM_PIPELINE_MAPPING_TIMEOUT_SECONDS` | `3` | Zeitlimit für das Rendern eines Mappings |
 | `LLM_PIPELINE_MAPPING_MEMORY_MB` | `256` | Speichergrenze des Render-Prozesses (über dem Stand nach dem Start) |
