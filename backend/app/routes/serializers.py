@@ -1,7 +1,6 @@
 """Antwortformate der API. Geheimnisse und Passwort-Hashes verlassen den Server nie."""
 from __future__ import annotations
 
-from datetime import timezone
 from typing import Any
 
 from ..config import settings
@@ -18,6 +17,7 @@ from ..db import (
     UseCase,
     UseCaseVersion,
     User,
+    as_utc,
     utcnow,
 )
 from ..security import decrypt_secret_dict
@@ -26,7 +26,7 @@ from ..security import decrypt_secret_dict
 def _dt(value: Any) -> str | None:
     if not value:
         return None
-    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+    return as_utc(value).isoformat()
 
 
 def tenant_out(t: Tenant) -> dict:
@@ -55,9 +55,8 @@ def member_out(m: Membership, u: User) -> dict:
 
 def invite_out(i: Invite) -> dict:
     now = utcnow()
-    expires = i.expires_at if i.expires_at.tzinfo else i.expires_at.replace(tzinfo=timezone.utc)
     status = ("accepted" if i.accepted_at else "revoked" if i.revoked_at else
-              "expired" if expires <= now else "pending")
+              "expired" if as_utc(i.expires_at) <= now else "pending")
     return {"id": i.id, "email": i.email, "role": i.role, "status": status, "created_at": _dt(i.created_at),
             "expires_at": _dt(i.expires_at), "accepted_at": _dt(i.accepted_at), "revoked_at": _dt(i.revoked_at)}
 

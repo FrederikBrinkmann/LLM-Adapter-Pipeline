@@ -233,3 +233,7 @@ node_modules/
 * [0-9].py
 * [0-9].ts
 * [0-9].tsx
+
+# Frontend: Testergebnisse von Playwright
+test-results/
+playwright-report/

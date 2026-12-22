@@ -12,7 +12,7 @@ from .. import monitoring
 from ..audit import audit
 from ..config import settings
 from ..connectors import DeliveryError, deliver
-from ..db import Connector, Delivery, DeliveryStatus, Job, JobStatus, UseCase, utcnow
+from ..db import Connector, Delivery, DeliveryStatus, Job, JobStatus, UseCase, as_utc, utcnow
 from ..llm.base import LLMError
 from ..llm.registry import get_model
 from ..pipeline.analyze import (
@@ -190,10 +190,7 @@ async def process_job(session: Session, job: Job) -> Job:
 def _ms_since(start: datetime | None) -> int:
     if start is None:
         return 0
-    from datetime import timezone
-
-    start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
-    return max(int((utcnow() - start).total_seconds() * 1000), 0)
+    return max(int((utcnow() - as_utc(start)).total_seconds() * 1000), 0)
 
 
 def emit_job_event(job: Job, outcome: str) -> None:
@@ -399,10 +396,6 @@ def reevaluate(session: Session, job: Job, overrides: dict[str, Any], category: 
 def store_reviewed(job: Job, analysis: Analysis) -> None:
     _store_analysis(job, analysis)
     job.updated_at = utcnow()
-
-
-def is_due(value: datetime | None) -> bool:
-    return value is None or value <= utcnow()
 
 
 __all__ = [

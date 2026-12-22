@@ -44,6 +44,8 @@ def _normalize(value: Any, key: str = "") -> Any:
     if isinstance(value, str):
         if key == "idempotency_key":
             return "ilab-BEISPIEL"
+        if key == "prefix" and value.startswith("ilab_"):
+            return "ilab_BEISPL"
         if ISO.match(value):
             return FIXED_TIME
     return value

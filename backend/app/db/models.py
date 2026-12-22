@@ -12,6 +12,11 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def as_utc(value: datetime) -> datetime:
+    """Zeitpunkt mit Zeitzone. SQLite liefert Zeiten ohne Zeitzone zurück; gespeichert wird immer UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
 class Role(str, Enum):
     SUPERADMIN = "superadmin"
     ADMIN = "admin"
@@ -327,5 +332,6 @@ __all__ = [
     "UseCase",
     "UseCaseVersion",
     "User",
+    "as_utc",
     "utcnow",
 ]

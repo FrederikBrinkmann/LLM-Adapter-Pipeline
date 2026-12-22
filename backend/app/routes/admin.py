@@ -15,14 +15,12 @@ from ..deps import AdminPrincipal, DbSession, PasswordMode, SuperadminPrincipal
 from ..security import generate_api_key, hash_password
 from ..services.limits import enforce, limits_overview
 from ..services.tenants import clear_demo_records, delete_tenant, new_namespace, revoke_sessions
-from .members import create_invite
+from .members import EMAIL_PATTERN, create_invite
 from .serializers import api_key_out, tenant_out, user_out
 
 router = APIRouter(tags=["admin"])
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
-# Auch interne Domains wie firma.local zulassen (On-Premises)
-EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
 
 # Mandanten ------------------------------------------------------------------------------

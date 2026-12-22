@@ -24,8 +24,6 @@ class LLMAdapter:
     LLM_PIPELINE_LLM_FALLBACK_TO_MOCK fällt die Demo bei Fehlern auf Aufnahmen zurück.
     """
 
-    supports_streaming = False
-
     def __init__(self, config: ModelConfig) -> None:
         if not supports_provider(config.provider):
             raise LLMError(f"Provider '{config.provider}' wird nicht unterstützt")

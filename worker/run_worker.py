@@ -14,7 +14,6 @@ import logging
 import signal
 import sys
 import time
-from datetime import timezone
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -31,6 +30,7 @@ from backend.app.db import (  # noqa: E402
     DeliveryStatus,
     Job,
     JobStatus,
+    as_utc,
     get_session,
     init_db,
     utcnow,
@@ -77,7 +77,7 @@ def queue_stats() -> tuple[int, int]:
             select(func.count(), func.min(Delivery.created_at)).where(Delivery.status == DeliveryStatus.PENDING)
         ).one()
     pending = int(jobs[0] or 0) + int(deliveries[0] or 0)
-    oldest = [v if v.tzinfo else v.replace(tzinfo=timezone.utc) for v in (jobs[1], deliveries[1]) if v is not None]
+    oldest = [as_utc(v) for v in (jobs[1], deliveries[1]) if v is not None]
     oldest_s = int((utcnow() - min(oldest)).total_seconds()) if oldest else 0
     return pending, max(oldest_s, 0)
 

@@ -41,12 +41,6 @@ def _make_engine(url: str) -> Engine:
 engine = _make_engine(settings.database_url)
 
 
-def set_engine(new_engine: Engine) -> None:
-    """Für Tests: andere Datenbank verwenden."""
-    global engine
-    engine = new_engine
-
-
 def create_all() -> None:
     SQLModel.metadata.create_all(engine)
 
@@ -68,4 +62,4 @@ def session_dependency() -> Iterator[Session]:
         yield session
 
 
-__all__ = ["create_all", "engine", "get_session", "init_db", "session_dependency", "set_engine"]
+__all__ = ["create_all", "engine", "get_session", "init_db", "session_dependency"]

@@ -16,6 +16,7 @@ from .models import (
     UseCase,
     UseCaseVersion,
     User,
+    as_utc,
     utcnow,
 )
 from .session import create_all, get_session, init_db, session_dependency
@@ -38,6 +39,7 @@ __all__ = [
     "UseCase",
     "UseCaseVersion",
     "User",
+    "as_utc",
     "create_all",
     "get_session",
     "init_db",

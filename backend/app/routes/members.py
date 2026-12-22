@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from .. import monitoring, ratelimit
 from ..audit import audit_principal
 from ..config import settings
-from ..db import Invite, Membership, Role, Tenant, User, utcnow
+from ..db import Invite, Membership, Role, Tenant, User, as_utc, utcnow
 from ..deps import AdminPrincipal, DbSession, UserPrincipal
 from ..security import hash_token
 from ..services.limits import enforce
@@ -20,6 +20,7 @@ from .serializers import invite_out, member_out
 
 router = APIRouter(tags=["members"])
 
+# Auch interne Domains wie firma.local zulassen (On-Premises)
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 ASSIGNABLE = (Role.ADMIN, Role.REVIEWER)
 
@@ -35,12 +36,6 @@ class InviteCreate(BaseModel):
 
 class InviteToken(BaseModel):
     token: str = Field(min_length=20, max_length=200)
-
-
-def _aware(value):
-    from datetime import timezone
-
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
 def invite_link(token: str) -> str:
@@ -169,7 +164,7 @@ def _find_invite(session: Session, token: str) -> Invite:
         raise HTTPException(410, {"code": "invite_revoked", "message": "Diese Einladung wurde zurückgezogen"})
     if invite.accepted_at is not None:
         raise HTTPException(410, {"code": "invite_used", "message": "Diese Einladung wurde schon angenommen"})
-    if _aware(invite.expires_at) <= utcnow():
+    if as_utc(invite.expires_at) <= utcnow():
         raise HTTPException(410, {"code": "invite_expired", "message": "Diese Einladung ist abgelaufen"})
     return invite
 

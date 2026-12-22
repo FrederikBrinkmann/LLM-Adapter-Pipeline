@@ -49,10 +49,6 @@ def _load_all() -> dict[str, dict[str, Any]]:
     return result
 
 
-def reload_recordings() -> None:
-    _load_all.cache_clear()
-
-
 def find_recording(request: StructuredRequest) -> dict[str, Any] | None:
     ctx = request.context
     if not ctx.get("stage") or ctx.get("email_text") is None:
@@ -141,5 +137,4 @@ __all__ = [
     "normalize_text",
     "recording_key",
     "recording_path",
-    "reload_recordings",
 ]

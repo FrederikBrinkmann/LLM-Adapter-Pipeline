@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func
 from sqlmodel import Session, select
@@ -26,6 +26,7 @@ from ..db import (
     Membership,
     Tenant,
     User,
+    as_utc,
     utcnow,
 )
 from .tenants import clear_demo_records, delete_tenant, delete_user_record
@@ -48,12 +49,6 @@ class RetentionResult:
         return data
 
 
-def _aware(value: datetime | None) -> datetime | None:
-    if value is None:
-        return None
-    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-
-
 def _delete_old_jobs(session: Session, cutoff: datetime) -> int:
     old_jobs = select(Job.id).where(Job.created_at < cutoff)
     count = session.exec(select(func.count()).select_from(Job).where(Job.created_at < cutoff)).one()
@@ -70,8 +65,8 @@ def _inactive_sandboxes(session: Session, cutoff: datetime) -> list[Tenant]:
         logins = session.exec(
             select(User.last_login_at).where(Membership.tenant_id == tenant.id, Membership.user_id == User.id)
         ).all()
-        latest = max((_aware(v) for v in logins if v is not None), default=None)
-        reference = latest or _aware(tenant.created_at)
+        latest = max((as_utc(v) for v in logins if v is not None), default=None)
+        reference = latest or as_utc(tenant.created_at)
         if reference < cutoff:
             result.append(tenant)
     return result
@@ -82,7 +77,7 @@ def _stale_customers(session: Session, cutoff: datetime) -> list[User]:
     users = session.exec(
         select(User).where(User.issuer != None, User.is_superadmin == False, User.id.not_in(members))  # noqa: E711,E712
     ).all()
-    return [u for u in users if (_aware(u.last_login_at) or _aware(u.created_at)) < cutoff]
+    return [u for u in users if as_utc(u.last_login_at or u.created_at) < cutoff]
 
 
 def run_retention(session: Session, now: datetime | None = None, *, clear_target: bool = True) -> RetentionResult:
