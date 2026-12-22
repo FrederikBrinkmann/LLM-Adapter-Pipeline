@@ -153,6 +153,9 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 /* ---------- Formulare ---------- */
 label.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--mute); }
 label.field .hint { font-weight: 400; color: var(--faint); }
+.field-box { display: flex; flex-direction: column; gap: 4px; }
+.field-box > .hint { font-size: 13px; color: var(--faint); }
+.field-error { font-size: 13px; color: var(--err); font-weight: 500; }
 label.check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 input, select, textarea { font: 400 14px var(--font); color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: var(--r1); padding: 8px 10px; width: 100%; }
 input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--te); }

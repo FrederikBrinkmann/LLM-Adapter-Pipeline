@@ -125,16 +125,39 @@ export interface Connector {
   active: boolean; created_at: string; updated_at: string;
 }
 export interface ConnectorTypeInfo { config_schema: Record<string, unknown>; secrets: string[] }
+export type MailProtocol = "imap" | "pop3";
+export type TlsMode = "ssl" | "starttls";
+export type AccessMode = "read_only" | "drafts" | "send_with_approval";
+/** Entspricht mailbox_out im Backend; Passwörter kommen nie zurück, nur ob sie gesetzt sind. */
 export interface Mailbox {
-  id: number; name: string; imap_host: string; imap_port: number; username: string; password_set: boolean;
-  folder: string; use_case_id: number; model_id: string | null; active: boolean; poll_interval_seconds: number;
-  last_polled_at: string | null; last_error: string | null;
+  id: number; name: string; protocol: MailProtocol; host: string; port: number; tls_mode: TlsMode;
+  username: string; password_set: boolean; folder: string; access_mode: AccessMode;
+  drafts_folder: string | null; sent_folder: string | null;
+  smtp_host: string | null; smtp_port: number; smtp_tls_mode: TlsMode; smtp_username: string | null;
+  smtp_password_set: boolean; from_email: string | null; from_name: string | null;
+  initial_sync_days: number; max_messages_per_poll: number; max_message_bytes: number; synced: boolean;
+  use_case_id: number; model_id: string | null; active: boolean; poll_interval_seconds: number;
+  last_polled_at: string | null; last_error: string | null; created_at: string;
 }
+export interface MailboxTest {
+  ok: boolean; error?: string; messages?: number; folders?: string[];
+  drafts_folder?: string | null; sent_folder?: string | null; smtp?: { ok: boolean; error?: string };
+}
+export interface ReplyOptions {
+  mailbox: { id: number; name: string; protocol: MailProtocol; access_mode: AccessMode } | null;
+  recipient_email: string | null; can_draft: boolean; can_save_draft: boolean; can_send: boolean; reason: string | null;
+}
+export interface ReplyDraft { subject: string; body: string; recipient_email: string | null; generated_by: string }
 export interface AuditEntry {
   id: number; tenant_id: number | null; user_id: number | null; actor: string; action: string;
   target_type: string | null; target_id: string | null; details: Record<string, unknown>; created_at: string;
 }
-export interface ModelInfo { model_id: string; display_name: string; provider: string; experimental: boolean; is_default: boolean }
+/** local: eigener Server, eu: EU/EWR, us/cn: Drittland; null: nicht angegeben */
+export type DataLocation = "local" | "eu" | "us" | "cn";
+export interface ModelInfo {
+  model_id: string; display_name: string; provider: string; experimental: boolean; is_default: boolean;
+  data_location: DataLocation | null; third_country: boolean;
+}
 export interface JobPage { items: JobSummary[]; has_more: boolean }
 
 // --- Sitzung ---

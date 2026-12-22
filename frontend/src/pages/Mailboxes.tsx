@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from "react";
-import { formatDate, get, patch, post, type Mailbox, type ModelInfo, type UseCase } from "../api";
+import { cloneElement, useId, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import {
+  del, formatDate, get, patch, post,
+  type Mailbox, type MailboxTest, type MailProtocol, type ModelInfo, type UseCase,
+} from "../api";
 import { Alert, Empty, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
-
-interface TestResult {
-  ok: boolean;
-  messages?: number;
-  error?: string;
-}
+import {
+  ACCESS_MODE_LABEL, ACCESS_MODES, PRESETS, PROTOCOL_LABEL, TLS_LABEL,
+  locationLabel, locationWarning, validateMailbox,
+  type FormErrors, type MailboxForm,
+} from "../mail";
 
 interface Loaded {
   mailboxes: Mailbox[];
@@ -23,73 +25,81 @@ async function loadAll(): Promise<Loaded> {
   return { mailboxes, useCases, models };
 }
 
-interface Form {
-  name: string;
-  imapHost: string;
-  imapPort: string;
-  username: string;
-  password: string;
-  folder: string;
-  useCaseId: string;
-  modelId: string;
-  pollInterval: string;
-  active: boolean;
-}
+const MB = 1_000_000;
 
-function formFrom(m: Mailbox | null, useCases: UseCase[]): Form {
+function formFrom(m: Mailbox | null, useCases: UseCase[]): MailboxForm {
   const defaultUseCase = useCases.find((u) => u.active) ?? useCases[0];
   return {
     name: m?.name ?? "",
-    imapHost: m?.imap_host ?? "",
-    imapPort: String(m?.imap_port ?? 993),
+    protocol: m?.protocol ?? "imap",
+    host: m?.host ?? "",
+    port: String(m?.port ?? 993),
+    tlsMode: m?.tls_mode ?? "ssl",
     username: m?.username ?? "",
-    password: "",
+    password: "", // nie vorbelegt: das Backend liefert kein Passwort
     folder: m?.folder ?? "INBOX",
+    accessMode: m?.access_mode ?? "read_only",
+    draftsFolder: m?.drafts_folder ?? "",
+    sentFolder: m?.sent_folder ?? "",
+    smtpHost: m?.smtp_host ?? "",
+    smtpPort: String(m?.smtp_port ?? 465),
+    smtpTlsMode: m?.smtp_tls_mode ?? "ssl",
+    smtpSameLogin: !m || (!m.smtp_username && !m.smtp_password_set),
+    smtpUsername: m?.smtp_username ?? "",
+    smtpPassword: "",
+    fromEmail: m?.from_email ?? "",
+    fromName: m?.from_name ?? "",
+    initialSyncDays: String(m?.initial_sync_days ?? 7),
+    maxMessages: String(m?.max_messages_per_poll ?? 50),
+    maxMegabytes: String(Math.max(1, Math.round((m?.max_message_bytes ?? 10 * MB) / MB))),
+    pollInterval: String(m?.poll_interval_seconds ?? 60),
     useCaseId: String(m?.use_case_id ?? defaultUseCase?.id ?? ""),
     modelId: m?.model_id ?? "",
-    pollInterval: String(m?.poll_interval_seconds ?? 60),
     active: m?.active ?? true,
   };
 }
 
 export default function Mailboxes() {
   const load = useLoad(loadAll, []);
-  const testRun = useAction();
+  const action = useAction();
   const [editing, setEditing] = useState<Mailbox | "new" | null>(null);
-  const [testing, setTesting] = useState<{ name: string; result: TestResult } | null>(null);
+  const [testing, setTesting] = useState<{ mailbox: Mailbox; result: MailboxTest } | null>(null);
 
   const useCaseName = (id: number) => load.data?.useCases.find((u) => u.id === id)?.name ?? `#${id}`;
 
   const runTest = async (m: Mailbox) => {
-    const result = await testRun.run(() => post<TestResult>(`/mailboxes/${m.id}/test`, {}));
-    if (result) setTesting({ name: m.name, result });
+    const result = await action.run(() => post<MailboxTest>(`/mailboxes/${m.id}/test`, {}));
+    if (result) setTesting({ mailbox: m, result });
+  };
+  const remove = async (m: Mailbox) => {
+    if (!window.confirm(`Postfach „${m.name}“ löschen? Die Vorgänge daraus bleiben erhalten; im Postfach selbst ändert sich nichts.`)) return;
+    if ((await action.run(() => del(`/mailboxes/${m.id}`))) !== undefined) load.reload();
   };
 
   return (
     <>
       <PageHead
         title="Postfächer"
-        sub="IMAP-Postfächer, aus denen neue Mails abgeholt werden. Jedes Postfach gehört zu einem Use-Case."
+        sub="Mail-Konten (IMAP oder POP3), aus denen neue Mails abgeholt werden. Jedes Postfach gehört zu einem Use-Case."
       >
         <button className="btn" disabled={!load.data} onClick={() => setEditing("new")}>Neues Postfach</button>
       </PageHead>
 
       <Alert>{load.error}</Alert>
-      <Alert>{testRun.error}</Alert>
+      <Alert>{action.error}</Alert>
       {load.loading && !load.data && <Loading />}
-      {load.data && load.data.mailboxes.length === 0 && <div className="card"><Empty title="Noch kein Postfach">Verbinde ein IMAP-Postfach, dann werden neue Mails von allein ausgewertet.</Empty></div>}
+      {load.data && load.data.mailboxes.length === 0 && <div className="card"><Empty title="Noch kein Postfach">Verbinde ein Postfach, dann werden neue Mails von allein ausgewertet. Zu Beginn nur lesend.</Empty></div>}
 
       {load.data && load.data.mailboxes.length > 0 && (
-        <div className="card flat">
+        <div className="card flat overflow">
           <table>
             <thead>
               <tr>
                 <th>Name</th>
                 <th>Server</th>
                 <th>Benutzer</th>
-                <th>Ordner</th>
+                <th>Zugriff</th>
                 <th>Use-Case</th>
-                <th>Intervall (s)</th>
                 <th>Zuletzt abgerufen</th>
                 <th>Status</th>
                 <th>Aktiv</th>
@@ -100,11 +110,10 @@ export default function Mailboxes() {
               {load.data.mailboxes.map((m) => (
                 <tr key={m.id}>
                   <td><b>{m.name}</b></td>
-                  <td className="small">{m.imap_host}:{m.imap_port}</td>
+                  <td className="small">{PROTOCOL_LABEL[m.protocol]} {m.host}:{m.port}{m.protocol === "imap" ? `, ${m.folder}` : ""}</td>
                   <td className="small">{m.username}</td>
-                  <td className="small">{m.folder}</td>
+                  <td><span className={`badge ${m.access_mode === "read_only" ? "" : m.access_mode === "drafts" ? "te" : "warn"}`}>{ACCESS_MODE_LABEL[m.access_mode]}</span></td>
                   <td className="small">{useCaseName(m.use_case_id)}</td>
-                  <td className="small">{m.poll_interval_seconds}</td>
                   <td className="small">{formatDate(m.last_polled_at)}</td>
                   <td>
                     {m.last_error ? (
@@ -114,14 +123,14 @@ export default function Mailboxes() {
                     ) : (
                       <span className="faint">–</span>
                     )}
+                    {m.last_error && <div className="small muted">{m.last_error}</div>}
                   </td>
                   <td><span className={`badge ${m.active ? "ok" : ""}`}>{m.active ? "Ja" : "Nein"}</span></td>
                   <td>
                     <div className="row">
-                      <button className="btn ghost small" disabled={testRun.busy} onClick={() => void runTest(m)}>
-                        Verbindung testen
-                      </button>
+                      <button className="btn ghost small" disabled={action.busy} onClick={() => void runTest(m)}>Verbindung testen</button>
                       <button className="btn ghost small" onClick={() => setEditing(m)}>Bearbeiten</button>
+                      <button className="btn danger small" disabled={action.busy} onClick={() => void remove(m)}>Löschen</button>
                     </div>
                   </td>
                 </tr>
@@ -133,7 +142,7 @@ export default function Mailboxes() {
 
       {editing && load.data && (
         <Modal wide title={editing === "new" ? "Neues Postfach" : "Postfach bearbeiten"} onClose={() => setEditing(null)}>
-          <MailboxForm
+          <MailboxEditor
             mailbox={editing === "new" ? null : editing}
             useCases={load.data.useCases}
             models={load.data.models}
@@ -147,145 +156,307 @@ export default function Mailboxes() {
       )}
 
       {testing && (
-        <Modal title={`Verbindung: ${testing.name}`} onClose={() => setTesting(null)}>
-          {testing.result.ok ? (
-            <Alert kind="ok">
-              Anmeldung erfolgreich. Der Ordner enthält {testing.result.messages ?? 0} Nachrichten.
-            </Alert>
-          ) : (
-            <Alert>{`Verbindung fehlgeschlagen: ${testing.result.error ?? "unbekannter Fehler"}`}</Alert>
-          )}
+        <Modal title={`Verbindung: ${testing.mailbox.name}`} onClose={() => setTesting(null)}>
+          <TestResult mailbox={testing.mailbox} result={testing.result} />
         </Modal>
       )}
     </>
   );
 }
 
-function MailboxForm({ mailbox, useCases, models, onDone, onCancel }: {
+function TestResult({ mailbox, result }: { mailbox: Mailbox; result: MailboxTest }) {
+  if (!result.ok) return <Alert>{`Verbindung fehlgeschlagen: ${result.error ?? "unbekannter Fehler"}`}</Alert>;
+  const imap = mailbox.protocol === "imap";
+  return (
+    <div className="stack">
+      <Alert kind="ok">
+        {`Anmeldung erfolgreich, nur lesend geprüft. ${imap ? `Der Ordner „${mailbox.folder}“` : "Das Postfach"} enthält ${result.messages ?? 0} Nachrichten.`}
+      </Alert>
+      {imap && (
+        <dl className="kv small">
+          <dt>Entwurfsordner</dt><dd>{result.drafts_folder ?? "nicht gefunden"}</dd>
+          <dt>Gesendet-Ordner</dt><dd>{result.sent_folder ?? "nicht gefunden"}</dd>
+        </dl>
+      )}
+      {imap && mailbox.access_mode !== "read_only" && !result.drafts_folder && (
+        <Alert kind="warn">Kein Entwurfsordner erkannt. Trage den Namen unter „Ordner für Entwürfe“ ein.</Alert>
+      )}
+      {result.smtp && (result.smtp.ok
+        ? <Alert kind="ok">SMTP-Anmeldung erfolgreich (nichts gesendet).</Alert>
+        : <Alert>{`SMTP: ${result.smtp.error ?? "fehlgeschlagen"}`}</Alert>)}
+      {!!result.folders?.length && (
+        <details className="small">
+          <summary>Ordner im Postfach ({result.folders.length})</summary>
+          <ul>{result.folders.map((f) => <li key={f}>{f}</li>)}</ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** Feld mit Beschriftung; Hinweis und Fehler hängen über aria-describedby am Eingabefeld, nicht am Namen. */
+function Field({ label, error, hint, children }: { label: string; error?: string; hint?: ReactNode; children: ReactElement }) {
+  const id = useId();
+  const described = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className="field-box">
+      <label className="field">
+        {label}
+        {cloneElement(children, { "aria-describedby": described, "aria-invalid": error ? true : undefined })}
+      </label>
+      {hint && <span id={`${id}-hint`} className="hint">{hint}</span>}
+      {error && <span id={`${id}-error`} className="field-error" role="alert">{error}</span>}
+    </div>
+  );
+}
+
+function MailboxEditor({ mailbox, useCases, models, onDone, onCancel }: {
   mailbox: Mailbox | null;
   useCases: UseCase[];
   models: ModelInfo[];
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const [form, setForm] = useState<Form>(() => formFrom(mailbox, useCases));
+  const [form, setForm] = useState<MailboxForm>(() => formFrom(mailbox, useCases));
+  const [preset, setPreset] = useState("");
+  const [errors, setErrors] = useState<FormErrors>({});
   const save = useAction();
-  const hasPassword = !!mailbox?.password_set;
+  const set = (next: Partial<MailboxForm>) => setForm((f) => ({ ...f, ...next }));
+  const chosenPreset = PRESETS.find((p) => p.key === preset);
 
-  const set = (patchForm: Partial<Form>) => setForm((f) => ({ ...f, ...patchForm }));
+  const applyPreset = (key: string, protocol: MailProtocol = form.protocol) => {
+    setPreset(key);
+    const p = PRESETS.find((x) => x.key === key);
+    if (!p) return;
+    const inbound = protocol === "pop3" ? p.pop3 : p.imap;
+    set({ protocol, host: inbound.host, port: String(inbound.port), tlsMode: inbound.tls,
+          smtpHost: p.smtp.host, smtpPort: String(p.smtp.port), smtpTlsMode: p.smtp.tls });
+  };
+  const setProtocol = (protocol: MailProtocol) => {
+    if (chosenPreset) return applyPreset(chosenPreset.key, protocol);
+    const port = form.port === "993" || form.port === "995" ? (protocol === "pop3" ? "995" : "993") : form.port;
+    set({ protocol, port, accessMode: protocol === "pop3" && form.accessMode === "drafts" ? "read_only" : form.accessMode });
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const body = {
+    const found = validateMailbox(form, mailbox ?? undefined);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    const sending = form.accessMode === "send_with_approval";
+    const body: Record<string, unknown> = {
       name: form.name.trim(),
-      imap_host: form.imapHost.trim(),
-      imap_port: Number(form.imapPort),
+      protocol: form.protocol,
+      host: form.host.trim(),
+      port: Number(form.port),
+      tls_mode: form.tlsMode,
       username: form.username.trim(),
-      folder: form.folder.trim() || "INBOX",
-      use_case_id: Number(form.useCaseId),
-      // Edit: leerer String setzt das Modell zurück auf den Standard (PATCH ignoriert null).
-      model_id: form.modelId || (mailbox ? "" : null),
-      active: form.active,
+      folder: form.protocol === "imap" ? form.folder.trim() : "INBOX",
+      access_mode: form.accessMode,
+      drafts_folder: form.draftsFolder.trim() || null,
+      sent_folder: form.sentFolder.trim() || null,
+      smtp_host: sending ? form.smtpHost.trim() : form.smtpHost.trim() || null,
+      smtp_port: Number(form.smtpPort) || 465,
+      smtp_tls_mode: form.smtpTlsMode,
+      smtp_username: form.smtpSameLogin ? null : form.smtpUsername.trim(),
+      from_email: form.fromEmail.trim() || null,
+      from_name: form.fromName.trim() || null,
+      initial_sync_days: Number(form.initialSyncDays),
+      max_messages_per_poll: Number(form.maxMessages),
+      max_message_bytes: Number(form.maxMegabytes) * MB,
       poll_interval_seconds: Number(form.pollInterval),
+      use_case_id: Number(form.useCaseId),
+      model_id: form.modelId || null,
+      active: form.active,
     };
-    const result = await save.run(() => {
-      if (mailbox) {
-        return patch<Mailbox>(`/mailboxes/${mailbox.id}`, form.password ? { ...body, password: form.password } : body);
-      }
-      return post<Mailbox>("/mailboxes", { ...body, password: form.password });
-    });
+    // Passwörter nur senden, wenn eingegeben; "" beim SMTP-Passwort heißt „wie beim Posteingang“
+    if (form.password) body.password = form.password;
+    if (form.smtpSameLogin) {
+      if (mailbox?.smtp_password_set) body.smtp_password = "";
+    } else if (form.smtpPassword) {
+      body.smtp_password = form.smtpPassword;
+    }
+    const result = await save.run(() => (mailbox ? patch<Mailbox>(`/mailboxes/${mailbox.id}`, body) : post<Mailbox>("/mailboxes", body)));
     if (result) onDone();
   };
 
-  return (
-    <form className="stack" onSubmit={submit}>
-      <label className="field">
-        Name
-        <input value={form.name} minLength={2} required onChange={(e) => set({ name: e.target.value })} />
-      </label>
+  const selectedModel = models.find((m) => m.model_id === form.modelId)
+    ?? (form.modelId ? undefined : models.find((m) => m.is_default));
+  const warning = locationWarning(selectedModel);
+  const imap = form.protocol === "imap";
 
+  return (
+    <form className="stack" onSubmit={submit} noValidate>
       <div className="grid2">
-        <label className="field">
-          IMAP-Server
-          <input value={form.imapHost} required placeholder="imap.example.com" onChange={(e) => set({ imapHost: e.target.value })} />
-        </label>
-        <label className="field">
-          Port
-          <input
-            type="number"
-            min={1}
-            max={65535}
-            required
-            value={form.imapPort}
-            onChange={(e) => set({ imapPort: e.target.value })}
-          />
-        </label>
+        <Field label="Name" error={errors.name}>
+          <input value={form.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label="Anbieter-Vorlage" hint={chosenPreset?.hint ?? "Füllt Server und Ports aus; alles bleibt änderbar."}>
+          <select value={preset} onChange={(e) => applyPreset(e.target.value)}>
+            <option value="">Eigener Server</option>
+            {PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+        </Field>
       </div>
 
+      <h3>Posteingang</h3>
+      <div className="row" role="radiogroup" aria-label="Protokoll">
+        {(["imap", "pop3"] as MailProtocol[]).map((p) => (
+          <label key={p} className="check">
+            <input type="radio" name="protocol" checked={form.protocol === p} onChange={() => setProtocol(p)} />
+            {PROTOCOL_LABEL[p]}
+          </label>
+        ))}
+        <span className="small muted">{imap ? "Empfohlen: liest einen Ordner, ohne etwas zu verändern." : "Nur Posteingang; Entwürfe im Postfach sind mit POP3 nicht möglich."}</span>
+      </div>
+      <div className="grid3">
+        <Field label="Server" error={errors.host}>
+          <input value={form.host} placeholder="imap.example.org" onChange={(e) => set({ host: e.target.value })} />
+        </Field>
+        <Field label="Port" error={errors.port}>
+          <input type="number" value={form.port} onChange={(e) => set({ port: e.target.value })} />
+        </Field>
+        <Field label="Verschlüsselung" hint="Unverschlüsselte Verbindungen gibt es nicht.">
+          <select value={form.tlsMode} onChange={(e) => set({ tlsMode: e.target.value as MailboxForm["tlsMode"] })}>
+            <option value="ssl">{TLS_LABEL.ssl}</option>
+            <option value="starttls">{TLS_LABEL.starttls}</option>
+          </select>
+        </Field>
+      </div>
       <div className="grid2">
-        <label className="field">
-          Benutzername
-          <input autoComplete="off" value={form.username} required onChange={(e) => set({ username: e.target.value })} />
-        </label>
-        <label className="field">
-          Passwort
+        <Field label="Benutzername" error={errors.username}>
+          <input autoComplete="off" value={form.username} onChange={(e) => set({ username: e.target.value })} />
+        </Field>
+        <Field label="Passwort" error={errors.password} hint="Wird verschlüsselt gespeichert und nie wieder angezeigt.">
           <input
             type="password"
             autoComplete="new-password"
             value={form.password}
-            required={!mailbox}
-            placeholder={hasPassword ? "gesetzt – leer lassen zum Behalten" : ""}
+            placeholder={mailbox?.password_set ? "gesetzt – leer lassen zum Behalten" : ""}
             onChange={(e) => set({ password: e.target.value })}
+           
           />
-        </label>
+        </Field>
       </div>
-
-      <div className="grid2">
-        <label className="field">
-          Ordner
+      {imap && (
+        <Field label="Ordner" error={errors.folder}>
           <input value={form.folder} placeholder="INBOX" onChange={(e) => set({ folder: e.target.value })} />
-        </label>
-        <label className="field">
-          Abrufintervall (Sekunden)
-          <input
-            type="number"
-            min={15}
-            max={3600}
-            required
-            value={form.pollInterval}
-            onChange={(e) => set({ pollInterval: e.target.value })}
-          />
-          <span className="hint">15 bis 3600</span>
-        </label>
+        </Field>
+      )}
+
+      <h3>Zugriff</h3>
+      <div className="stack tight" role="radiogroup" aria-label="Zugriff auf das Postfach">
+        {ACCESS_MODES.map((mode) => {
+          const disabled = mode.key === "drafts" && !imap;
+          return (
+            <label key={mode.key} className="check" style={{ alignItems: "flex-start" }}>
+              <input type="radio" name="access_mode" value={mode.key} checked={form.accessMode === mode.key} disabled={disabled}
+                     onChange={() => set({ accessMode: mode.key })} />
+              <span><b>{mode.label}</b><br /><span className="small muted">{mode.text}</span></span>
+            </label>
+          );
+        })}
+        {errors.accessMode && <span className="field-error" role="alert">{errors.accessMode}</span>}
+      </div>
+
+      {imap && form.accessMode !== "read_only" && (
+        <div className="grid2">
+          <Field label="Ordner für Entwürfe" hint="Leer = automatisch (Kennzeichen \Drafts), sonst z. B. Drafts oder Entwürfe">
+            <input value={form.draftsFolder} onChange={(e) => set({ draftsFolder: e.target.value })} />
+          </Field>
+          <Field label="Ordner für Gesendetes" hint="Leer = automatisch (Kennzeichen \Sent)">
+            <input value={form.sentFolder} onChange={(e) => set({ sentFolder: e.target.value })} />
+          </Field>
+        </div>
+      )}
+
+      {form.accessMode === "send_with_approval" && (
+        <div className="stack section">
+          <h3>Postausgang (SMTP)</h3>
+          <div className="grid3">
+            <Field label="SMTP-Server" error={errors.smtpHost}>
+              <input value={form.smtpHost} onChange={(e) => set({ smtpHost: e.target.value })} />
+            </Field>
+            <Field label="SMTP-Port" error={errors.smtpPort}>
+              <input type="number" value={form.smtpPort} onChange={(e) => set({ smtpPort: e.target.value })} />
+            </Field>
+            <Field label="SMTP-Verschlüsselung">
+              <select value={form.smtpTlsMode} onChange={(e) => set({ smtpTlsMode: e.target.value as MailboxForm["smtpTlsMode"] })}>
+                <option value="ssl">{TLS_LABEL.ssl}</option>
+                <option value="starttls">{TLS_LABEL.starttls}</option>
+              </select>
+            </Field>
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={form.smtpSameLogin} onChange={(e) => set({ smtpSameLogin: e.target.checked })} />
+            Gleiche Zugangsdaten wie beim Posteingang
+          </label>
+          {!form.smtpSameLogin && (
+            <div className="grid2">
+              <Field label="SMTP-Benutzer" error={errors.smtpUsername}>
+                <input autoComplete="off" value={form.smtpUsername} onChange={(e) => set({ smtpUsername: e.target.value })} />
+              </Field>
+              <Field label="SMTP-Passwort" error={errors.smtpPassword}>
+                <input type="password" autoComplete="new-password" value={form.smtpPassword}
+                       placeholder={mailbox?.smtp_password_set ? "gesetzt – leer lassen zum Behalten" : ""}
+                       onChange={(e) => set({ smtpPassword: e.target.value })} />
+              </Field>
+            </div>
+          )}
+          <div className="grid2">
+            <Field label="Absenderadresse" error={errors.fromEmail}>
+              <input type="email" value={form.fromEmail} placeholder="ich@posteo.de" onChange={(e) => set({ fromEmail: e.target.value })} />
+            </Field>
+            <Field label="Absendername">
+              <input value={form.fromName} onChange={(e) => set({ fromName: e.target.value })} />
+            </Field>
+          </div>
+        </div>
+      )}
+
+      <h3>Import</h3>
+      <div className="grid2">
+        <Field label="Erster Abruf: Mails der letzten … Tage" error={errors.initialSyncDays} hint="Ältere Mails werden nie übernommen.">
+          <input type="number" value={form.initialSyncDays} onChange={(e) => set({ initialSyncDays: e.target.value })} />
+        </Field>
+        <Field label="Höchstens Mails je Abruf" error={errors.maxMessages}>
+          <input type="number" value={form.maxMessages} onChange={(e) => set({ maxMessages: e.target.value })} />
+        </Field>
+        <Field label="Höchstgröße je Mail (MB)" error={errors.maxMegabytes} hint="Größere Mails werden übersprungen. Anhänge: nur Name, Typ und Größe, nie der Inhalt.">
+          <input type="number" value={form.maxMegabytes} onChange={(e) => set({ maxMegabytes: e.target.value })} />
+        </Field>
+        <Field label="Abrufintervall (Sekunden)" error={errors.pollInterval} hint="15 bis 3600">
+          <input type="number" value={form.pollInterval} onChange={(e) => set({ pollInterval: e.target.value })} />
+        </Field>
       </div>
 
       <div className="grid2">
-        <label className="field">
-          Use-Case
-          <select required value={form.useCaseId} onChange={(e) => set({ useCaseId: e.target.value })}>
+        <Field label="Use-Case" error={errors.useCaseId}>
+          <select value={form.useCaseId} onChange={(e) => set({ useCaseId: e.target.value })}>
             {useCases.map((u) => (
               <option key={u.id} value={u.id}>{u.name}{u.active ? "" : " (inaktiv)"}</option>
             ))}
           </select>
-        </label>
-        <label className="field">
-          Modell
+        </Field>
+        <Field label="Modell">
           <select value={form.modelId} onChange={(e) => set({ modelId: e.target.value })}>
             <option value="">Standard des Use-Cases</option>
             {models.map((m) => (
               <option key={m.model_id} value={m.model_id}>
-                {m.display_name}{m.experimental ? " (experimentell)" : ""}
+                {m.display_name} – {locationLabel(m)}{m.experimental ? " (experimentell)" : ""}
               </option>
             ))}
           </select>
-        </label>
+        </Field>
       </div>
+      {warning && <Alert kind="warn">{warning}</Alert>}
 
       <label className="check">
         <input type="checkbox" checked={form.active} onChange={(e) => set({ active: e.target.checked })} />
-        Aktiv
+        Aktiv (regelmäßig abrufen)
       </label>
 
+      {Object.keys(errors).length > 0 && <Alert>Bitte die markierten Felder prüfen.</Alert>}
       <Alert>{save.error}</Alert>
       <div className="row end">
         <button type="button" className="btn ghost" onClick={onCancel}>Abbrechen</button>

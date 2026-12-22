@@ -1,0 +1,602 @@
+{
+  "GET /jobs/{id}": {
+    "attempts": 1,
+    "category": "inquiry",
+    "classification_confidence": 0.5,
+    "completed_at": "2026-12-20T09:30:00+00:00",
+    "confidence": 0.5,
+    "created_at": "2026-12-20T09:30:00+00:00",
+    "deliveries": [],
+    "error_message": null,
+    "id": 1,
+    "in_reply_to": null,
+    "input_text": "Hallo, das ist Anfrage Nummer 1. Bitte um Rückruf.",
+    "llm_usage": {
+      "classify": {
+        "heuristic": true
+      },
+      "extract": {
+        "heuristic": true
+      },
+      "model_id": "mock"
+    },
+    "message_id": "<frage-1@example.org>",
+    "missing_fields": [
+      "customer_number",
+      "requested_items"
+    ],
+    "model_id": "mock",
+    "payload": {
+      "company": null,
+      "contact": null,
+      "customer_number": null,
+      "email": null,
+      "interest": null,
+      "lead_source": "E-Mail",
+      "task": "Angebot erstellen: Hallo, das ist Anfrage Nummer 1. Bitte um Rückruf."
+    },
+    "priority": "medium",
+    "result": {
+      "category": "inquiry",
+      "category_label": "Angebotsanfrage",
+      "classification_confidence": 0.5,
+      "classification_reason": "Offline-Heuristik ohne Sprachmodell",
+      "confidence": 0.5,
+      "fields": {
+        "company": {
+          "confidence": null,
+          "confidence_label": "low",
+          "corrected": false,
+          "error": null,
+          "evidence": null,
+          "evidence_found": false,
+          "required": false,
+          "span": null,
+          "valid": true,
+          "value": null
+        },
+        "contact_email": {
+          "confidence": null,
+          "confidence_label": "low",
+          "corrected": false,
+          "error": null,
+          "evidence": null,
+          "evidence_found": false,
+          "required": false,
+          "span": null,
+          "valid": true,
+          "value": null
+        },
+        "contact_name": {
+          "confidence": null,
+          "confidence_label": "low",
+          "corrected": false,
+          "error": null,
+          "evidence": null,
+          "evidence_found": false,
+          "required": false,
+          "span": null,
+          "valid": true,
+          "value": null
+        },
+        "customer_number": {
+          "confidence": null,
+          "confidence_label": "low",
+          "corrected": false,
+          "error": null,
+          "evidence": null,
+          "evidence_found": false,
+          "required": true,
+          "span": null,
+          "valid": true,
+          "value": null
+        },
+        "requested_items": {
+          "confidence": null,
+          "confidence_label": "low",
+          "corrected": false,
+          "error": null,
+          "evidence": null,
+          "evidence_found": false,
+          "required": true,
+          "span": null,
+          "valid": true,
+          "value": null
+        }
+      },
+      "invalid_fields": [],
+      "mapping_error": null,
+      "missing_fields": [
+        "customer_number",
+        "requested_items"
+      ],
+      "priority": "medium",
+      "review_reasons": [
+        "low_confidence",
+        "missing_required"
+      ],
+      "summary": "Hallo, das ist Anfrage Nummer 1. Bitte um Rückruf.",
+      "text": "Betreff: Anfrage 1\nVon: Kunde 1 <kundin@example.org>\n\nHallo, das ist Anfrage Nummer 1. Bitte um Rückruf."
+    },
+    "review_reasons": [
+      "low_confidence",
+      "missing_required"
+    ],
+    "reviewed_at": null,
+    "reviewed_by": null,
+    "sender_email": "kundin@example.org",
+    "sender_name": "Kunde 1",
+    "source": "mail",
+    "status": "needs_review",
+    "subject": "Anfrage 1",
+    "summary": "Hallo, das ist Anfrage Nummer 1. Bitte um Rückruf.",
+    "updated_at": "2026-12-20T09:30:00+00:00",
+    "use_case_id": 3,
+    "use_case_version": 1
+  },
+  "GET /jobs/{id}/reply": {
+    "can_draft": true,
+    "can_save_draft": true,
+    "can_send": true,
+    "mailbox": {
+      "access_mode": "send_with_approval",
+      "id": 2,
+      "name": "Posteo send_with_approval",
+      "protocol": "imap"
+    },
+    "reason": null,
+    "recipient_email": "kundin@example.org"
+  },
+  "GET /mailboxes": [
+    {
+      "access_mode": "read_only",
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "drafts_folder": null,
+      "folder": "INBOX",
+      "from_email": null,
+      "from_name": null,
+      "host": "posteo.de",
+      "id": 1,
+      "initial_sync_days": 7,
+      "last_error": null,
+      "last_polled_at": null,
+      "max_message_bytes": 10000000,
+      "max_messages_per_poll": 50,
+      "model_id": null,
+      "name": "Posteo read_only",
+      "password_set": true,
+      "poll_interval_seconds": 60,
+      "port": 993,
+      "protocol": "imap",
+      "sent_folder": null,
+      "smtp_host": null,
+      "smtp_password_set": false,
+      "smtp_port": 465,
+      "smtp_tls_mode": "ssl",
+      "smtp_username": null,
+      "synced": false,
+      "tls_mode": "ssl",
+      "use_case_id": 3,
+      "username": "ich@posteo.de"
+    },
+    {
+      "access_mode": "send_with_approval",
+      "active": true,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "drafts_folder": null,
+      "folder": "INBOX",
+      "from_email": "ich@posteo.de",
+      "from_name": "Ich bei Posteo",
+      "host": "posteo.de",
+      "id": 2,
+      "initial_sync_days": 7,
+      "last_error": null,
+      "last_polled_at": "2026-12-20T09:30:00+00:00",
+      "max_message_bytes": 10000000,
+      "max_messages_per_poll": 50,
+      "model_id": null,
+      "name": "Posteo send_with_approval",
+      "password_set": true,
+      "poll_interval_seconds": 60,
+      "port": 993,
+      "protocol": "imap",
+      "sent_folder": null,
+      "smtp_host": "posteo.de",
+      "smtp_password_set": false,
+      "smtp_port": 465,
+      "smtp_tls_mode": "ssl",
+      "smtp_username": null,
+      "synced": true,
+      "tls_mode": "ssl",
+      "use_case_id": 3,
+      "username": "ich@posteo.de"
+    }
+  ],
+  "GET /models": [
+    {
+      "data_location": "local",
+      "display_name": "Demo-Aufzeichnung (offline)",
+      "experimental": false,
+      "is_default": true,
+      "model_id": "mock",
+      "provider": "mock",
+      "third_country": false
+    }
+  ],
+  "GET /usecases": [
+    {
+      "active": true,
+      "categories": [
+        {
+          "key": "order",
+          "label": "Bestellung"
+        },
+        {
+          "key": "order_change",
+          "label": "Bestelländerung"
+        },
+        {
+          "key": "inquiry",
+          "label": "Angebotsanfrage"
+        }
+      ],
+      "category_count": 3,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "current_version": 1,
+      "description": "Bestellungen mit Positionen auslesen und als Auftrag im ERP anlegen.",
+      "id": 3,
+      "job_count": 1,
+      "name": "Bestellung ins ERP",
+      "slug": "bestellung-erp",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "categories": [
+        {
+          "key": "shipment_status",
+          "label": "Sendungsstatus"
+        },
+        {
+          "key": "complaint",
+          "label": "Reklamation"
+        },
+        {
+          "key": "question",
+          "label": "Rückfrage"
+        },
+        {
+          "key": "cancellation",
+          "label": "Kündigung"
+        },
+        {
+          "key": "other",
+          "label": "Sonstiges"
+        }
+      ],
+      "category_count": 5,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "current_version": 1,
+      "description": "Anfragen im Onlinehandel vorsortieren und im Ticketsystem anlegen.",
+      "id": 2,
+      "job_count": 0,
+      "name": "Kundenservice",
+      "slug": "kundenservice",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "categories": [
+        {
+          "key": "damage",
+          "label": "Sachschaden"
+        },
+        {
+          "key": "medical",
+          "label": "Personenschaden"
+        },
+        {
+          "key": "liability",
+          "label": "Haftpflicht"
+        },
+        {
+          "key": "other",
+          "label": "Sonstiges"
+        }
+      ],
+      "category_count": 4,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "current_version": 1,
+      "description": "Schadenmeldungen erkennen, auslesen und im Schadensystem anlegen.",
+      "id": 1,
+      "job_count": 0,
+      "name": "Versicherung · Schadenmeldung",
+      "slug": "versicherung-schaden",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    }
+  ],
+  "GET /usecases/{id}": {
+    "active": true,
+    "config": {
+      "categories": [
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            3
+          ],
+          "default_priority": "medium",
+          "description": "Neue Bestellung mit Artikeln und Mengen",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Bestellzeichen des Kunden",
+              "name": "order_reference",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Wunschliefertermin",
+              "name": "delivery_date",
+              "required": false,
+              "type": "date"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Lieferadresse",
+              "name": "delivery_address",
+              "required": false,
+              "type": "text"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [
+                {
+                  "description": "Artikelnummer",
+                  "enum_values": [],
+                  "name": "article_number",
+                  "type": "string"
+                },
+                {
+                  "description": "Bezeichnung",
+                  "enum_values": [],
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "description": "Menge",
+                  "enum_values": [],
+                  "name": "quantity",
+                  "type": "number"
+                },
+                {
+                  "description": "",
+                  "enum_values": [
+                    "stk",
+                    "kg",
+                    "m",
+                    "l",
+                    "karton",
+                    "palette"
+                  ],
+                  "name": "unit",
+                  "type": "enum"
+                }
+              ],
+              "label": "Positionen",
+              "name": "positions",
+              "required": true,
+              "type": "list"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "order",
+          "keywords": [
+            "bestellen",
+            "Bestellung",
+            "liefern Sie"
+          ],
+          "label": "Bestellung",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": false,
+          "connector_ids": [
+            3
+          ],
+          "default_priority": "high",
+          "description": "Änderung oder Storno einer Bestellung",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Betroffene Bestellung",
+              "name": "order_reference",
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Gewünschte Änderung",
+              "name": "change_description",
+              "required": true,
+              "type": "text"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "order_change",
+          "keywords": [],
+          "label": "Bestelländerung",
+          "mapping": null,
+          "priority_rules": [],
+          "review_threshold": null
+        },
+        {
+          "always_review": false,
+          "auto_deliver": true,
+          "connector_ids": [
+            4
+          ],
+          "default_priority": "medium",
+          "description": "Anfrage nach Preis oder Verfügbarkeit",
+          "fields": [
+            {
+              "description": "",
+              "enum_values": [],
+              "example": null,
+              "item_fields": [],
+              "label": "Angefragte Artikel",
+              "name": "requested_items",
+              "required": true,
+              "type": "text"
+            }
+          ],
+          "followup_instructions": "",
+          "key": "inquiry",
+          "keywords": [],
+          "label": "Angebotsanfrage",
+          "mapping": {
+            "company": "{{ fields.company }}",
+            "contact": "{{ fields.contact_name }}",
+            "customer_number": "{{ fields.customer_number }}",
+            "email": "{{ fields.contact_email }}",
+            "interest": "{{ fields.requested_items }}",
+            "lead_source": "E-Mail",
+            "task": "Angebot erstellen: {{ summary }}"
+          },
+          "priority_rules": [],
+          "review_threshold": null
+        }
+      ],
+      "common_fields": [
+        {
+          "description": "Format K-12345",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Kundennummer",
+          "name": "customer_number",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Firma",
+          "name": "company",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "Ansprechpartner",
+          "name": "contact_name",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "description": "",
+          "enum_values": [],
+          "example": null,
+          "item_fields": [],
+          "label": "E-Mail",
+          "name": "contact_email",
+          "required": false,
+          "type": "email"
+        }
+      ],
+      "default_mapping": {
+        "change": "{{ fields.change_description }}",
+        "contact": {
+          "email": "{{ fields.contact_email }}",
+          "name": "{{ fields.contact_name }}"
+        },
+        "customer_no": "{{ fields.customer_number }}",
+        "external_ref": "{{ fields.order_reference }}",
+        "lines": "{{ fields.positions }}",
+        "note": "{{ summary }}",
+        "priority": "{{ priority }}",
+        "requested_delivery": "{{ fields.delivery_date }}",
+        "ship_to": "{{ fields.delivery_address }}",
+        "type": "{{ category }}"
+      },
+      "default_model": "mock",
+      "domain": "Großhandel, Auftragserfassung",
+      "fallback_category": null,
+      "language": "de",
+      "priority_rules": [],
+      "prompt_hints": "Kundennummern haben das Format K-12345. Artikelnummern sind alphanumerisch, z. B. AX-200.",
+      "review_threshold": 0.8,
+      "sender_name": "Auftragsannahme",
+      "signature": ""
+    },
+    "created_at": "2026-12-20T09:30:00+00:00",
+    "current_version": 1,
+    "description": "Bestellungen mit Positionen auslesen und als Auftrag im ERP anlegen.",
+    "id": 3,
+    "name": "Bestellung ins ERP",
+    "slug": "bestellung-erp",
+    "updated_at": "2026-12-20T09:30:00+00:00"
+  },
+  "POST /jobs/{id}/reply/draft": {
+    "body": "Guten Tag Kunde 1,\n\nvielen Dank für Ihre Nachricht. Wir haben Ihr Anliegen erhalten und kümmern uns darum. Bis [Datum einsetzen] erhalten Sie eine ausführliche Antwort.\n\nFreundliche Grüße\nIhr Team der Demo GmbH",
+    "generated_by": "mock",
+    "recipient_email": "kundin@example.org",
+    "subject": "Re: Anfrage 1"
+  },
+  "POST /jobs/{id}/reply/save-draft": {
+    "folder": "Drafts",
+    "message_id": "<BEISPIEL@posteo.de>",
+    "ok": true
+  },
+  "POST /jobs/{id}/reply/send": {
+    "message_id": "<BEISPIEL@posteo.de>",
+    "ok": true,
+    "sent_copy_folder": "Sent",
+    "warning": null
+  },
+  "POST /mailboxes/{id}/test": {
+    "drafts_folder": "Drafts",
+    "folders": [
+      "INBOX",
+      "Drafts",
+      "Sent"
+    ],
+    "messages": 1,
+    "ok": true,
+    "sent_folder": "Sent",
+    "smtp": {
+      "ok": true
+    }
+  },
+  "POST /mailboxes/{id}/test (Fehler)": {
+    "error": "Verbindung oder Anmeldung am IMAP-Server fehlgeschlagen",
+    "ok": false
+  }
+}
