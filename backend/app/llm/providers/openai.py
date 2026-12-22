@@ -1,6 +1,7 @@
-"""OpenAI und OpenAI-kompatible APIs (Mistral, IONOS AI Model Hub, Azure OpenAI, vLLM)."""
+"""OpenAI und OpenAI-kompatible APIs (Mistral, IONOS AI Model Hub, DeepSeek, Azure OpenAI, vLLM, llama.cpp)."""
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -14,16 +15,19 @@ from .common import format_http_error, parse_json_text
 _PASSTHROUGH = ("temperature", "top_p", "frequency_penalty", "presence_penalty", "stop", "seed")
 
 
-def _endpoint_and_key(config: ModelConfig) -> tuple[str, str]:
+def _endpoint_and_key(config: ModelConfig) -> tuple[str, str | None]:
     if config.provider == "openai":
         base, key = settings.openai_api_base, settings.openai_api_key
         name = "LLM_PIPELINE_OPENAI_API_KEY"
     else:
         base = config.base_url or ""
-        name = config.api_key_env or ""
-        key = os.environ.get(name) if name else None
         if not base:
             raise LLMError(f"Modell '{config.model_id}': base_url fehlt")
+        name = config.api_key_env or ""
+        if not name:
+            # Ohne api_key_env: lokaler Server (llama.cpp, vLLM) ohne Anmeldung
+            return f"{base.rstrip('/')}/chat/completions", None
+        key = os.environ.get(name)
     if not key:
         raise LLMError(f"Modell '{config.model_id}': API-Key fehlt ({name})")
     return f"{base.rstrip('/')}/chat/completions", key
@@ -40,7 +44,9 @@ def _token_limit(config: ModelConfig, params: dict[str, Any]) -> dict[str, Any]:
 
 async def _post(config: ModelConfig, payload: dict[str, Any]) -> dict[str, Any]:
     url, key = _endpoint_and_key(config)
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json"}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     async with httpx.AsyncClient(timeout=settings.openai_timeout_seconds) as client:
         try:
             response = await client.post(url, headers=headers, json=payload)
@@ -68,12 +74,25 @@ def _message_text(data: dict[str, Any], provider: str) -> str:
     return content
 
 
+def schema_instruction(request: StructuredRequest) -> str:
+    """Für json_object: Das Modell sieht das Schema sonst nicht. DeepSeek verlangt außerdem das Wort
+    „json“ im Prompt, sonst lehnt die API die Anfrage ab."""
+    schema = json.dumps(request.schema, ensure_ascii=False, separators=(",", ":"))
+    return (
+        "\n\nAntworte nur mit einem einzigen json-Objekt ohne weiteren Text. "
+        f"Es muss diesem JSON-Schema entsprechen:\n{schema}"
+    )
+
+
 async def complete_json(config: ModelConfig, request: StructuredRequest) -> LLMResult:
     params = config.parameters
+    system = request.system
+    if config.json_mode == "json_object":
+        system += schema_instruction(request)
     payload: dict[str, Any] = {
         "model": config.request_model_name,
         "messages": [
-            {"role": "system", "content": request.system},
+            {"role": "system", "content": system},
             {"role": "user", "content": request.prompt},
         ],
     }
@@ -106,4 +125,4 @@ async def complete_text(config: ModelConfig, system: str, prompt: str) -> str:
     return _message_text(data, config.display_name)
 
 
-__all__ = ["complete_json", "complete_text"]
+__all__ = ["complete_json", "complete_text", "schema_instruction"]

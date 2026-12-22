@@ -27,6 +27,9 @@ def models(principal: UserPrincipal) -> list[dict]:
             "display_name": m.display_name,
             "provider": m.provider,
             "experimental": m.config.experimental,
+            # local | eu | us | cn | None (nicht angegeben); third_country: außerhalb von EU/EWR
+            "data_location": m.config.data_location,
+            "third_country": m.config.third_country,
             "is_default": m.model_id == settings.llm_default_model,
         }
         for m in list_models()
