@@ -217,7 +217,8 @@ Der Worker löscht stündlich nach den Fristen oben: alte Vorgänge, altes Proto
 Einladungen, inaktive Sandboxen und Konten ohne Mandant (Mandanten, die ein Superadmin angelegt hat,
 sind ausgenommen). Das `ticket_service` löscht Datensätze nach 30 Tagen und hält je Mandant höchstens
 500 Datensätze zu je höchstens 64 kB (auch der Demo-Konnektor und der Verbindungstest schicken höchstens
-64 kB); Listen liefert es seitenweise (höchstens 100). Datenbank-Sicherungen müssen zu diesen Fristen passen.
+64 kB); Listen liefert es seitenweise (höchstens 100). Datenbank-Sicherungen müssen zu diesen Fristen passen
+(siehe „Sicherung“ unten und die Datenschutzhinweise).
 
 ## Updates, Skalierung, Sicherung
 
@@ -236,6 +237,18 @@ Mehrere Worker teilen sich die Jobs über `SKIP LOCKED`.
 ```bash
 docker compose exec postgres pg_dump -U inbound inbound > backup.sql
 ```
+
+Die Datenschutzhinweise (Abschnitt 10, „Datensicherungen“) sagen den Nutzern zu, was gesichert wird; die
+Sicherung des Servers muss dazu passen:
+
+- Nächtlich mit restic, verschlüsselt, nur Konto- und Konfigurationsdaten (Mandanten, Benutzer,
+  Mitgliedschaften, Einladungen, Use-Cases mit Versionen, Konnektoren, API-Keys, Postfächer). Vorgänge,
+  Extraktionen, Zustellungen, Korrekturen und das Protokoll werden **nicht** gesichert.
+- Aufbewahrung: 7 tägliche, 5 wöchentliche, 12 monatliche Stände (höchstens etwa 13 Monate).
+- Vollständige Kopie der Datenbank vor jedem Update, nach 7 Tagen gelöscht.
+- Nach dem Einspielen einer Sicherung zwischenzeitlich gelöschte Daten erneut löschen.
+
+Wer daran etwas ändert, passt `frontend/public/datenschutz.html` mit an.
 
 ## Logs und Fehlersuche
 

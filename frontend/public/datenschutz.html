@@ -12,14 +12,14 @@
 <main>
 <article>
 <h1>Datenschutzhinweise für Inbound Lab</h1>
-<p class="stand">Stand: 21. Dezember 2026</p>
+<p class="stand">Stand: 22. Dezember 2026</p>
 
 <p class="hint">Inbound Lab ist ein Prototyp. Bitte gib keine echten personenbezogenen Daten ein, sondern nur erfundene oder anonymisierte Beispiele.</p>
 
 <p>Diese Hinweise erklären, welche Daten wir verarbeiten, wenn du Inbound Lab unter <a href="https://raum5.tech/inbound/app/">raum5.tech/inbound/app</a> nutzt. Für den Besuch der übrigen Website gelten die <a href="https://raum5.tech/datenschutz">allgemeinen Datenschutzhinweise von raum5.tech</a>.</p>
 
 <h2>1. Verantwortliche</h2>
-<p>Martin Brucker &amp; Frederik Brinkmann<br>
+<p>Martin Brucker und Frederik Brinkmann<br>
 Feldstraße 38<br>
 24105 Kiel<br>
 Telefon: +49 431 67937060<br>
@@ -32,7 +32,7 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
 <h2>3. Anmeldung mit dem RAUM5-Konto</h2>
 <p>Die Anmeldung läuft über unseren eigenen Anmeldedienst (Keycloak) unter raum5.tech/auth. Dort legst du dein RAUM5-Konto an, das du auch für andere Dienste von RAUM5 nutzen kannst. Keycloak speichert deine E-Mail-Adresse, deinen Namen und – je nach Anmeldeart – ein gehashtes Passwort, die öffentlichen Schlüssel deiner Passkeys oder die Verknüpfung mit deinem Google-Konto. Anmeldevorgänge werden mit IP-Adresse protokolliert und nach 30 Tagen gelöscht. Keycloak setzt während der Anmeldung technisch notwendige Cookies (<code>AUTH_SESSION_ID</code>, <code>KC_RESTART</code>, <code>KEYCLOAK_IDENTITY</code>, <code>KEYCLOAK_SESSION</code>).</p>
 <p>Nach der Anmeldung übermittelt Keycloak an Inbound Lab nur: eine eindeutige, zufällige Kennung deines Kontos (<code>sub</code>), deine E-Mail-Adresse und deinen Namen. Deine E-Mail-Adresse nutzen wir zur Anzeige und um Einladungen zuzuordnen; maßgeblich für dein Konto ist die Kennung.</p>
-<p>Dein RAUM5-Konto verwaltest und löschst du in der <a href="https://raum5.tech/auth/realms/kunden/account">Kontoverwaltung</a>. Das Löschen deines Kontos in Inbound Lab (Abschnitt 9) löscht dein RAUM5-Konto nicht.</p>
+<p>Dein RAUM5-Konto verwaltest und löschst du in der <a href="https://raum5.tech/auth/realms/kunden/account">Kontoverwaltung</a>. Das Löschen deines Kontos in Inbound Lab (Abschnitt 10) löscht dein RAUM5-Konto nicht.</p>
 
 <h3>Anmeldung mit Google (optional)</h3>
 <p>Wenn du „Mit Google anmelden“ wählst, leitet Keycloak dich zu Google weiter. Google erfährt dabei, dass du dich bei RAUM5 anmeldest, und übermittelt uns deine E-Mail-Adresse, deinen Namen und eine Google-Kennung. Für die Verarbeitung bei Google ist die Google Ireland Limited verantwortlich; Daten können dabei auch an die Google LLC in den USA übermittelt werden. Die Google LLC ist nach dem EU-US Data Privacy Framework zertifiziert. Wenn du das nicht möchtest, melde dich mit E-Mail und Passwort oder mit einem Passkey an.</p>
@@ -64,9 +64,24 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
   <li><code>ilab_oidc</code>: schützt den Anmeldevorgang (Zufallswerte gegen Missbrauch), gültig für höchstens 10 Minuten.</li>
 </ul>
 <p>Im Speicher deines Browsers (localStorage) merken wir uns nur, welchen Mandanten du zuletzt ausgewählt hast. Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG; eine Einwilligung ist nicht nötig, weil diese Speicherung für den von dir gewünschten Dienst unbedingt erforderlich ist.</p>
-<p>Wir verwenden keine Analyse- oder Tracking-Dienste, keine Werbung und binden keine Inhalte Dritter ein; auch die Schrift liefern wir selbst aus.</p>
+<p>Außer der selbst betriebenen, cookielosen Reichweitenmessung mit Umami (Abschnitt 7) verwenden wir keine Analyse- oder Tracking-Dienste, keine Werbung und binden keine Inhalte Dritter ein; auch die Schrift liefern wir selbst aus.</p>
 
-<h2>7. Wer die Daten sehen kann</h2>
+<h2>7. Webanalyse mit Umami</h2>
+<p>Um zu verstehen, welche Seiten von Inbound Lab genutzt werden und woher Besucher kommen, setzen wir die Open-Source-Software Umami zur Reichweitenmessung ein. Umami betreiben wir selbst auf unserem eigenen Server in Kiel; ein Drittanbieter ist nicht beteiligt, und eine Übermittlung in Drittländer findet nicht statt. Die Instanz ist so eingestellt, dass sie keine Verbindungen zu externen Diensten aufbaut und keine Nutzungsdaten an den Hersteller der Software übermittelt.</p>
+<p>Das Analyse-Skript wird von derselben Domain geladen (raum5.tech/u/script.js) und übermittelt Seitenaufrufe an dieselbe Domain (raum5.tech/u/api/send), von wo sie an unsere Umami-Instanz weitergeleitet werden. Je Seitenaufruf werden dabei folgende Angaben verarbeitet:</p>
+<ul>
+  <li>aufgerufener Seitenpfad (ohne URL-Parameter und ohne Sprungmarke) und Seitentitel,</li>
+  <li>Referrer (die Website, von der du zu uns gelangt bist),</li>
+  <li>Browser, Betriebssystem, Gerätetyp und Bildschirmgröße,</li>
+  <li>Spracheinstellung des Browsers,</li>
+  <li>aus der IP-Adresse abgeleitete Angaben zu Land, Region und Stadt.</li>
+</ul>
+<p>Inhalte aus Inbound Lab – etwa Mail-Texte, Ergebnisse oder Konfigurationen – und deine Kontodaten erfasst Umami nicht.</p>
+<p>Deine IP-Adresse wird von Umami nicht gespeichert. Um Seitenaufrufe innerhalb eines Tages einem Besuch zuordnen zu können, bildet Umami eine pseudonyme Sitzungskennung als Hashwert aus Website-Kennung, IP-Adresse, User-Agent und einem geheimen Salt, der täglich wechselt. Nach dem Wechsel können deine Besuche nicht mehr tagesübergreifend miteinander verknüpft werden. Umami setzt keine Cookies und speichert keine Daten in deinem Browser; das Skript prüft lediglich, ob im Local Storage deines Browsers ein Opt-out-Eintrag („umami.disabled“) vorhanden ist. Ein seitenübergreifendes Tracking über andere Websites findet nicht statt. Ist in deinem Browser die Einstellung „Do Not Track“ aktiviert, werden keine Daten übermittelt.</p>
+<p>Wir werten die Daten ausschließlich zusammengefasst zu statistischen Zwecken aus, etwa welche Seiten genutzt werden und über welche Websites Besucher zu uns gelangen. Wir nutzen sie nicht, um Personen zu identifizieren, bilden keine Profile, verwenden sie nicht für Werbe- oder Marketingzwecke und geben sie nicht weiter. Zugriff auf die Statistiken haben nur Mitarbeitende von RAUM5 nach Anmeldung mit Mehr-Faktor-Authentifizierung. Die Rohdaten der einzelnen Seitenaufrufe werden nach 13 Monaten automatisch gelöscht.</p>
+<p>Rechtsgrundlage ist Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO; unser berechtigtes Interesse liegt in der Reichweitenmessung sowie der bedarfsgerechten Gestaltung und Verbesserung unseres Angebots. Du kannst dieser Verarbeitung jederzeit widersprechen (Art.&nbsp;21 DSGVO), etwa indem du in deinem Browser „Do Not Track“ aktivierst oder uns über die in Abschnitt 1 genannten Kontaktdaten benachrichtigst.</p>
+
+<h2>8. Wer die Daten sehen kann</h2>
 <ul>
   <li>Mitglieder deines Mandanten sehen deinen Namen, deine E-Mail-Adresse, deine Rolle und deine Einträge im Protokoll sowie alle Inhalte des Mandanten. In deiner Sandbox bist du zunächst allein.</li>
   <li>Das RAUM5-Team kann für Betrieb, Fehlersuche und zur Verhinderung von Missbrauch auf alle Mandanten zugreifen.</li>
@@ -74,14 +89,15 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
   <li>Zielsysteme, die du selbst einrichtest (REST oder Webhook), erhalten die Daten, die du dorthin schicken lässt. In dieser Installation sind Verbindungen ins Internet gesperrt.</li>
 </ul>
 
-<h2>8. Rechtsgrundlagen</h2>
+<h2>9. Rechtsgrundlagen</h2>
 <ul>
   <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;b DSGVO: Bereitstellung von Inbound Lab nach den <a href="agb">Nutzungsbedingungen</a> – Konto, Sandbox, Verarbeitung deiner Eingaben, Einladungen, Anmeldung mit Google auf deinen Wunsch.</li>
-  <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO: unser berechtigtes Interesse an einem sicheren Betrieb und an der Verhinderung von Missbrauch (Protokolle, Kontingente, Begrenzung von Anfragen) sowie am Nachweis deiner Zustimmung zu den Nutzungsbedingungen.</li>
+  <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO: unser berechtigtes Interesse an einem sicheren Betrieb und an der Verhinderung von Missbrauch (Protokolle, Kontingente, Begrenzung von Anfragen, Datensicherungen) sowie am Nachweis deiner Zustimmung zu den Nutzungsbedingungen.</li>
+  <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO: unser berechtigtes Interesse an der Reichweitenmessung mit Umami sowie der bedarfsgerechten Gestaltung und Verbesserung unseres Angebots (Abschnitt 7).</li>
 </ul>
 <p>Die Angabe deiner Daten ist weder gesetzlich noch vertraglich vorgeschrieben. Ohne Konto kannst du Inbound Lab aber nicht nutzen. Eine automatisierte Entscheidung im Sinne von Art.&nbsp;22 DSGVO findet nicht statt.</p>
 
-<h2>9. Speicherdauer und Löschen</h2>
+<h2>10. Speicherdauer und Löschen</h2>
 <table>
   <tr><th>Daten</th><th>Gelöscht</th></tr>
   <tr><td>Vorgänge mit Mail-Text, Extraktion, Korrekturen und Zustellungen</td><td>30 Tage nach Eingang</td></tr>
@@ -91,17 +107,25 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
   <tr><td>Sandboxen mit allen Inhalten</td><td>wenn sich 90 Tage lang kein Mitglied angemeldet hat</td></tr>
   <tr><td>Konten ohne Mitgliedschaft in einem Mandanten</td><td>90 Tage nach der letzten Anmeldung</td></tr>
   <tr><td>Übrige Kontodaten, Konfigurationen und Zustimmung</td><td>wenn du dein Konto löschst oder die Sandbox wie oben gelöscht wird</td></tr>
+  <tr><td>Rohdaten der Reichweitenmessung (Umami)</td><td>nach 13 Monaten</td></tr>
+  <tr><td>Konto- und Konfigurationsdaten in Datensicherungen</td><td>mit der Rotation der Sicherungen, spätestens nach etwa 13 Monaten (siehe unten)</td></tr>
+  <tr><td>Vollständige Kopien der Datenbank vor Software-Updates</td><td>nach 7 Tagen</td></tr>
 </table>
-<p><strong>Konto und Daten löschen:</strong> Unter „Mein Konto“ kannst du jederzeit „Konto und Daten löschen“ wählen. Wir löschen dann sofort dein Konto in Inbound Lab, deine Mitgliedschaften und jede Sandbox, in der du der einzige Admin bist, mit allen Inhalten und den zugehörigen Datensätzen im Demo-Zielsystem. In Mandanten, die weiter bestehen, bleiben deine Protokolleinträge ohne deinen Namen erhalten. Dein RAUM5-Konto löschst du in der <a href="https://raum5.tech/auth/realms/kunden/account">Kontoverwaltung</a>.</p>
+<p><strong>Konto und Daten löschen:</strong> Unter „Mein Konto“ kannst du jederzeit „Konto und Daten löschen“ wählen. Wir löschen dann sofort dein Konto in Inbound Lab, deine Mitgliedschaften und jede Sandbox, in der du der einzige Admin bist, mit allen Inhalten und den zugehörigen Datensätzen im Demo-Zielsystem. In Mandanten, die weiter bestehen, bleiben deine Protokolleinträge ohne deinen Namen erhalten. In unseren Datensicherungen bleiben die gelöschten Daten enthalten, bis die betreffenden Sicherungsstände wegfallen (siehe „Datensicherungen“). Dein RAUM5-Konto löschst du in der <a href="https://raum5.tech/auth/realms/kunden/account">Kontoverwaltung</a>.</p>
 
-<h2>10. Deine Rechte</h2>
+<h3>Datensicherungen</h3>
+<p>Die Datenbank von Inbound Lab ist Teil der nächtlichen, verschlüsselten Datensicherung unseres Servers (mit der Software restic). Gesichert werden nur Konto- und Konfigurationsdaten: Mandanten, Benutzer (Kennung aus Keycloak, E-Mail-Adresse, Name), Mitgliedschaften, Einladungen, Use-Cases einschließlich ihrer Versionen, Konfigurationen von Zielsystemen mit verschlüsselt gespeicherten Zugangsdaten, API-Keys als Hashwert und Konfigurationen von Postfächern. Mail-Inhalte, daraus erkannte Daten (Extraktionen), Zustellungen, Korrekturen und das Protokoll werden nicht gesichert.</p>
+<p>Wir bewahren 7 tägliche, 5 wöchentliche und 12 monatliche Sicherungsstände auf; der älteste Sicherungsstand ist also höchstens etwa 13 Monate alt. Löschst du dein Konto oder wird eine Sandbox gelöscht, bleiben die Daten in den bis dahin erstellten Sicherungsständen enthalten, bis diese turnusmäßig wegfallen. Wir verwenden die Sicherungen ausschließlich, um den Betrieb nach einem Ausfall oder Datenverlust wiederherzustellen. Müssen wir eine Sicherung einspielen, löschen wir dabei Daten, die zuvor schon gelöscht worden waren, erneut.</p>
+<p>Zusätzlich erstellen wir vor jedem Software-Update eine vollständige Kopie der Datenbank, um bei Problemen auf den vorherigen Stand zurückkehren zu können. Diese Kopien enthalten auch Vorgänge mit Mail-Texten; wir löschen sie nach 7 Tagen.</p>
+
+<h2>11. Deine Rechte</h2>
 <p>Du hast das Recht auf Auskunft (Art.&nbsp;15 DSGVO), Berichtigung (Art.&nbsp;16), Löschung (Art.&nbsp;17), Einschränkung der Verarbeitung (Art.&nbsp;18) und Datenübertragbarkeit (Art.&nbsp;20). Verarbeitungen auf Grundlage von Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO kannst du aus Gründen, die sich aus deiner besonderen Situation ergeben, widersprechen (Art.&nbsp;21). Schreib uns dazu einfach an eine der oben genannten Adressen.</p>
 <p>Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel bei der für uns zuständigen Behörde:<br>
 Unabhängiges Landeszentrum für Datenschutz Schleswig-Holstein (ULD)<br>
 Holstenstraße 98, 24103 Kiel<br>
 <a href="https://www.datenschutzzentrum.de">www.datenschutzzentrum.de</a></p>
 
-<h2>11. Änderungen</h2>
+<h2>12. Änderungen</h2>
 <p>Wenn sich Inbound Lab ändert – zum Beispiel, wenn wir ein externes Sprachmodell einschalten –, passen wir diese Hinweise an. Den jeweils aktuellen Stand findest du immer hier.</p>
 </article>
 </main>

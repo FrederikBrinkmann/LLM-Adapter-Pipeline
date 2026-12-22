@@ -58,7 +58,7 @@ def test_privacy_notice_contents():
     text = re.sub(r"\s+", " ", text)
     for needed in [
         "Datenschutzhinweise für Inbound Lab",
-        "Martin Brucker & Frederik Brinkmann", "Feldstraße 38", "24105 Kiel",
+        "Martin Brucker und Frederik Brinkmann", "Feldstraße 38", "24105 Kiel",
         "Keycloak", "sub", "Google",
         "eigenen Server", "Kiel",
         "simulierten Modell", "Auftragsverarbeitung",
@@ -70,7 +70,12 @@ def test_privacy_notice_contents():
         "Version der Bedingungen und Zeitpunkt deiner Zustimmung",
         "Art. 15", "Art. 21", "ULD", "Holstenstraße 98",
         "Art. 6 Abs. 1 lit. b", "Art. 6 Abs. 1 lit. f",
-        "Stand: 21. Dezember 2026",
+        "Webanalyse mit Umami", "keine Cookies", "Do Not Track", "nicht gespeichert",
+        "ohne URL-Parameter und ohne Sprungmarke", "13 Monaten",
+        "Datensicherungen", "restic", "7 tägliche, 5 wöchentliche und 12 monatliche",
+        "Mail-Inhalte, daraus erkannte Daten (Extraktionen), Zustellungen, Korrekturen und das Protokoll werden nicht gesichert",
+        "erneut", "nach 7 Tagen",
+        "Stand: 22. Dezember 2026",
     ]:
         assert needed in text.replace("\xa0", " "), needed
 
@@ -78,7 +83,8 @@ def test_privacy_notice_contents():
 def test_terms_contents():
     text = re.sub(r"\s+", " ", " ".join(parse("agb.html").text)).replace("\xa0", " ")
     for needed in [
-        "Nutzungsbedingungen für den Inbound-Lab-Prototyp", "Stand: 21. Dezember 2026",
+        "Nutzungsbedingungen für den Inbound-Lab-Prototyp", "Stand: 22. Dezember 2026",
+        "Martin Brucker und Frederik Brinkmann",
         "kostenlos", "Unternehmer", "kein Service Level Agreement",
         "keine echten personenbezogenen Daten", "Kontingente", "200 Vorgänge pro Tag",
         "Einladungen", "7 Tage", "30 Tage", "90 Tage", "180 Tagen",
@@ -86,6 +92,13 @@ def test_terms_contents():
         "Kündigung", "UN-Kaufrechts", "Kiel",
     ]:
         assert needed in text, needed
+
+
+@pytest.mark.parametrize("name", ["datenschutz.html", "agb.html"])
+def test_provider_is_not_a_company(name):
+    source = (PUBLIC / name).read_text(encoding="utf-8")
+    assert "GbR" not in source
+    assert "Brucker &amp; Frederik" not in source
 
 
 def test_nginx_serves_legal_pages_without_backend():
