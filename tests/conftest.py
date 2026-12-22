@@ -27,6 +27,8 @@ os.environ.update(
         "LLM_PIPELINE_PUBLIC_BASE_URL": "http://testserver",
         "LLM_PIPELINE_ALLOW_PRIVATE_TARGETS": "true",
         "LLM_PIPELINE_MONITORING_EVENTS_DIR": "",
+        # Standard ist nur lesen; die Tests decken alle Modi ab (Sperre: tests/test_mailboxes_api.py)
+        "LLM_PIPELINE_MAIL_ACCESS_MODES": '["read_only", "drafts", "send_with_approval"]',
     }
 )
 

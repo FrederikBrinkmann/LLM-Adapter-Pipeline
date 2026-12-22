@@ -99,6 +99,12 @@ class Settings(BaseSettings):
     rate_limit_replies_per_minute: int = Field(default=5, description="Antworten senden oder als Entwurf ablegen")
     rate_limit_reply_drafts_per_minute: int = Field(default=20, description="Antwortentwürfe vom Sprachmodell")
     rate_limit_mailbox_tests_per_minute: int = 10
+    # Was Postfächer im Postfach selbst tun dürfen. Ohne Freischaltung nur lesen: Entwürfe ablegen und
+    # Senden erst, wenn Betrieb und Rechtstexte dafür bereit sind.
+    mail_access_modes: list[Literal["read_only", "drafts", "send_with_approval"]] = Field(
+        default=["read_only"],
+        description="Erlaubte Zugriffsmodi für Postfächer, z. B. [\"read_only\",\"drafts\",\"send_with_approval\"]",
+    )
     max_use_case_versions: int = Field(
         default=50, description="Versionen je Use-Case; ältere ohne Vorgänge werden beim Speichern gelöscht"
     )

@@ -76,10 +76,13 @@ def capabilities(session: Session, job: Job) -> Capabilities:
     recipient = recipient_of(job)
     if mailbox is None:
         return Capabilities(None, recipient, False, False, "Der Vorgang stammt aus keinem Postfach")
-    can_draft = mailbox.access_mode in DRAFT_MODES and mailbox.protocol == "imap"
-    can_send = mailbox.access_mode == "send_with_approval" and bool(mailbox.smtp_host and mailbox.from_email)
+    enabled = mailbox.access_mode in settings.mail_access_modes
+    can_draft = enabled and mailbox.access_mode in DRAFT_MODES and mailbox.protocol == "imap"
+    can_send = enabled and mailbox.access_mode == "send_with_approval" and bool(mailbox.smtp_host and mailbox.from_email)
     reason = None
-    if recipient is None:
+    if not enabled:
+        reason = "Ablegen und Senden sind in dieser Installation nicht freigeschaltet"
+    elif recipient is None:
         reason = "Der Vorgang hat keine verwendbare Absenderadresse"
         can_send = False
     elif mailbox.access_mode == "read_only":

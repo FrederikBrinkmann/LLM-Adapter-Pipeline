@@ -232,3 +232,18 @@ def test_thread_headers_follow_rfc5322():
     assert replies_service.thread_headers(job) == {}
     assert replies_service.reply_subject("AW: Frage") == "AW: Frage"
     assert replies_service.reply_subject("Frage\r\nBcc: x") == "Re: Frage Bcc: x"
+
+
+def test_disabled_write_modes_neither_store_nor_send(client, admin_headers, fakes, monkeypatch):
+    job_id = ingest_from_mailbox(setup_mailbox(client, admin_headers, "send_with_approval"))
+    monkeypatch.setattr(settings, "mail_access_modes", ["read_only"])
+    options = client.get(f"/jobs/{job_id}/reply", headers=admin_headers).json()
+    assert (options["can_draft"], options["can_save_draft"], options["can_send"]) == (True, False, False)
+    assert "nicht freigeschaltet" in options["reason"]
+    body = {"subject": "Re: Anfrage 1", "body": "Text", "confirm": True}
+    assert client.post(f"/jobs/{job_id}/reply/save-draft", headers=admin_headers, json=body).status_code == 403
+    assert client.post(f"/jobs/{job_id}/reply/send", headers=admin_headers, json=body).status_code == 403
+    # Nachfragen fallen auf den globalen SMTP-Zugang zurück, der in den Tests fehlt
+    assert client.post(f"/jobs/{job_id}/followup/send", headers=admin_headers,
+                       json={"subject": "Rückfrage", "body": "Text"}).status_code != 200
+    assert fakes["imap"].mutating_commands() == [] and fakes["smtp"].sent == []

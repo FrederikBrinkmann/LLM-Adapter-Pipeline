@@ -67,6 +67,7 @@ def _collect(client, headers, monkeypatch) -> dict[str, Any]:
     job_id = ingest_from_mailbox(sending)
 
     out["GET /mailboxes"] = call("GET", "/mailboxes")
+    out["GET /mailboxes/options"] = call("GET", "/mailboxes/options")
     out["GET /models"] = call("GET", "/models")
     out["GET /usecases"] = call("GET", "/usecases")
     out["POST /mailboxes/{id}/test"] = call("POST", f"/mailboxes/{sending}/test")

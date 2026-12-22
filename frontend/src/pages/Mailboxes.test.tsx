@@ -11,6 +11,7 @@ function setup(routes: Routes = {}) {
     "GET /mailboxes": mailFx.mailboxes(),
     "GET /usecases": mailFx.useCases(),
     "GET /models": mailFx.models(),
+    "GET /mailboxes/options": mailFx.options(),
     ...routes,
   });
   const user = userEvent.setup();
@@ -100,6 +101,15 @@ describe("Postfächer", () => {
     expect(within(dialog()).getByText("SMTP-Server fehlt")).toBeInTheDocument();
     expect(within(dialog()).getByText("Gültige Absenderadresse nötig")).toBeInTheDocument();
     expect(requests("POST", "/mailboxes")).toHaveLength(0);
+  });
+
+  it("bietet nur die in dieser Installation freigeschalteten Zugriffsmodi an", async () => {
+    const { user } = setup({ "GET /mailboxes/options": { access_modes: ["read_only"] } });
+    await openNew(user);
+    expect(within(dialog()).getByRole("radio", { name: /Nur lesen/ })).toBeChecked();
+    expect(within(dialog()).getByRole("radio", { name: /Entwürfe ablegen/ })).toBeDisabled();
+    expect(within(dialog()).getByRole("radio", { name: /Senden nach Freigabe/ })).toBeDisabled();
+    expect(within(dialog()).getAllByText("in dieser Installation nicht freigeschaltet")).toHaveLength(2);
   });
 
   it("füllt das Passwort beim Bearbeiten nie vor und schickt es nur, wenn neu eingegeben", async () => {

@@ -1,7 +1,7 @@
 // Antworten der echten API für Postfächer und Antworten (mail-contract.json, erzeugt von
 // tests/test_mail_ui_contract.py). Die Zuweisungen prüfen beim Typecheck, dass jedes Pflichtfeld der
 // Typen in api.ts in der Antwort vorkommt.
-import type { JobDetail, Mailbox, MailboxTest, ModelInfo, ReplyDraft, ReplyOptions, UseCase } from "../api";
+import type { JobDetail, Mailbox, MailboxOptions, MailboxTest, ModelInfo, ReplyDraft, ReplyOptions, UseCase } from "../api";
 import contract from "./mail-contract.json";
 
 type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
@@ -11,6 +11,7 @@ const list = <T,>(value: HasKeys<T>[]): T[] => structuredClone(value) as unknown
 
 export const mailFx = {
   mailboxes: () => list<Mailbox>(contract["GET /mailboxes"]),
+  options: () => typed<MailboxOptions>(contract["GET /mailboxes/options"]),
   models: () => list<ModelInfo>(contract["GET /models"]),
   useCases: () => list<UseCase>(contract["GET /usecases"]),
   useCase: () => typed<UseCase>(contract["GET /usecases/{id}"]),

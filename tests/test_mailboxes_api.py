@@ -174,3 +174,20 @@ def test_tenant_isolation(client, admin_headers, use_case_id, monkeypatch):
     response = client.post("/mailboxes", headers=headers_b, json=posteo(use_case_id))
     assert response.status_code == 404
     assert client.get(url, headers=admin_headers).json()["name"] == "Posteo"
+
+
+def test_write_modes_need_to_be_enabled(client, admin_headers, use_case_id, monkeypatch):
+    smtp = {"smtp_host": "posteo.de", "from_email": "ich@posteo.de"}
+    send = client.post("/mailboxes", headers=admin_headers,
+                       json=posteo(use_case_id, access_mode="send_with_approval", **smtp)).json()
+    monkeypatch.setattr(settings, "mail_access_modes", ["read_only"])
+    assert client.get("/mailboxes/options", headers=admin_headers).json() == {"access_modes": ["read_only"]}
+    for mode in ("drafts", "send_with_approval"):
+        response = client.post("/mailboxes", headers=admin_headers, json=posteo(use_case_id, access_mode=mode, **smtp))
+        assert response.status_code == 422 and response.json()["detail"]["code"] == "mode_disabled"
+    read_only = client.post("/mailboxes", headers=admin_headers, json=posteo(use_case_id, name="Nur lesen")).json()
+    changed = client.patch(f"/mailboxes/{read_only['id']}", headers=admin_headers, json={"access_mode": "drafts"})
+    assert changed.json()["detail"]["code"] == "mode_disabled"
+    # Ein schon gespeicherter Modus bleibt bearbeitbar, wirkt aber nicht (siehe test_replies)
+    renamed = client.patch(f"/mailboxes/{send['id']}", headers=admin_headers, json={"name": "Umbenannt"})
+    assert renamed.status_code == 200 and renamed.json()["access_mode"] == "send_with_approval"

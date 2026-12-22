@@ -139,6 +139,8 @@ export interface Mailbox {
   use_case_id: number; model_id: string | null; active: boolean; poll_interval_seconds: number;
   last_polled_at: string | null; last_error: string | null; created_at: string;
 }
+/** Was Postfächer in dieser Installation dürfen (LLM_PIPELINE_MAIL_ACCESS_MODES) */
+export interface MailboxOptions { access_modes: AccessMode[] }
 export interface MailboxTest {
   ok: boolean; error?: string; messages?: number; folders?: string[];
   drafts_folder?: string | null; sent_folder?: string | null; smtp?: { ok: boolean; error?: string };

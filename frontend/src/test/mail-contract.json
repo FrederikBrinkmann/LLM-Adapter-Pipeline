@@ -213,6 +213,13 @@
       "username": "ich@posteo.de"
     }
   ],
+  "GET /mailboxes/options": {
+    "access_modes": [
+      "read_only",
+      "drafts",
+      "send_with_approval"
+    ]
+  },
   "GET /models": [
     {
       "data_location": "local",

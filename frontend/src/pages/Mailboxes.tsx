@@ -1,7 +1,7 @@
 import { cloneElement, useId, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import {
   del, formatDate, get, patch, post,
-  type Mailbox, type MailboxTest, type MailProtocol, type ModelInfo, type UseCase,
+  type AccessMode, type Mailbox, type MailboxOptions, type MailboxTest, type MailProtocol, type ModelInfo, type UseCase,
 } from "../api";
 import { Alert, Empty, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
 import {
@@ -14,15 +14,17 @@ interface Loaded {
   mailboxes: Mailbox[];
   useCases: UseCase[];
   models: ModelInfo[];
+  options: MailboxOptions;
 }
 
 async function loadAll(): Promise<Loaded> {
-  const [mailboxes, useCases, models] = await Promise.all([
+  const [mailboxes, useCases, models, options] = await Promise.all([
     get<Mailbox[]>("/mailboxes"),
     get<UseCase[]>("/usecases"),
     get<ModelInfo[]>("/models"),
+    get<MailboxOptions>("/mailboxes/options"),
   ]);
-  return { mailboxes, useCases, models };
+  return { mailboxes, useCases, models, options };
 }
 
 const MB = 1_000_000;
@@ -146,6 +148,7 @@ export default function Mailboxes() {
             mailbox={editing === "new" ? null : editing}
             useCases={load.data.useCases}
             models={load.data.models}
+            allowedModes={load.data.options.access_modes}
             onCancel={() => setEditing(null)}
             onDone={() => {
               setEditing(null);
@@ -210,10 +213,11 @@ function Field({ label, error, hint, children }: { label: string; error?: string
   );
 }
 
-function MailboxEditor({ mailbox, useCases, models, onDone, onCancel }: {
+function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCancel }: {
   mailbox: Mailbox | null;
   useCases: UseCase[];
   models: ModelInfo[];
+  allowedModes: AccessMode[];
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -347,12 +351,16 @@ function MailboxEditor({ mailbox, useCases, models, onDone, onCancel }: {
       <h3>Zugriff</h3>
       <div className="stack tight" role="radiogroup" aria-label="Zugriff auf das Postfach">
         {ACCESS_MODES.map((mode) => {
-          const disabled = mode.key === "drafts" && !imap;
+          const allowed = allowedModes.includes(mode.key) || mailbox?.access_mode === mode.key;
+          const disabled = !allowed || (mode.key === "drafts" && !imap);
           return (
             <label key={mode.key} className="check" style={{ alignItems: "flex-start" }}>
               <input type="radio" name="access_mode" value={mode.key} checked={form.accessMode === mode.key} disabled={disabled}
                      onChange={() => set({ accessMode: mode.key })} />
-              <span><b>{mode.label}</b><br /><span className="small muted">{mode.text}</span></span>
+              <span>
+                <b>{mode.label}</b>{!allowed && <span className="badge" style={{ marginLeft: 8 }}>in dieser Installation nicht freigeschaltet</span>}
+                <br /><span className="small muted">{mode.text}</span>
+              </span>
             </label>
           );
         })}

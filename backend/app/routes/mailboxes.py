@@ -146,7 +146,10 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def _check_combination(mailbox: Mailbox) -> None:
+def _check_combination(mailbox: Mailbox, previous_mode: str | None = None) -> None:
+    # Ein schon gespeicherter Modus bleibt beim Bearbeiten erhalten; wirksam ist er nur, wenn freigeschaltet
+    if mailbox.access_mode not in settings.mail_access_modes and mailbox.access_mode != previous_mode:
+        raise _invalid("mode_disabled", "Dieser Zugriff ist in dieser Installation nicht freigeschaltet")
     if mailbox.access_mode == "drafts" and mailbox.protocol != "imap":
         raise _invalid("drafts_need_imap", "Entwürfe im Postfach ablegen geht nur mit IMAP")
     if mailbox.access_mode == "send_with_approval" and not (mailbox.smtp_host and mailbox.from_email):
@@ -169,6 +172,11 @@ def _apply_passwords(mailbox: Mailbox, data: dict[str, Any]) -> None:
 def list_mailboxes(principal: AdminPrincipal, session: DbSession) -> list[dict]:
     rows = session.exec(select(Mailbox).where(Mailbox.tenant_id == principal.tenant_id).order_by(Mailbox.name))
     return [mailbox_out(m) for m in rows.all()]
+
+
+@router.get("/options", summary="Was Postfächer in dieser Installation dürfen")
+def mailbox_options(principal: AdminPrincipal) -> dict:
+    return {"access_modes": list(settings.mail_access_modes)}
 
 
 @router.get("/{mailbox_id}")
@@ -209,7 +217,7 @@ def update_mailbox(mailbox_id: int, body: MailboxUpdate, principal: AdminPrincip
     _apply_passwords(mailbox, data)
     for key, value in data.items():
         setattr(mailbox, key, value)
-    _check_combination(mailbox)
+    _check_combination(mailbox, previous_mode=before["access_mode"])
     if any(before[key] != getattr(mailbox, key) for key in RESYNC_FIELDS):
         mailbox.sync_cursor = None  # anderes Postfach: wieder ab dem Zeitfenster
     session.add(mailbox)
