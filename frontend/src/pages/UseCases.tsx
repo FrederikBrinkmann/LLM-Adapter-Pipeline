@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatDate, get, post, type UseCase, type UseCaseConfig } from "../api";
 import { useAuth } from "../auth";
-import { Alert, Empty, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
+import { Alert, Empty, Field, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
+import { checkName } from "../validation";
 
 export const BLANK_CONFIG: UseCaseConfig = {
   language: "de",
@@ -25,38 +26,34 @@ export const BLANK_CONFIG: UseCaseConfig = {
 export default function UseCases() {
   const { tenant } = useAuth();
   const navigate = useNavigate();
-  const { data } = useLoad(() => get<UseCase[]>("/usecases"), [tenant?.id]);
+  const { data, error } = useLoad(() => get<UseCase[]>("/usecases"), [tenant?.id]);
   const [creating, setCreating] = useState(false);
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [template, setTemplate] = useState<string>("");
-  const action = useAction();
-
-  const create = async () => {
-    const config = template ? (await get<UseCase>(`/usecases/${template}`)).config! : BLANK_CONFIG;
-    const created = await action.run(() => post<UseCase>("/usecases", { name, description, config }));
-    if (created) navigate(`/usecases/${created.id}`);
-  };
 
   return (
     <>
-      <PageHead title="Use-Cases" sub="Ein Use-Case legt fest, welche Mails erkannt werden, welche Felder ausgelesen werden und wohin das Ergebnis geht.">
-        <button className="btn" onClick={() => setCreating(true)}>Neuer Use-Case</button>
+      <PageHead title="Anwendungsfälle" sub="Ein Anwendungsfall legt fest, welche Mails erkannt werden, welche Angaben daraus ausgelesen werden und wohin das Ergebnis geht.">
+        <button className="btn" onClick={() => setCreating(true)}>Neuer Anwendungsfall</button>
       </PageHead>
+      <Alert>{error}</Alert>
       <div className="card flat">
-        {!data ? <div style={{ padding: 16 }}><Loading /></div> : data.length === 0 ? <Empty>Noch keine Use-Cases.</Empty> : (
+        {!data ? !error && <div style={{ padding: 16 }}><Loading /></div> : data.length === 0 ? (
+          <Empty title="Noch kein Anwendungsfall" action={<button className="btn" onClick={() => setCreating(true)}>Ersten Anwendungsfall anlegen</button>}>
+            Zum Beispiel Schadenmeldungen, Bestellungen oder Kundenanfragen.
+          </Empty>
+        ) : (
           <table>
-            <thead><tr><th>Name</th><th>Kennung</th><th>Version</th><th>Status</th><th>Geändert</th><th /></tr></thead>
+            <caption className="sr-only">Anwendungsfälle</caption>
+            <thead><tr><th>Name</th><th>Kürzel</th><th>Version</th><th>Status</th><th>Geändert</th><th><span className="sr-only">Aktionen</span></th></tr></thead>
             <tbody>
               {data.map((u) => (
                 <tr key={u.id} className="click" onClick={() => navigate(`/usecases/${u.id}`)}>
-                  <td><b>{u.name}</b><div className="small muted">{u.description}</div></td>
+                  <td><Link to={`/usecases/${u.id}`} className="title" style={{ color: "inherit", fontWeight: 650 }} onClick={(e) => e.stopPropagation()}>{u.name}</Link><div className="small muted">{u.description}</div></td>
                   <td className="mono">{u.slug}</td>
                   <td>v{u.current_version}</td>
-                  <td>{u.active ? <span className="badge ok">aktiv</span> : <span className="badge">inaktiv</span>}</td>
+                  <td>{u.active ? <span className="badge ok">aktiv</span> : <span className="badge">pausiert</span>}</td>
                   <td className="small">{formatDate(u.updated_at)}</td>
                   <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
-                    <Link className="btn ghost small" to={`/playground?usecase=${u.id}`}>Testen</Link>
+                    <Link className="btn ghost small" to={`/playground?usecase=${u.id}`} aria-label={`${u.name} ausprobieren`}>Ausprobieren</Link>
                   </td>
                 </tr>
               ))}
@@ -64,22 +61,51 @@ export default function UseCases() {
           </table>
         )}
       </div>
-      {creating && (
-        <Modal title="Neuer Use-Case" onClose={() => setCreating(false)}>
-          <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Rechnungseingang" autoFocus /></label>
-          <label className="field">Beschreibung<input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-          <label className="field">
-            Vorlage
-            <select value={template} onChange={(e) => setTemplate(e.target.value)}>
-              <option value="">Leer (zwei Beispielkategorien)</option>
-              {data?.map((u) => <option key={u.id} value={u.id}>Kopie von „{u.name}“</option>)}
-            </select>
-            <span className="hint">Kategorien, Felder und Mapping werden danach im Editor angepasst.</span>
-          </label>
-          <Alert>{action.error}</Alert>
-          <div className="row end"><button className="btn" disabled={name.trim().length < 2 || action.busy} onClick={() => void create()}>Anlegen</button></div>
-        </Modal>
-      )}
+      {creating && <CreateModal templates={data ?? []} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/usecases/${id}`)} />}
     </>
+  );
+}
+
+function CreateModal({ templates, onClose, onCreated }: { templates: UseCase[]; onClose: () => void; onCreated: (id: number) => void }) {
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [template, setTemplate] = useState<string>("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const action = useAction();
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    const problem = checkName(name);
+    setNameError(problem);
+    if (problem) return;
+    const created = await action.run(async () => {
+      const config = template ? (await get<UseCase>(`/usecases/${template}`)).config! : BLANK_CONFIG;
+      return post<UseCase>("/usecases", { name: name.trim(), description: description.trim(), config });
+    });
+    if (created) onCreated(created.id);
+  };
+
+  return (
+    <Modal title="Neuer Anwendungsfall" onClose={onClose} closeLabel="Abbrechen">
+      <form className="stack" noValidate onSubmit={(e) => void create(e)}>
+        <Field label="Name" error={nameError}>
+          <input value={name} maxLength={120} onChange={(e) => { setName(e.target.value); setNameError(null); }} placeholder="z. B. Rechnungseingang" autoFocus />
+        </Field>
+        <Field label="Beschreibung" hint="Optional, erscheint in Listen und in der Übersicht.">
+          <input value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <Field label="Vorlage" hint="Kategorien, Felder und die Daten fürs Zielsystem passt du danach im Editor an.">
+          <select value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <option value="">Leer (zwei Beispielkategorien)</option>
+            {templates.map((u) => <option key={u.id} value={u.id}>Kopie von „{u.name}“</option>)}
+          </select>
+        </Field>
+        <Alert>{action.error}</Alert>
+        <div className="row end">
+          <button type="button" className="btn ghost" onClick={onClose}>Abbrechen</button>
+          <button type="submit" className="btn" disabled={action.busy}>{action.busy ? "Lege an …" : "Anlegen"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
