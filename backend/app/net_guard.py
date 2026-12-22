@@ -1,10 +1,11 @@
-"""Schutz vor SSRF: Kundensysteme, Webhooks und IMAP-Server dürfen nicht ins interne Netz zeigen.
+"""Schutz vor SSRF: Kundensysteme, Webhooks und Mail-Server dürfen nicht ins interne Netz zeigen.
 
 Vor jeder Anfrage wird der Hostname aufgelöst. Jede Adresse muss öffentlich sein; verboten sind
 Loopback, private Netze, Link-Local, CGNAT (100.64.0.0/10), Multicast, reservierte und Unique-
 Local-Adressen. Die Anfrage geht dann an genau die geprüfte Adresse (kein zweites Auflösen,
 das per DNS-Rebinding eine andere Antwort liefern könnte). Weiterleitungen werden nicht verfolgt.
-Für IMAP gilt dasselbe: Verbindung zur geprüften Adresse, TLS mit dem Hostnamen (Zertifikat und SNI).
+Für IMAP, POP3 und SMTP gilt dasselbe: Verbindung zur geprüften Adresse, TLS mit dem Hostnamen
+(Zertifikat und SNI), siehe channels/connect.py.
 
 LLM_PIPELINE_ALLOW_PRIVATE_TARGETS=true schaltet die Prüfung ab (nur Entwicklung und Tests).
 Der eingebaute Demo-Konnektor ist nach Typ ausgenommen, nicht nach Adresse.
@@ -119,8 +120,8 @@ async def pin_url(url: str) -> PinnedTarget:
     return PinnedTarget(pinned, host_header, host if parts.scheme == "https" else None)
 
 
-def check_imap_host(host: str, port: int) -> str | None:
-    """IMAP: nur ein Hostname (kein Schema, kein Pfad) mit öffentlicher Adresse.
+def check_mail_host(host: str, port: int) -> str | None:
+    """IMAP, POP3, SMTP: nur ein Hostname (kein Schema, kein Pfad) mit öffentlicher Adresse.
 
     Liefert die geprüfte Adresse, mit der dann auch verbunden wird (None, wenn private Ziele erlaubt sind).
     """
@@ -128,6 +129,9 @@ def check_imap_host(host: str, port: int) -> str | None:
     if settings.allow_private_targets:
         return None
     return resolve_public(host, port)
+
+
+check_imap_host = check_mail_host
 
 
 class PinnedIMAP4_SSL(imaplib.IMAP4_SSL):  # noqa: N801 - Name wie in imaplib
@@ -151,4 +155,4 @@ def open_imap(host: str, port: int, timeout: float) -> PinnedIMAP4_SSL:
 
 
 __all__ = ["BlockedTarget", "PinnedIMAP4_SSL", "PinnedTarget", "address_allowed", "check_hostname",
-           "check_imap_host", "check_url_static", "open_imap", "pin_url", "resolve_public"]
+           "check_imap_host", "check_mail_host", "check_url_static", "open_imap", "pin_url", "resolve_public"]
