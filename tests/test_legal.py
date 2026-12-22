@@ -63,6 +63,7 @@ def test_privacy_notice_contents():
         "eigenen Server", "Kiel",
         "simulierten Modell", "Auftragsverarbeitung",
         "keine Postfächer (IMAP)", "verschickt keine E-Mails",
+        "nur lesend abgerufen", "nie automatisch", "außerhalb der EU", "keinen Angemessenheitsbeschluss",
         "ilab_session", "ilab_oidc", "keine Analyse- oder Tracking-Dienste",
         "Reverse Proxy", "14 Tagen",
         "30 Tage", "180 Tagen", "90 Tage",
@@ -75,7 +76,7 @@ def test_privacy_notice_contents():
         "Datensicherungen", "restic", "7 tägliche, 5 wöchentliche und 12 monatliche",
         "Mail-Inhalte, daraus erkannte Daten (Extraktionen), Zustellungen, Korrekturen und das Protokoll werden nicht gesichert",
         "erneut", "nach 7 Tagen",
-        "Stand: 22. Dezember 2026",
+        "Stand: 23. Dezember 2026",
     ]:
         assert needed in text.replace("\xa0", " "), needed
 

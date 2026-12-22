@@ -7,13 +7,15 @@
 | `frontend` | nginx ohne root: Admin unter `/`, Demo-Zielsystem unter `/ziel/`, Rechtstexte, leitet `/api/` an das Backend weiter | Port 5173 |
 | `backend` | FastAPI; führt beim Start die Migrationen aus und legt optional die Demo an | intern |
 | `worker` | verarbeitet Jobs und Zustellungen, skalierbar | intern + Internet |
-| `mail_ingest` | ruft die IMAP-Postfächer der Mandanten ab | intern + Internet |
+| `mail_ingest` | ruft die Postfächer der Mandanten ab (IMAP oder POP3), nur lesend | intern + Internet |
 | `ticket_service` | Demo-Zielsystem (Datenhaltung), nur über das Backend erreichbar, verlangt `DEMO_TARGET_TOKEN` | intern |
 | `postgres` | Datenbank | intern |
 | `ollama` | lokale Modelle, nur mit `--profile with-ollama` | intern |
 
 Das Netz `internal` hat keinen Zugang nach außen. Internet bekommen nur `backend`, `worker` und
-`mail_ingest`, über das Netz `egress`: Sie rufen LLM-APIs, IMAP-Server und Kundensysteme auf.
+`mail_ingest`, über das Netz `egress`: Sie rufen LLM-APIs, Mail-Server und Kundensysteme auf. Das Backend
+braucht Mail-Server für „Verbindung testen“, für Entwürfe im Postfach (IMAP) und für den Versand nach
+Freigabe (SMTP).
 
 ## Start
 
@@ -87,7 +89,8 @@ Der Port lässt sich mit `ADMIN_PORT` in der `.env` ändern.
 | – | `frontend:5173/health` | Lebenszeichen des Containers (Docker-Healthcheck) |
 
 `backend`, `worker`, `ticket_service` und `postgres` sind nie öffentlich. `mail_ingest` wird auf raum5.tech
-nicht gestartet (kein IMAP), SMTP bleibt leer (keine Mails nach außen).
+bisher nicht gestartet (kein Postfach-Abruf), der globale SMTP-Zugang bleibt leer. Postfächer freischalten:
+siehe „Mail-Konten“ unten.
 
 ### Keycloak
 
@@ -145,7 +148,7 @@ oder E-Mail-Adresse bestätigen“.
 | `LLM_PIPELINE_LLM_DEFAULT_MODEL` | `mock` |
 | `LLM_PIPELINE_DEMO_TARGET_BASE_URL` | `http://ticket_service:9000` |
 | `LLM_PIPELINE_DEMO_TARGET_TOKEN` | gleiches Token wie `DEMO_TARGET_TOKEN` am `ticket_service` |
-| `LLM_PIPELINE_ALLOW_PRIVATE_TARGETS` | `false` – Zielsysteme, Verbindungstests und IMAP nur an öffentliche Adressen |
+| `LLM_PIPELINE_ALLOW_PRIVATE_TARGETS` | `false` – Zielsysteme, Verbindungstests und Mail-Server (IMAP, POP3, SMTP) nur an öffentliche Adressen |
 | `LLM_PIPELINE_MONITORING_EVENTS_DIR` | Ordner im Container für die Monitoring-Ereignisse, z. B. `/monitoring` |
 | `DEMO_SEED` | `false` – keine Demo-Benutzer; Sandboxen entstehen bei der Anmeldung |
 | `FORWARDED_ALLOW_IPS` | nur `backend`: Adressen, deren `X-Forwarded-For` Uvicorn glaubt (Netz des frontend-Containers) |
@@ -171,6 +174,10 @@ Optional, mit sinnvollen Standardwerten:
 | `LLM_PIPELINE_RATE_LIMIT_RENDER_MAPPING_PER_MINUTE` | `120` | Mapping-Vorschauen je Benutzer |
 | `LLM_PIPELINE_RATE_LIMIT_CONFIG_SAVES_PER_MINUTE` | `20` | neue Use-Cases und gespeicherte Konfigurationen je Mandant |
 | `LLM_PIPELINE_RATE_LIMIT_FOLLOWUPS_PER_MINUTE` | `5` | gesendete Nachfrage-Mails je Mandant (Empfänger ist immer der Absender des Vorgangs) |
+| `LLM_PIPELINE_RATE_LIMIT_REPLIES_PER_MINUTE` | `5` | Antworten je Mandant, die ins Postfach gelegt oder gesendet werden |
+| `LLM_PIPELINE_RATE_LIMIT_REPLY_DRAFTS_PER_MINUTE` | `20` | Antwortentwürfe des Modells je Benutzer |
+| `LLM_PIPELINE_RATE_LIMIT_MAILBOX_TESTS_PER_MINUTE` | `10` | Verbindungstests von Postfächern je Benutzer |
+| `LLM_PIPELINE_MAIL_ACCESS_MODES` | `["read_only"]` | wählbare Zugriffsmodi für Postfächer; Entwürfe und Senden nur mit `["read_only","drafts","send_with_approval"]` |
 | `LLM_PIPELINE_MAX_USE_CASE_VERSIONS` | `50` | Versionen je Use-Case; ältere ohne Vorgänge werden beim Speichern gelöscht |
 | `LLM_PIPELINE_MAPPING_TIMEOUT_SECONDS` | `3` | Zeitlimit für das Rendern eines Mappings |
 | `LLM_PIPELINE_MAPPING_MEMORY_MB` | `256` | Speichergrenze des Render-Prozesses (über dem Stand nach dem Start) |
@@ -221,12 +228,34 @@ services:
 ```
 
 Das Netz `egress` braucht in diesem Betrieb nur das Backend, und auch nur zum nginx von raum5.tech.
-Worker und `mail_ingest` brauchen kein Internet, solange nur das Mock-Modell läuft.
+Worker und `mail_ingest` brauchen kein Internet, solange nur das Mock-Modell läuft und keine Postfächer
+eingerichtet sind.
+
+### Mail-Konten
+
+Was für echte Postfächer (siehe README im Hauptordner, „Mail-Konten“) dazukommt:
+
+1. `mail_ingest` starten und wie den Worker an den Monitoring-Ordner hängen
+   (`/var/log/monitoring-inbound:/monitoring`); er schreibt `mail_poll` in `worker/events.log`.
+2. Ausgehende Verbindungen zu den Mail-Servern erlauben: `mail_ingest` zu IMAP 993 bzw. POP3 995,
+   `backend` zu IMAP 993 (Test, Entwürfe, Gesendet-Kopie), POP3 995 (Test) und SMTP 465/587 (Versand
+   nach Freigabe, SMTP-Test). Der Worker braucht keine Mail-Server.
+3. Für Entwürfe und Versand `LLM_PIPELINE_MAIL_ACCESS_MODES` erweitern (Standard: nur lesen).
+   `LLM_PIPELINE_ENCRYPTION_KEY` muss gesetzt bleiben; ohne ihn lassen sich gespeicherte Passwörter
+   nicht entschlüsseln (das Postfach meldet dann einen Fehler).
+4. Modell für Postfächer: Ein lokaler Server (llama.cpp) über `LLM_PIPELINE_LLM_MODEL_OVERRIDES` und
+   `LLM_PIPELINE_LLM_MODEL_IDS`; Compose reicht die Overrides nicht automatisch durch, weil ein leerer Wert
+   den Start verhindert. Auf dem Server deshalb in `x-app-env` ergänzen. DeepSeek bräuchte
+   `DEEPSEEK_API_KEY` (in Compose durchgereicht) und Ausgang zu `api.deepseek.com:443`; nur mit Testdaten.
+5. Der Sammler des Monitorings muss `"v":2` für `mail_poll` und `mail_out` annehmen
+   ([MONITORING_EVENTS.md](../MONITORING_EVENTS.md)).
+6. Rechtstexte anpassen (Datenschutzhinweise, Nutzungsbedingungen), bevor Postfächer für Mandanten
+   freigeschaltet werden.
 
 ### Monitoring
 
-Siehe [MONITORING_EVENTS.md](../MONITORING_EVENTS.md). API und Worker schreiben nach
-`/var/log/monitoring-inbound/{api,worker}/events.log`; der Sammler fragt
+Siehe [MONITORING_EVENTS.md](../MONITORING_EVENTS.md). API und Worker (und `mail_ingest`, als `worker`)
+schreiben nach `/var/log/monitoring-inbound/{api,worker}/events.log`; der Sammler fragt
 `https://raum5.tech/inbound/app/api/health` ab.
 
 ### Aufräumen

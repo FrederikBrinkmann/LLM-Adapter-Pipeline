@@ -8,9 +8,9 @@ Prüf-Warteschlange, statt still falsch durchzugehen.
 Mandantenfähig: Jeder Kunde hat eigene Use-Cases, Zielsysteme, Postfächer und Benutzer.
 
 ```
-IMAP-Postfach ─┐                         ┌─ sicher ──► Zielsystem (REST / Webhook / Demo)
-               ├─► Job ─► Klassifizieren ─► Auslesen ─► Bewerten ─┤
-POST /ingest ──┘                         └─ unsicher ─► Prüfung ─► Freigabe ─► Zielsystem
+Postfach (IMAP/POP3) ─┐                         ┌─ sicher ──► Zielsystem (REST / Webhook / Demo)
+                      ├─► Job ─► Klassifizieren ─► Auslesen ─► Bewerten ─┤
+POST /ingest ─────────┘                         └─ unsicher ─► Prüfung ─► Freigabe ─► Zielsystem
 ```
 
 ## Schnellstart
@@ -85,12 +85,14 @@ Ein guter Ablauf für eine Vorführung:
      15 Unterfelder, 50 Auswahlwerte, 30 Stichwörter und 30 Prioritätsregeln mit je 10 Bedingungen;
      Beschreibungen bis 2000, Prompt-Hinweise und Nachfrage-Hinweise bis 4000 Zeichen. Gespeicherte ältere
      Versionen bleiben lesbar, auch wenn sie darüber liegen.
-4. **Mail-Eingang**: ein IMAP-**Postfach** pro Use-Case oder ein **API-Key** für `POST /ingest`.
+4. **Mail-Eingang**: ein **Postfach** (IMAP oder POP3) pro Use-Case, siehe [Mail-Konten](#mail-konten), oder ein
+   **API-Key** für `POST /ingest`.
 5. **Mitglieder** einladen. *Admins* richten ein, *Prüfer* arbeiten die Warteschlange ab.
 6. **Nachfragen**: Fehlen Pflichtfelder, entwirft die App eine Rückfrage. Sie geht nur an den Absender des
    Vorgangs (ein anderer Empfänger wird abgelehnt), höchstens `LLM_PIPELINE_RATE_LIMIT_FOLLOWUPS_PER_MINUTE`
-   je Mandant und Minute; das Protokoll hält nur Prüfsumme und Länge des Texts fest. Ohne SMTP-Zugang
-   (`LLM_PIPELINE_SMTP_*`) gibt es keinen Versand.
+   je Mandant und Minute; das Protokoll hält nur Prüfsumme und Länge des Texts fest. Stammt der Vorgang
+   aus einem Postfach im Modus „Senden nach Freigabe“, geht die Nachfrage über dessen SMTP-Zugang;
+   sonst über den globalen SMTP-Zugang (`LLM_PIPELINE_SMTP_*`). Ohne beides gibt es keinen Versand.
 
 Sonderwünsche, die das Formular nicht abdeckt, gehen über die JSON-Ansicht des Use-Case-Editors. Für
 eine neue Art von Zielsystem kommt ein Typ in `backend/app/connectors/` dazu. Die Pipeline bleibt dabei
@@ -139,6 +141,74 @@ curl -X POST http://localhost:5173/api/ingest \
 
 Die Antwort ist `202` mit `job_id`. Den Status gibt es unter `GET /api/jobs/{job_id}`. Liefert jemand
 dieselbe `message_id` zweimal, antwortet die API mit `409`, es entsteht also nichts doppelt.
+
+## Mail-Konten
+
+Ein Postfach verbindet ein echtes Mail-Konto mit einem Use-Case. Der Dienst `mail_ingest` ruft es im
+eingestellten Abstand ab; jede neue Mail wird ein Vorgang. Einrichten unter „Postfächer“ (nur Admins).
+
+**Einrichten**
+
+1. „Neues Postfach“, Vorlage wählen (z. B. Posteo) oder Server selbst eintragen.
+2. Protokoll: **IMAP** (empfohlen, liest einen Ordner) oder **POP3** (nur Posteingang).
+3. Verschlüsselung: SSL/TLS oder STARTTLS. Unverschlüsselt geht nicht; Zertifikate werden immer geprüft.
+4. Benutzername und Passwort. Das Passwort wird verschlüsselt gespeichert (`LLM_PIPELINE_ENCRYPTION_KEY`),
+   nie wieder angezeigt und nie protokolliert. Leer lassen beim Bearbeiten behält es.
+5. Zugriff wählen (siehe unten), Use-Case und optional ein Modell.
+6. „Verbindung testen“: meldet sich an, zählt die Nachrichten und listet die Ordner, nur lesend.
+   Im Modus „Senden nach Freigabe“ meldet es sich zusätzlich beim SMTP-Server an, ohne etwas zu senden.
+
+**Zugriff**
+
+| Modus | Was Inbound Lab im Postfach tut |
+|---|---|
+| Nur lesen (Standard) | Liest neue Mails. Keine Gelesen-Markierung, kein Verschieben, kein Löschen. Antworten lassen sich entwerfen und kopieren. |
+| Entwürfe ablegen | Zusätzlich auf Klick ein Antwortentwurf im Entwurfsordner (IMAP `APPEND`, Ordner mit Kennzeichen `\Drafts`, sonst der eingetragene Name, sonst Drafts/Entwürfe). Nur IMAP. |
+| Senden nach Freigabe | Zusätzlich Versand über SMTP, aber nur nach ausdrücklicher Bestätigung in der Oberfläche, nur an den Absender des Vorgangs. Kopie in den Gesendet-Ordner (nur IMAP). |
+
+Welche Modi wählbar sind, legt der Betrieb fest: `LLM_PIPELINE_MAIL_ACCESS_MODES`, Standard `["read_only"]`.
+Für Entwürfe und Versand `["read_only","drafts","send_with_approval"]` setzen. Wird ein Modus später wieder
+gesperrt, behalten Postfächer ihn, können aber weder ablegen noch senden.
+
+Automatisch gesendet wird nie. Antworten tragen `In-Reply-To` und `References`, damit sie im Mailprogramm
+im richtigen Verlauf landen. Das Protokoll hält bei Entwurf und Versand nur Prüfsumme und Länge des Texts
+fest, nie den Text oder die Adresse. Grenzen: `LLM_PIPELINE_RATE_LIMIT_REPLIES_PER_MINUTE` (abgelegt oder
+gesendet, je Mandant, Standard 5), `LLM_PIPELINE_RATE_LIMIT_REPLY_DRAFTS_PER_MINUTE` (Entwürfe des Modells,
+je Benutzer, 20), `LLM_PIPELINE_RATE_LIMIT_MAILBOX_TESTS_PER_MINUTE` (Verbindungstests je Benutzer, 10).
+
+Wie „nur lesen“ technisch gesichert ist (Befehlssperre, `EXAMINE`, `BODY.PEEK[]`, kein `DELE`) und wie
+weitere Kanäle wie Matrix dazukämen: [docs/kanaele.md](docs/kanaele.md).
+
+**Import**
+
+- Erster Abruf: nur Mails der letzten 7 Tage (einstellbar 0 bis 90). Danach nur, was neu dazukommt
+  (IMAP: UID und UIDVALIDITY, POP3: UIDL).
+- Höchstens 50 Mails je Abruf, Mails über 10 MB werden übersprungen (beides einstellbar).
+- Anhänge: gespeichert werden nur Name, Typ und Größe. Der Inhalt wird weder gespeichert noch an das
+  Sprachmodell gegeben.
+- POP3: Manche Anbieter markieren Mails nach `RETR` als abgeholt oder verschieben sie, je nach Einstellung
+  im Konto. Inbound Lab löscht nie (`DELE` ist gesperrt); im Zweifel IMAP nehmen.
+
+**Beispiel Posteo** (Werte aus Anleitungen Dritter; vor dem Einsatz mit der Hilfe von Posteo abgleichen)
+
+| | Server | Port | Verschlüsselung |
+|---|---|---|---|
+| IMAP | `posteo.de` | 993 | SSL/TLS |
+| POP3 | `posteo.de` | 995 | SSL/TLS |
+| SMTP | `posteo.de` | 465 oder 587 | SSL/TLS bzw. STARTTLS |
+
+Benutzername ist die vollständige Adresse. Vorschlag für den Einstieg: Stufe 1 „Nur lesen“ mit dem
+lokalen Modell, Stufe 2 „Entwürfe ablegen“, Stufe 3 „Senden nach Freigabe“.
+
+**Datenschutz**
+
+- Mails enthalten personenbezogene Daten Dritter. Mit einem externen Modell gehen Text und Betreff an
+  dessen Anbieter. Die Modellauswahl zeigt den Datenort; Modelle mit Drittland (USA, China) sind markiert.
+- Für echte Mails ein lokales Modell (z. B. llama.cpp, siehe [Sprachmodelle](#sprachmodelle)) oder ein
+  Anbieter in der EU mit Auftragsverarbeitungsvertrag. DeepSeek nur mit Testdaten.
+- Vorgänge werden nach `LLM_PIPELINE_RETENTION_JOB_DAYS` gelöscht; im Postfach selbst bleibt alles, wie es war.
+- Die Rechtstexte unter `frontend/public/` beschreiben den Betrieb auf raum5.tech. Wer dort Postfächer
+  freischaltet, passt sie an (siehe Hinweise in `datenschutz.html`).
 
 ## Anmeldung, Mandanten und Sandboxen
 
@@ -205,12 +275,26 @@ Einrichtung der Keycloak-Clients und alle Variablen für raum5.tech: [docker/REA
 | `gpt-5.2`, `gpt-5-mini`, … | OpenAI | `LLM_PIPELINE_OPENAI_API_KEY` |
 | `mistral-large`, `mistral-small` | Mistral (EU) | `MISTRAL_API_KEY` |
 | `ionos-llama-3.3-70b` | IONOS AI Model Hub (DE) | `IONOS_AI_TOKEN`, Endpunkt vor Produktivbetrieb prüfen |
+| `deepseek-flash` | DeepSeek (Server in China) | `DEEPSEEK_API_KEY`, experimentell, nur JSON-Modus ohne Schema, **nur Testdaten** |
 | `llama3.1:8b` u. a. | Ollama, lokal | experimentell, das strikte Schema schaffen kleine Modelle oft nicht |
 | `mock` | eingebaut | Aufnahmen und Heuristik, für Tests und Demo ohne Netz |
 
 - Freigegeben werden die Modelle über `LLM_PIPELINE_LLM_MODEL_IDS`.
 - Jeder Use-Case und jedes Postfach kann ein eigenes Modell wählen.
 - Weitere OpenAI-kompatible Endpunkte gehen über `LLM_PIPELINE_LLM_MODEL_OVERRIDES` (siehe `backend/app/llm/model_config.py`).
+- Jedes Modell hat einen Datenort (`local`, `eu`, `us`, `cn`); `/models` liefert ihn mit, die Oberfläche
+  warnt bei Drittland. Für eigene Einträge `"data_location"` in den Overrides setzen.
+- Lokaler llama.cpp-Server (OpenAI-kompatibel, ohne Schlüssel) für Postfächer, z. B.:
+
+  ```bash
+  LLM_PIPELINE_LLM_MODEL_IDS='["mock","qwen3-8b"]'
+  LLM_PIPELINE_LLM_MODEL_OVERRIDES='{"qwen3-8b": {"provider": "openai_compatible", "display_name": "Qwen3 8B (lokal)",
+    "base_url": "http://llama:8080/v1", "api_model_name": "qwen3-8b", "json_mode": "json_object",
+    "data_location": "local", "experimental": true}}'
+  ```
+
+  Ohne `api_key_env` wird kein Schlüssel geschickt. Liegt der Server im eigenen Netz, braucht es
+  `LLM_PIPELINE_ALLOW_PRIVATE_TARGETS=true` nicht: das gilt nur für Zielsysteme und Postfächer.
 - `LLM_PIPELINE_LLM_RECORD_DIR` speichert echte Antworten als neue Aufnahmen für den Mock.
 
 ## Entwicklung
@@ -221,7 +305,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest                      # SQLite + Mock, ohne Netz (Keycloak wird in den Tests nachgebildet)
 .venv/bin/ruff check backend worker tests
-cd frontend && npm run typecheck && npm run build
+cd frontend && npm run typecheck && npm test && npm run build
 BASE_PATH=/inbound/app/ npm run build  # Build für den Betrieb unter einem Pfad
 ```
 
@@ -249,10 +333,11 @@ cd backend && python -m alembic -c alembic.ini revision --autogenerate -m "besch
 | `backend/app/usecases/` | Use-Case-Profil, Schema-Erzeugung, Regeln, Mapping |
 | `backend/app/pipeline/` | Klassifizieren, Auslesen, Belegprüfung, Bewertung |
 | `backend/app/connectors/` | REST, Webhook, Demo |
-| `backend/app/services/` | Jobs, Zustellung, Mail-Ingest |
+| `backend/app/services/` | Jobs, Zustellung, Mail-Ingest, Antworten |
+| `backend/app/channels/` | IMAP, POP3, SMTP mit Befehlssperre ([docs/kanaele.md](docs/kanaele.md)) |
 | `backend/app/routes/` | API (OpenAPI unter `/docs`, Export in `docs/openapi.json`) |
 | `backend/app/demo/` | Demo-Use-Cases, Beispielmails, Seed |
-| `worker/` | Job- und Zustell-Worker, IMAP-Abruf |
+| `worker/` | Job- und Zustell-Worker, Abruf der Postfächer |
 | `frontend/` | Admin-Frontend |
 | `ticket_service/`, `ticket_frontend/` | Demo-Zielsystem (Oberfläche unter `/ziel/`, Daten über `/api/demo-target`) |
 | `evaluation/` | Gold-Daten und Auswertung |
