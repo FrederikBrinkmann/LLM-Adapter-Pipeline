@@ -1,9 +1,9 @@
 // Posteingang: offene Prüfungen, alle Vorgänge und Fehlgeschlagenes in einer Liste.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { REASON_LABEL, STATUS_LABEL, formatDate, formatPercent, get, type JobPage, type JobSummary, type UseCase } from "../api";
+import { REASON_LABEL, STATUS_LABEL, formatDate, formatPercent, get, post, type JobPage, type JobSummary, type UseCase } from "../api";
 import { useAuth } from "../auth";
-import { Alert, Empty, Loading, PageHead, PriorityBadge, StatusBadge, Tabs, useLoad } from "../components/ui";
+import { Alert, Empty, LoadMore, Loading, PageHead, PriorityBadge, StatusBadge, Tabs, useAction, useLoad, useToast } from "../components/ui";
 
 type View = "review" | "all" | "failed";
 const PAGE_SIZE = 50;
@@ -28,6 +28,8 @@ export default function Inbox() {
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const retryAction = useAction();
+  const toast = useToast();
   const shown = useRef(0);
   shown.current = jobs?.length ?? 0;
   // Verwirft Antworten, die zu einem früheren Filter gehören
@@ -78,6 +80,15 @@ export default function Inbox() {
     setParams(merged, { replace: true });
   };
   const onSearch = (e: FormEvent) => { e.preventDefault(); update({ q: search.trim() }); };
+  const resetFilters = () => { setSearch(""); setParams({ view }, { replace: true }); };
+  const retry = async (job: JobSummary) => {
+    const done = await retryAction.run(() => post(`/jobs/${job.id}/retry`));
+    if (!done) return;
+    toast(`Vorgang ${job.id} wird neu verarbeitet.`);
+    window.dispatchEvent(new Event("jobs-changed"));
+    await load();
+    void reloadOverview();
+  };
   const by = overview?.by_status ?? {};
   const name = (id: number) => useCases?.find((u) => u.id === id)?.name ?? "";
   const filtered = Boolean(useCaseId || q || (view === "all" && status));
@@ -85,14 +96,14 @@ export default function Inbox() {
   return (
     <>
       <PageHead title="Posteingang" sub="Was die Pipeline nicht sicher erkannt hat, wartet hier auf dich. Alles andere geht von allein ins Zielsystem." />
-      <Tabs<View> value={view} onChange={(v) => setParams(useCaseId ? { view: v, usecase: useCaseId } : { view: v })} items={[
+      <Tabs<View> label="Ansicht" value={view} onChange={(v) => setParams(useCaseId ? { view: v, usecase: useCaseId } : { view: v })} items={[
         { key: "review", label: <>Zu prüfen <span className={`count ${by.needs_review ? "" : "zero"}`}>{by.needs_review ?? 0}</span></> },
         { key: "all", label: "Alle Vorgänge" },
         { key: "failed", label: <>Fehlgeschlagen {by.failed ? <span className="count">{by.failed}</span> : null}</> },
       ]} />
       <div className="row" style={{ marginBottom: 14 }}>
-        <select aria-label="Use-Case" style={{ width: "auto", maxWidth: "100%" }} value={useCaseId} onChange={(e) => update({ usecase: e.target.value })}>
-          <option value="">Alle Use-Cases</option>
+        <select aria-label="Anwendungsfall" style={{ width: "auto", maxWidth: "100%" }} value={useCaseId} onChange={(e) => update({ usecase: e.target.value })}>
+          <option value="">Alle Anwendungsfälle</option>
           {useCases?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
         {view === "all" && (
@@ -102,13 +113,15 @@ export default function Inbox() {
           </select>
         )}
         {view !== "review" && (
-          <form className="row grow" style={{ flexWrap: "nowrap", minWidth: 220 }} onSubmit={onSearch}>
-            <input aria-label="Suche" placeholder="Betreff, Absender oder Text" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <form role="search" className="row grow" style={{ flexWrap: "nowrap", minWidth: 220 }} onSubmit={onSearch}>
+            <input type="search" aria-label="Vorgänge durchsuchen" placeholder="Betreff, Absender oder Text" value={search} onChange={(e) => setSearch(e.target.value)} />
             <button className="btn ghost" type="submit">Suchen</button>
           </form>
         )}
+        {filtered && <button type="button" className="linkbtn small" onClick={resetFilters}>Filter zurücksetzen</button>}
       </div>
       <Alert>{error}</Alert>
+      <Alert>{retryAction.error}</Alert>
       <div className="card flat overflow">
         {!jobs ? !error && <div style={{ padding: 18 }}><Loading /></div> : jobs.length === 0 ? (
           filtered ? <Empty title="Keine Treffer">Ändere den Filter oder die Suche.</Empty>
@@ -117,7 +130,8 @@ export default function Inbox() {
             : <Empty title="Noch keine Vorgänge" action={<Link className="btn ghost" to="/demo">Beispielmail einliefern</Link>}>Sobald Mails eingehen, stehen sie hier.</Empty>
         ) : (
           <table>
-            <thead><tr><th>Vorgang</th><th>Use-Case</th><th>{view === "review" ? "Warum prüfen?" : "Status"}</th><th>Priorität</th><th>Sicherheit</th><th>Eingang</th></tr></thead>
+            <caption className="sr-only">{view === "review" ? "Vorgänge zur Prüfung, dringende zuerst" : view === "failed" ? "Fehlgeschlagene Vorgänge" : "Alle Vorgänge, neueste zuerst"}</caption>
+            <thead><tr><th>Vorgang</th><th>Anwendungsfall</th><th>{view === "review" ? "Warum prüfen?" : "Status"}</th><th>Priorität</th><th>Sicherheit</th><th>Eingang</th>{view === "failed" && <th><span className="sr-only">Aktionen</span></th>}</tr></thead>
             <tbody>
               {jobs.map((job) => (
                 <tr key={job.id} className={`click inbox-row ${job.priority ?? ""}`} onClick={() => navigate(`/inbox/${job.id}`)}>
@@ -136,12 +150,17 @@ export default function Inbox() {
                   <td><PriorityBadge priority={job.priority} /></td>
                   <td className="num">{formatPercent(job.confidence)}</td>
                   <td className="small num" style={{ whiteSpace: "nowrap" }}>{formatDate(job.created_at)}</td>
+                  {view === "failed" && (
+                    <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                      <button className="btn ghost small" disabled={retryAction.busy} aria-label={`Vorgang ${job.id} neu verarbeiten`} onClick={() => void retry(job)}>Neu verarbeiten</button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        {hasMore && <div className="row end" style={{ padding: 14 }}><button className="btn ghost small" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? "Lädt …" : "Weitere laden"}</button></div>}
+        {jobs && view !== "review" && <LoadMore shown={jobs.length} hasMore={hasMore} busy={loadingMore} onMore={() => void more()} />}
       </div>
     </>
   );

@@ -95,7 +95,7 @@ export default function Demo() {
     <div className="stage">
       <header className="stage-bar">
         <Link to="/" className="logo"><i />Inbound Lab</Link>
-        <select aria-label="Use-Case" value={useCaseId ?? ""} onChange={(e) => setParams({ usecase: e.target.value })}>
+        <select aria-label="Anwendungsfall" value={useCaseId ?? ""} onChange={(e) => setParams({ usecase: e.target.value })}>
           {useCases?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
         <span className="grow" />
@@ -105,7 +105,7 @@ export default function Demo() {
         <nav className="samples" aria-label="Beispielmails">
           <span className="label">Beispielmails</span>
           {!samples && <Loading />}
-          {samples?.length === 0 && <p className="small muted">Dieser Use-Case hat keine Beispielmails. Im <Link to={`/playground?usecase=${useCaseId}`}>Playground</Link> kannst du eigene einfügen.</p>}
+          {samples?.length === 0 && <p className="small muted">Dieser Anwendungsfall hat keine Beispielmails. Unter <Link to={`/playground?usecase=${useCaseId}`}>Ausprobieren</Link> kannst du eigene einfügen.</p>}
           {samples?.map((s, i) => (
             <button key={i} className={i === index ? "active" : ""} aria-pressed={i === index} onClick={() => void play(i)}>
               {s.title}<small>{s.sender_name || s.sender_email}</small>

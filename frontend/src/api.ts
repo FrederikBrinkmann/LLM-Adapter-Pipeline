@@ -5,6 +5,7 @@
 export const APP_BASE: string = import.meta.env.BASE_URL;
 const BASE = `${APP_BASE}api`;
 const TENANT_KEY = "ilab.tenant";
+const ONBOARDING_KEY = "ilab.onboarding.hidden";
 /** Pflicht-Header für schreibende Anfragen (CSRF-Schutz im Backend). */
 const CSRF_HEADER = { "X-Requested-With": "inbound-lab" };
 
@@ -161,13 +162,28 @@ export interface ModelInfo {
   data_location: DataLocation | null; third_country: boolean;
 }
 export interface JobPage { items: JobSummary[]; has_more: boolean }
+export interface UseCaseStats {
+  total: number; by_status: Record<string, number>; by_category: Record<string, number>; reviewed: number;
+  automation_rate: number | null; avg_confidence: number | null;
+  corrections: { category: string; field: string; count: number; rate: number | null }[];
+}
+/** Grenzen des Mandanten und Verbrauch (GET /tenant/limits) */
+export type Limits = Record<string, { used: number; limit: number }>;
+export interface Health { status: string; version: string }
 
 // --- Sitzung ---
-// Nur die Wahl des Mandanten liegt im Browser-Speicher, nie ein Token.
+// Im Browser-Speicher liegen nur die Wahl des Mandanten und Anzeige-Vorlieben, nie ein Token.
 export const session = {
   get tenant() { try { return localStorage.getItem(TENANT_KEY); } catch { return null; } },
   set tenant(v: string | null) {
     try { v ? localStorage.setItem(TENANT_KEY, v) : localStorage.removeItem(TENANT_KEY); } catch { /* egal */ }
+  },
+  /** „Erste Schritte“ auf der Übersicht ausgeblendet (je Mandant) */
+  onboardingHidden(tenantId: number): boolean {
+    try { return localStorage.getItem(`${ONBOARDING_KEY}.${tenantId}`) === "1"; } catch { return false; }
+  },
+  hideOnboarding(tenantId: number) {
+    try { localStorage.setItem(`${ONBOARDING_KEY}.${tenantId}`, "1"); } catch { /* egal */ }
   },
 };
 

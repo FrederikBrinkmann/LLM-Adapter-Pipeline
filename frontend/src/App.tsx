@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-
 import { APP_BASE } from "./api";
 import { AuthProvider, useAuth } from "./auth";
 import { Layout } from "./components/Layout";
-import { Loading } from "./components/ui";
+import { ConfirmProvider, Loading, ToastProvider } from "./components/ui";
 import Account from "./pages/Account";
 import ApiKeys from "./pages/ApiKeys";
 import Audit from "./pages/Audit";
@@ -78,7 +78,11 @@ export default function App() {
   return (
     <BrowserRouter basename={APP_BASE.replace(/\/$/, "") || "/"}>
       <AuthProvider>
-        <Routed />
+        <ToastProvider>
+          <ConfirmProvider>
+            <Routed />
+          </ConfirmProvider>
+        </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
   );

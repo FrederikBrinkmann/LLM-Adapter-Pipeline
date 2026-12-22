@@ -309,11 +309,41 @@ cd frontend && npm run typecheck && npm test && npm run build
 BASE_PATH=/inbound/app/ npm run build  # Build für den Betrieb unter einem Pfad
 ```
 
+### Tests der Oberfläche
+
+```bash
+cd frontend
+npm test                 # Komponententests (Vitest, jsdom), ohne Netz, wenige Sekunden
+npm run test:watch       # dasselbe beim Entwickeln
+```
+
+- Tests liegen neben den Seiten (`src/**/*.test.tsx`). Sie rendern die ganze App mit Router und Anmeldung;
+  die API ist auf Ebene von `fetch` nachgebildet (`src/test/api-mock.ts`). Eine Anfrage, für die ein Test
+  keine Antwort vorsieht, lässt ihn scheitern.
+- Die Antworten stammen aus der echten API: `tests/test_ui_contract.py` spielt einen Ablauf gegen das
+  Backend durch (Demo-Seed, Mock-Modell) und vergleicht die Form jeder Antwort mit
+  `frontend/src/test/contract.json`. Ändert sich eine Antwort, schlägt dieser Backend-Test fehl; fehlt ein
+  Feld, das `src/api.ts` erwartet, schlägt `npm run typecheck` fehl. Neu schreiben mit
+  `UPDATE_UI_CONTRACT=1 .venv/bin/pytest tests/test_ui_contract.py`.
+- Barrieren prüft axe-core (WCAG 2.1 A/AA) in `expectNoA11yViolations()`; Farbkontraste kann jsdom nicht
+  messen, die Farben in `index.css` sind auf 4.5:1 ausgelegt.
+
+Rauchtests im Browser (Playwright) starten Backend (SQLite, Passwort-Anmeldung, Mock-Modell, frischer
+Demo-Seed) und Vite selbst:
+
+```bash
+cd frontend
+npx playwright install chromium        # einmalig
+npm run e2e                            # Desktop und Tablet-Breite (820 px)
+E2E_PYTHON=/pfad/zu/python npm run e2e # falls das Backend nicht in .venv liegt
+SCREENSHOTS_DIR=/tmp/bilder npm run e2e -- screens   # Bildschirmfotos der Hauptseiten
+```
+
 ```bash
 python -m evaluation.runner --use-case all --models gpt-5.2 --limit 20
 ```
 
-Der zweite Befehl ist die Auswertung gegen die Gold-Daten. Sie braucht einen API-Key, siehe
+Der letzte Befehl ist die Auswertung gegen die Gold-Daten. Sie braucht einen API-Key, siehe
 [evaluation/README.md](evaluation/README.md).
 
 Abhängigkeiten: `backend/requirements.txt` und `ticket_service/requirements.txt` nennen die direkten
