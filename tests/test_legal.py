@@ -151,5 +151,7 @@ def test_invite_page_sends_no_referrer():
     assert "Referrer-Policy $referrer_policy" in HEADERS.read_text()
     # Die SPA schickt API-Anfragen mit eigener Policy, sonst wäre Origin bei POST „null“
     root = PUBLIC.parent
+    # Ein <meta name="referrer"> würde die Policy aus dem Header wieder überschreiben
+    assert 'name="referrer"' not in (root / "index.html").read_text()
     assert 'referrerPolicy: "same-origin"' in (root / "src" / "api.ts").read_text()
     assert 'referrerPolicy: "same-origin"' in (root.parent / "ticket_frontend" / "src" / "api.ts").read_text()
