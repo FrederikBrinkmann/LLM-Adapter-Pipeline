@@ -4307,7 +4307,180 @@
     }
    }
   },
+  "/mailboxes/options": {
+   "get": {
+    "tags": [
+     "mailboxes"
+    ],
+    "summary": "Was Postfächer in dieser Installation dürfen",
+    "operationId": "mailbox_options_mailboxes_options_get",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Mailbox Options Mailboxes Options Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/mailboxes/{mailbox_id}": {
+   "get": {
+    "tags": [
+     "mailboxes"
+    ],
+    "summary": "Get Mailbox",
+    "operationId": "get_mailbox_mailboxes__mailbox_id__get",
+    "parameters": [
+     {
+      "name": "mailbox_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Mailbox Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Get Mailbox Mailboxes  Mailbox Id  Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
    "patch": {
     "tags": [
      "mailboxes"
@@ -4407,6 +4580,87 @@
       }
      }
     }
+   },
+   "delete": {
+    "tags": [
+     "mailboxes"
+    ],
+    "summary": "Delete Mailbox",
+    "operationId": "delete_mailbox_mailboxes__mailbox_id__delete",
+    "parameters": [
+     {
+      "name": "mailbox_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Mailbox Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/mailboxes/{mailbox_id}/test": {
@@ -4414,7 +4668,7 @@
     "tags": [
      "mailboxes"
     ],
-    "summary": "IMAP-Anmeldung prüfen",
+    "summary": "Verbindung testen (nur lesend)",
     "operationId": "test_mailbox_mailboxes__mailbox_id__test_post",
     "parameters": [
      {
@@ -5800,6 +6054,392 @@
     }
    }
   },
+  "/jobs/{job_id}/reply": {
+   "get": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Was mit einer Antwort auf diesen Vorgang möglich ist",
+    "operationId": "reply_options_jobs__job_id__reply_get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Reply Options Jobs  Job Id  Reply Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/reply/draft": {
+   "post": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Antwort entwerfen (Sprachmodell)",
+    "operationId": "draft_reply_jobs__job_id__reply_draft_post",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReplyDraft"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/reply/save-draft": {
+   "post": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Antwort als Entwurf ins Postfach legen",
+    "operationId": "save_draft_jobs__job_id__reply_save_draft_post",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReplyIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Save Draft Jobs  Job Id  Reply Save Draft Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/reply/send": {
+   "post": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Antwort senden (nach ausdrücklicher Bestätigung)",
+    "operationId": "send_reply_jobs__job_id__reply_send_post",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReplySend"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Send Reply Jobs  Job Id  Reply Send Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/demo-target/collections": {
    "get": {
     "tags": [
@@ -5896,7 +6536,7 @@
     "tags": [
      "demo target"
     ],
-    "summary": "Records",
+    "summary": "Neueste Datensätze einer Sammlung, seitenweise",
     "operationId": "records_demo_target_collections__collection__records_get",
     "parameters": [
      {
@@ -5916,6 +6556,30 @@
        "type": "string",
        "maxLength": 60,
        "title": "Tenant"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 50,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100000,
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
       }
      },
      {
@@ -6241,6 +6905,7 @@
      },
      "note": {
       "type": "string",
+      "maxLength": 500,
       "title": "Note",
       "default": ""
      }
@@ -6394,7 +7059,8 @@
      "subject": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 998
        },
        {
         "type": "null"
@@ -6405,7 +7071,8 @@
      "sender_email": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 254
        },
        {
         "type": "null"
@@ -6416,7 +7083,8 @@
      "sender_name": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 200
        },
        {
         "type": "null"
@@ -6427,7 +7095,8 @@
      "model_id": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 100
        },
        {
         "type": "null"
@@ -6438,7 +7107,8 @@
      "category": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 48
        },
        {
         "type": "null"
@@ -6504,24 +7174,32 @@
    "FollowupSend": {
     "properties": {
      "recipient_email": {
-      "type": "string",
-      "minLength": 3,
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Recipient Email"
      },
      "subject": {
       "type": "string",
+      "maxLength": 200,
       "minLength": 1,
       "title": "Subject"
      },
      "body": {
       "type": "string",
+      "maxLength": 20000,
       "minLength": 1,
       "title": "Body"
      }
     },
     "type": "object",
     "required": [
-     "recipient_email",
      "subject",
      "body"
     ],
@@ -6710,33 +7388,188 @@
     "properties": {
      "name": {
       "type": "string",
+      "maxLength": 100,
       "minLength": 2,
       "title": "Name"
      },
-     "imap_host": {
+     "protocol": {
+      "type": "string",
+      "enum": [
+       "imap",
+       "pop3"
+      ],
+      "title": "Protocol",
+      "default": "imap"
+     },
+     "host": {
       "type": "string",
       "maxLength": 253,
-      "title": "Imap Host"
+      "title": "Host"
      },
-     "imap_port": {
+     "port": {
       "type": "integer",
       "maximum": 65535.0,
       "minimum": 1.0,
-      "title": "Imap Port",
+      "title": "Port",
       "default": 993
+     },
+     "tls_mode": {
+      "type": "string",
+      "enum": [
+       "ssl",
+       "starttls"
+      ],
+      "title": "Tls Mode",
+      "default": "ssl"
      },
      "username": {
       "type": "string",
+      "maxLength": 254,
+      "minLength": 1,
       "title": "Username"
      },
      "password": {
       "type": "string",
+      "maxLength": 1000,
+      "minLength": 1,
       "title": "Password"
      },
      "folder": {
       "type": "string",
+      "maxLength": 200,
       "title": "Folder",
       "default": "INBOX"
+     },
+     "access_mode": {
+      "type": "string",
+      "enum": [
+       "read_only",
+       "drafts",
+       "send_with_approval"
+      ],
+      "title": "Access Mode",
+      "default": "read_only"
+     },
+     "drafts_folder": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drafts Folder"
+     },
+     "sent_folder": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sent Folder"
+     },
+     "smtp_host": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 253
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Host"
+     },
+     "smtp_port": {
+      "type": "integer",
+      "maximum": 65535.0,
+      "minimum": 1.0,
+      "title": "Smtp Port",
+      "default": 465
+     },
+     "smtp_tls_mode": {
+      "type": "string",
+      "enum": [
+       "ssl",
+       "starttls"
+      ],
+      "title": "Smtp Tls Mode",
+      "default": "ssl"
+     },
+     "smtp_username": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Username"
+     },
+     "smtp_password": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Password"
+     },
+     "from_email": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Email"
+     },
+     "from_name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Name"
+     },
+     "initial_sync_days": {
+      "type": "integer",
+      "maximum": 90.0,
+      "minimum": 0.0,
+      "title": "Initial Sync Days",
+      "default": 7
+     },
+     "max_messages_per_poll": {
+      "type": "integer",
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Max Messages Per Poll",
+      "default": 50
+     },
+     "max_message_bytes": {
+      "type": "integer",
+      "maximum": 25000000.0,
+      "minimum": 10000.0,
+      "title": "Max Message Bytes",
+      "default": 10000000
      },
      "use_case_id": {
       "type": "integer",
@@ -6745,7 +7578,8 @@
      "model_id": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 100
        },
        {
         "type": "null"
@@ -6769,7 +7603,7 @@
     "type": "object",
     "required": [
      "name",
-     "imap_host",
+     "host",
      "username",
      "password",
      "use_case_id"
@@ -6781,7 +7615,9 @@
      "name": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 100,
+        "minLength": 2
        },
        {
         "type": "null"
@@ -6789,7 +7625,22 @@
       ],
       "title": "Name"
      },
-     "imap_host": {
+     "protocol": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "imap",
+         "pop3"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Protocol"
+     },
+     "host": {
       "anyOf": [
        {
         "type": "string",
@@ -6799,9 +7650,9 @@
         "type": "null"
        }
       ],
-      "title": "Imap Host"
+      "title": "Host"
      },
-     "imap_port": {
+     "port": {
       "anyOf": [
        {
         "type": "integer",
@@ -6812,12 +7663,29 @@
         "type": "null"
        }
       ],
-      "title": "Imap Port"
+      "title": "Port"
+     },
+     "tls_mode": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "ssl",
+         "starttls"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tls Mode"
      },
      "username": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 254,
+        "minLength": 1
        },
        {
         "type": "null"
@@ -6828,7 +7696,8 @@
      "password": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 1000
        },
        {
         "type": "null"
@@ -6839,13 +7708,181 @@
      "folder": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 200
        },
        {
         "type": "null"
        }
       ],
       "title": "Folder"
+     },
+     "access_mode": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "read_only",
+         "drafts",
+         "send_with_approval"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Access Mode"
+     },
+     "drafts_folder": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Drafts Folder"
+     },
+     "sent_folder": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sent Folder"
+     },
+     "smtp_host": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 253
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Host"
+     },
+     "smtp_port": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 65535.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Port"
+     },
+     "smtp_tls_mode": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "ssl",
+         "starttls"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Tls Mode"
+     },
+     "smtp_username": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Username"
+     },
+     "smtp_password": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Smtp Password"
+     },
+     "from_email": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Email"
+     },
+     "from_name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From Name"
+     },
+     "initial_sync_days": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 90.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Initial Sync Days"
+     },
+     "max_messages_per_poll": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 500.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Messages Per Poll"
+     },
+     "max_message_bytes": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 25000000.0,
+        "minimum": 10000.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Message Bytes"
      },
      "use_case_id": {
       "anyOf": [
@@ -6861,7 +7898,8 @@
      "model_id": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 100
        },
        {
         "type": "null"
@@ -6986,6 +8024,115 @@
      "context"
     ],
     "title": "RenderRequest"
+   },
+   "ReplyDraft": {
+    "properties": {
+     "subject": {
+      "type": "string",
+      "title": "Subject"
+     },
+     "body": {
+      "type": "string",
+      "title": "Body"
+     },
+     "recipient_email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recipient Email"
+     },
+     "generated_by": {
+      "type": "string",
+      "title": "Generated By"
+     }
+    },
+    "type": "object",
+    "required": [
+     "subject",
+     "body",
+     "recipient_email",
+     "generated_by"
+    ],
+    "title": "ReplyDraft"
+   },
+   "ReplyIn": {
+    "properties": {
+     "recipient_email": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recipient Email"
+     },
+     "subject": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Subject"
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Body"
+     }
+    },
+    "type": "object",
+    "required": [
+     "subject",
+     "body"
+    ],
+    "title": "ReplyIn"
+   },
+   "ReplySend": {
+    "properties": {
+     "recipient_email": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 254
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recipient Email"
+     },
+     "subject": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Subject"
+     },
+     "body": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Body"
+     },
+     "confirm": {
+      "type": "boolean",
+      "title": "Confirm",
+      "description": "Muss true sein: ein Mensch hat den Versand bestätigt",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "subject",
+     "body"
+    ],
+    "title": "ReplySend"
    },
    "ReviewUpdate": {
     "properties": {
@@ -7122,13 +8269,15 @@
     "properties": {
      "name": {
       "type": "string",
+      "maxLength": 120,
       "minLength": 2,
       "title": "Name"
      },
      "slug": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 60
        },
        {
         "type": "null"
@@ -7138,6 +8287,7 @@
      },
      "description": {
       "type": "string",
+      "maxLength": 2000,
       "title": "Description",
       "default": ""
      },
@@ -7159,7 +8309,9 @@
      "name": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 120,
+        "minLength": 2
        },
        {
         "type": "null"
@@ -7170,7 +8322,8 @@
      "description": {
       "anyOf": [
        {
-        "type": "string"
+        "type": "string",
+        "maxLength": 2000
        },
        {
         "type": "null"
