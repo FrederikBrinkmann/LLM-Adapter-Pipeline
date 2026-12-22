@@ -102,3 +102,11 @@ def test_deactivating_a_tenant_ends_member_sessions(client, seeded, superadmin_h
     assert client.get("/auth/me", headers=headers).status_code == 401
     with get_session() as session:
         assert session.get(User, member.id).session_epoch == 1
+
+
+def test_compose_passes_the_staff_allowlists():
+    from pathlib import Path
+
+    compose = (Path(__file__).resolve().parent.parent / "docker-compose.yml").read_text()
+    for name in ("LLM_PIPELINE_SUPERADMIN_STAFF_SUBJECTS", "LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES"):
+        assert f"{name}: ${{{name}:-[]}}" in compose, name
