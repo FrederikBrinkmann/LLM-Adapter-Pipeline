@@ -18,10 +18,10 @@ class SmtpSender:
     kind = "smtp"
 
     def __init__(self, config: ServerConfig, from_email: str,
-                 connect: Callable[[ServerConfig], Any] = open_smtp) -> None:
+                 connect: Callable[[ServerConfig], Any] | None = None) -> None:
         self.config = config
         self.from_email = from_email
-        self._connect = connect
+        self._connect = connect or open_smtp
 
     def _open(self) -> Any:
         try:

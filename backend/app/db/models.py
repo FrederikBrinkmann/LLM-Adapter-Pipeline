@@ -170,16 +170,42 @@ class Connector(SQLModel, table=True):
 
 
 class Mailbox(SQLModel, table=True):
+    """Ein Mail-Konto. Eingang per IMAP oder POP3, Antworten optional per SMTP.
+
+    access_mode: read_only (nichts im Postfach ändern), drafts (zusätzlich Antwortentwürfe per
+    IMAP APPEND ablegen), send_with_approval (zusätzlich nach Freigabe durch einen Menschen per
+    SMTP senden, Kopie in den Gesendet-Ordner). Automatisch gesendet wird nie.
+    """
+
     __tablename__ = "mailboxes"
 
     id: Optional[int] = Field(default=None, primary_key=True)
     tenant_id: int = Field(foreign_key="tenants.id", index=True)
     name: str
-    imap_host: str
-    imap_port: int = 993
+    protocol: str = "imap"  # imap | pop3
+    host: str
+    port: int = 993
+    tls_mode: str = "ssl"  # ssl | starttls (Klartext gibt es nicht)
     username: str
     password_encrypted: Optional[str] = Field(default=None, sa_column=Column(Text))
     folder: str = "INBOX"
+    access_mode: str = "read_only"  # read_only | drafts | send_with_approval
+    # Rückfallnamen, falls der Server keine SPECIAL-USE-Ordner (\Drafts, \Sent) meldet
+    drafts_folder: Optional[str] = None
+    sent_folder: Optional[str] = None
+    smtp_host: Optional[str] = None
+    smtp_port: int = 465
+    smtp_tls_mode: str = "ssl"
+    smtp_username: Optional[str] = None  # leer = wie beim Eingang
+    smtp_password_encrypted: Optional[str] = Field(default=None, sa_column=Column(Text))  # leer = wie beim Eingang
+    from_email: Optional[str] = None
+    from_name: Optional[str] = None
+    # Grenzen beim Import: Zeitfenster beim ersten Abruf, Anzahl je Abruf, Größe je Nachricht
+    initial_sync_days: int = 7
+    max_messages_per_poll: int = 50
+    max_message_bytes: int = 10_000_000
+    # Stand des Abrufs, Form je Protokoll (IMAP: uidvalidity, last_uid; POP3: seen)
+    sync_cursor: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
     use_case_id: int = Field(foreign_key="use_cases.id")
     model_id: Optional[str] = None
     active: bool = True
@@ -217,6 +243,8 @@ class Job(SQLModel, table=True):
     missing_fields: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     review_reasons: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     llm_usage: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    # Anhänge nur als Angaben (Name, Typ, Größe); Inhalte werden nie gespeichert oder ans Modell gegeben
+    attachments: Optional[list[dict[str, Any]]] = Field(default=None, sa_column=Column(JSON))
 
     attempts: int = 0
     next_attempt_at: datetime = Field(default_factory=utcnow, index=True)

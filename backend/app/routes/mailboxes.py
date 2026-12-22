@@ -72,13 +72,14 @@ def create_mailbox(body: MailboxCreate, principal: AdminPrincipal, session: DbSe
     enforce(session, principal.tenant, "max_mailboxes")
     get_use_case(session, principal.tenant_id, body.use_case_id)
     body.imap_host = _host(body.imap_host)
-    data = body.model_dump(exclude={"password"})
-    mailbox = Mailbox(tenant_id=principal.tenant_id, password_encrypted=encrypt_secret(body.password), **data)
+    data = body.model_dump(exclude={"password", "imap_host", "imap_port"})
+    mailbox = Mailbox(tenant_id=principal.tenant_id, password_encrypted=encrypt_secret(body.password),
+                      host=body.imap_host, port=body.imap_port, **data)
     session.add(mailbox)
     session.commit()
     session.refresh(mailbox)
     audit_principal(session, principal, "mailbox.created", target_type="mailbox", target_id=mailbox.id,
-                    details={"name": mailbox.name, "host": mailbox.imap_host})
+                    details={"name": mailbox.name, "host": mailbox.host})
     return mailbox_out(mailbox)
 
 
@@ -89,7 +90,9 @@ def update_mailbox(mailbox_id: int, body: MailboxUpdate, principal: AdminPrincip
     if "use_case_id" in data:
         get_use_case(session, principal.tenant_id, data["use_case_id"])
     if "imap_host" in data:
-        data["imap_host"] = _host(data["imap_host"])
+        data["host"] = _host(data.pop("imap_host"))
+    if "imap_port" in data:
+        data["port"] = data.pop("imap_port")
     if "password" in data:
         mailbox.password_encrypted = encrypt_secret(data.pop("password"))
     for key, value in data.items():
@@ -119,5 +122,5 @@ async def test_mailbox(mailbox_id: int, principal: AdminPrincipal, session: DbSe
     mailbox = _get(session, principal.tenant_id, mailbox_id)
     password = decrypt_secret(mailbox.password_encrypted) or ""
     return await asyncio.to_thread(
-        _check_imap, mailbox.imap_host, mailbox.imap_port, mailbox.username, password, mailbox.folder
+        _check_imap, mailbox.host, mailbox.port, mailbox.username, password, mailbox.folder
     )

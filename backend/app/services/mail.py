@@ -1,25 +1,46 @@
-"""Mails aus IMAP-Postfächern lesen und als Vorgänge anlegen."""
+"""Mails aus Postfächern (IMAP oder POP3) lesen und als Vorgänge anlegen.
+
+Das Abholen erledigen die Kanäle (backend/app/channels); hier wird geparst, begrenzt und
+angelegt. Der Cursor des Postfachs rückt nach jeder verarbeiteten Nachricht weiter.
+"""
 from __future__ import annotations
 
 import email
-import imaplib
+import hashlib
 import logging
 import re
-from dataclasses import dataclass
+from contextlib import closing
+from dataclasses import dataclass, field
 from email.header import decode_header, make_header
 from email.message import Message
 from email.utils import getaddresses, parseaddr
+from typing import Any
 
 from sqlmodel import Session
 
+from .. import monitoring
+from ..channels import (
+    IMAP_FAILED,
+    ChannelError,
+    FetchLimits,
+    ImapSource,
+    ImapStore,
+    Pop3Source,
+    ServerConfig,
+    SmtpSender,
+    Source,
+)
 from ..config import settings
-from ..db import Mailbox, UseCase, utcnow
-from ..net_guard import BlockedTarget, open_imap
+from ..db import Mailbox, Tenant, UseCase, utcnow
 from ..security import decrypt_secret
 from .jobs import DuplicateMessage, create_job
+from .limits import COUNTERS, limit_for
 
 logger = logging.getLogger(__name__)
-IMAP_FAILED = "Verbindung oder Anmeldung am IMAP-Server fehlgeschlagen"
+MAIL_TIMEOUT_SECONDS = 30.0
+MAX_ATTACHMENTS = 50
+# Kennzeichnet eine selbst gebildete Kennung für Mails ohne Message-ID (nur für Duplikate)
+NO_MESSAGE_ID_DOMAIN = "ohne-message-id.invalid"
 
 
 @dataclass
@@ -30,6 +51,8 @@ class ParsedMail:
     sender_email: str | None
     sender_name: str | None
     text: str
+    # Nur Angaben zu Anhängen (Name, Typ, Größe); die Inhalte bleiben unberührt
+    attachments: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _decode(value: str | None) -> str:
@@ -95,6 +118,25 @@ def extract_body(msg: Message) -> str:
     return strip_html(html) if html else ""
 
 
+def attachment_info(msg: Message) -> list[dict[str, Any]]:
+    """Name, Typ und Größe der Anhänge. Inhalte werden nur zum Zählen der Bytes dekodiert."""
+    out: list[dict[str, Any]] = []
+    if not msg.is_multipart():
+        return out
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        filename = part.get_filename()
+        if part.get_content_disposition() != "attachment" and not filename:
+            continue
+        payload = part.get_payload(decode=True) or b""
+        out.append({"name": _decode(filename)[:200] or "(ohne Namen)", "type": part.get_content_type()[:100],
+                    "size": len(payload)})
+        if len(out) >= MAX_ATTACHMENTS:
+            break
+    return out
+
+
 def parse_message(raw: bytes) -> ParsedMail:
     msg = email.message_from_bytes(raw)
     name, address = parseaddr(_decode(msg.get("From")))
@@ -108,12 +150,23 @@ def parse_message(raw: bytes) -> ParsedMail:
         sender_email=address or None,
         sender_name=name or None,
         text=extract_body(msg),
+        attachments=attachment_info(msg),
     )
 
 
-def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail) -> int | None:
-    """Legt einen Vorgang an. Liefert die Job-ID oder None, wenn die Mail schon bekannt ist."""
+def is_synthetic_message_id(message_id: str | None) -> bool:
+    return bool(message_id) and message_id.rstrip(">").endswith("@" + NO_MESSAGE_ID_DOMAIN)
+
+
+def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail, raw: bytes | None = None) -> int | None:
+    """Legt einen Vorgang an. Liefert die Job-ID oder None, wenn die Mail schon bekannt ist.
+
+    Ohne Message-ID (und mit raw) entsteht eine Kennung aus dem Hash der Rohdaten, damit ein
+    erneuter Abgleich (z. B. nach neuer UIDVALIDITY) keine Duplikate anlegt.
+    """
     use_case = session.get(UseCase, mailbox.use_case_id)
+    if not mail.message_id and raw is not None:
+        mail.message_id = f"<{hashlib.sha256(raw).hexdigest()[:40]}@{NO_MESSAGE_ID_DOMAIN}>"
     if not mail.text.strip():
         mail.text = mail.subject or "(leere Mail)"
     raw = mail.text.encode("utf-8")
@@ -133,49 +186,119 @@ def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail) -> int |
             in_reply_to=mail.in_reply_to,
             mailbox_id=mailbox.id,
             source="mail",
+            attachments=mail.attachments,
         )
     except DuplicateMessage:
         return None
     return job.id
 
 
-def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
-    """Holt ungelesene Mails, legt Vorgänge an und markiert sie danach als gelesen."""
-    password = decrypt_secret(mailbox.password_encrypted) or ""
-    created = 0
+def _password(token: str | None) -> str:
     try:
-        with open_imap(mailbox.imap_host, mailbox.imap_port, timeout=30) as imap:
-            imap.login(mailbox.username, password)
-            status, _ = imap.select(mailbox.folder)
-            if status != "OK":
-                raise RuntimeError(f"Ordner '{mailbox.folder}' nicht gefunden")
-            status, data = imap.uid("search", None, "UNSEEN")
-            if status != "OK":
-                raise RuntimeError("Suche nach ungelesenen Mails fehlgeschlagen")
-            for uid in (data[0] or b"").split():
-                status, fetched = imap.uid("fetch", uid, "(BODY.PEEK[])")
-                if status != "OK" or not fetched or not isinstance(fetched[0], tuple):
-                    continue
-                mail = parse_message(fetched[0][1])
-                job_id = ingest_parsed(session, mailbox, mail)
-                if job_id:
-                    created += 1
-                    logger.info("Postfach %s: Mail als Vorgang %s angelegt", mailbox.id, job_id)
-                imap.uid("store", uid, "+FLAGS", "(\\Seen)")
-        mailbox.last_error = None
-    except BlockedTarget:
-        mailbox.last_error = IMAP_FAILED
-        logger.warning("Postfach %s: Ziel nicht erlaubt", mailbox.id)
-    except RuntimeError as exc:  # eigene Meldungen nach erfolgreicher Anmeldung (Ordner, Suche)
-        mailbox.last_error = str(exc)[:500]
-        logger.warning("Postfach %s: %s", mailbox.id, exc)
-    except (imaplib.IMAP4.error, OSError, ValueError) as exc:
-        mailbox.last_error = IMAP_FAILED
+        return decrypt_secret(token) or ""
+    except RuntimeError as exc:
+        raise ChannelError("Gespeicherte Zugangsdaten lassen sich nicht entschlüsseln", kind="config") from exc
+
+
+def inbound_config(mailbox: Mailbox) -> ServerConfig:
+    return ServerConfig(mailbox.host, mailbox.port, mailbox.tls_mode, mailbox.username,
+                        _password(mailbox.password_encrypted), timeout=MAIL_TIMEOUT_SECONDS)
+
+
+def smtp_config(mailbox: Mailbox) -> ServerConfig:
+    """SMTP-Zugang; Benutzer und Passwort wie beim Eingang, wenn nicht eigens gesetzt."""
+    if not mailbox.smtp_host:
+        raise ChannelError("Für dieses Postfach ist kein SMTP-Server eingerichtet", kind="config")
+    password = mailbox.smtp_password_encrypted or mailbox.password_encrypted
+    return ServerConfig(mailbox.smtp_host, mailbox.smtp_port, mailbox.smtp_tls_mode,
+                        mailbox.smtp_username or mailbox.username, _password(password), timeout=MAIL_TIMEOUT_SECONDS)
+
+
+def build_source(mailbox: Mailbox) -> Source:
+    if mailbox.protocol == "pop3":
+        return Pop3Source(inbound_config(mailbox))
+    if mailbox.protocol == "imap":
+        return ImapSource(inbound_config(mailbox), mailbox.folder)
+    raise ChannelError(f"Unbekanntes Protokoll '{mailbox.protocol}'", kind="config")
+
+
+def build_store(mailbox: Mailbox) -> ImapStore | None:
+    """Ablage im Postfach (Entwürfe, Gesendet) gibt es nur bei IMAP."""
+    if mailbox.protocol != "imap":
+        return None
+    return ImapStore(inbound_config(mailbox), drafts_folder=mailbox.drafts_folder, sent_folder=mailbox.sent_folder)
+
+
+def build_sender(mailbox: Mailbox) -> SmtpSender:
+    if not mailbox.from_email:
+        raise ChannelError("Für dieses Postfach ist keine Absenderadresse eingerichtet", kind="config")
+    return SmtpSender(smtp_config(mailbox), mailbox.from_email)
+
+
+def fetch_limits(mailbox: Mailbox) -> FetchLimits:
+    return FetchLimits(initial_days=mailbox.initial_sync_days, max_messages=mailbox.max_messages_per_poll,
+                       max_bytes=mailbox.max_message_bytes)
+
+
+def _quota_left(session: Session, mailbox: Mailbox) -> bool:
+    tenant = session.get(Tenant, mailbox.tenant_id)
+    if tenant is None:
+        return False
+    return COUNTERS["max_jobs_per_day"](session, tenant) < limit_for(tenant, "max_jobs_per_day")
+
+
+def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
+    """Holt neue Mails ab dem Cursor und legt Vorgänge an. Das Postfach selbst bleibt unverändert.
+
+    Liefert die Zahl neu angelegter Vorgänge.
+    """
+    created = skipped = 0
+    error: str | None = None
+    failed = False
+    try:
+        source = build_source(mailbox)
+        with closing(source.fetch(mailbox.sync_cursor, fetch_limits(mailbox))) as items:
+            for item in items:
+                if item.raw is not None:
+                    if not _quota_left(session, mailbox):
+                        error = "Tageslimit für Vorgänge erreicht; weitere Mails folgen später"
+                        break
+                    mail = parse_message(item.raw)
+                    job_id = ingest_parsed(session, mailbox, mail, item.raw)
+                    if job_id:
+                        created += 1
+                        logger.info("Postfach %s: Mail als Vorgang %s angelegt", mailbox.id, job_id)
+                elif item.skipped:
+                    skipped += 1
+                    logger.info("Postfach %s: Nachricht %s übersprungen (%s)", mailbox.id, item.ref, item.skipped)
+                mailbox.sync_cursor = item.cursor
+                session.add(mailbox)
+                session.commit()
+        if skipped and error is None:
+            error = f"{skipped} Nachricht(en) übersprungen (größer als erlaubt oder nicht lesbar)"
+    except ChannelError as exc:
+        failed = True
+        error = exc.message[:500]
+        logger.warning("Postfach %s: %s", mailbox.id, exc.message)
+    except (KeyError, ValueError) as exc:  # Use-Case deaktiviert, Modell unbekannt
+        session.rollback()
+        failed = True
+        error = "Mail konnte nicht angelegt werden (Use-Case deaktiviert oder Modell nicht verfügbar)"
         logger.warning("Postfach %s: %s", mailbox.id, exc.__class__.__name__)
+    except Exception as exc:  # noqa: BLE001 - sonst würde alle 10 s erneut abgerufen
+        session.rollback()
+        failed = True
+        error = "Unerwarteter Fehler beim Abruf"
+        logger.exception("Postfach %s: unerwarteter Fehler (%s)", mailbox.id, exc.__class__.__name__)
+    mailbox.last_error = error
     mailbox.last_polled_at = utcnow()
     session.add(mailbox)
     session.commit()
+    monitoring.emit("worker", "mail_poll", outcome="failed" if failed else "ok",
+                    protocol=mailbox.protocol if mailbox.protocol in ("imap", "pop3") else "imap", imported=created)
     return created
 
 
-__all__ = ["ParsedMail", "extract_body", "ingest_parsed", "parse_message", "poll_mailbox", "strip_html"]
+__all__ = ["IMAP_FAILED", "ParsedMail", "attachment_info", "build_sender", "build_source", "build_store",
+           "extract_body", "fetch_limits", "inbound_config", "ingest_parsed", "is_synthetic_message_id",
+           "parse_message", "poll_mailbox", "smtp_config", "strip_html"]

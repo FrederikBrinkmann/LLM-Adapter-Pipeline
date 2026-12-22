@@ -176,10 +176,10 @@ class ImapSource:
     kind = "imap"
 
     def __init__(self, config: ServerConfig, folder: str = "INBOX",
-                 connect: Callable[[ServerConfig], Any] = open_imap) -> None:
+                 connect: Callable[[ServerConfig], Any] | None = None) -> None:
         self.config = config
         self.folder = folder or "INBOX"
-        self._connect = connect
+        self._connect = connect or open_imap
 
     def _open(self) -> Any:
         imap = self._connect(self.config)
@@ -280,10 +280,10 @@ class ImapStore:
     """Legt Entwürfe oder Kopien gesendeter Antworten per APPEND ab (nur auf ausdrückliche Aktion)."""
 
     def __init__(self, config: ServerConfig, *, drafts_folder: str | None = None, sent_folder: str | None = None,
-                 connect: Callable[[ServerConfig], Any] = open_imap) -> None:
+                 connect: Callable[[ServerConfig], Any] | None = None) -> None:
         self.config = config
         self.preferred = {"drafts": drafts_folder, "sent": sent_folder}
-        self._connect = connect
+        self._connect = connect or open_imap
 
     def append(self, message: EmailMessage, role: Literal["drafts", "sent"]) -> str:
         try:

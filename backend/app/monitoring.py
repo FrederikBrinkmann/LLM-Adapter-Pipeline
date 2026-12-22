@@ -1,4 +1,4 @@
-"""Betriebsereignisse für das Server-Monitoring (Vertrag v1, siehe MONITORING_EVENTS.md).
+"""Betriebsereignisse für das Server-Monitoring (Vertrag v1 und v2, siehe MONITORING_EVENTS.md).
 
 Jede Zeile ist ein JSON-Objekt mit festen Schlüsseln. Erlaubt sind nur Zahlen und Werte aus
 festen Listen: keine Texte, URLs, Mail-Inhalte, Adressen, Benutzer- oder Mandanten-IDs, Namen
@@ -26,6 +26,8 @@ from .config import settings
 logger = logging.getLogger(__name__)
 
 VERSION = 1
+# Ereignisse, die erst mit v2 dazugekommen sind; die Formen aus v1 bleiben unverändert v1
+EVENT_VERSIONS = {"mail_poll": 2, "mail_out": 2}
 COMPONENTS = frozenset({"api", "worker"})
 MAX_BYTES = 5 * 1024 * 1024
 MAX_LINE = 256
@@ -52,6 +54,15 @@ SHAPES: dict[str, tuple[tuple[str, Any], ...]] = {
         ("slow", INT),
     ),
     "queue": (("pending", INT), ("oldest_s", INT)),
+    "mail_poll": (
+        ("outcome", frozenset({"ok", "failed"})),
+        ("protocol", frozenset({"imap", "pop3"})),
+        ("imported", INT),
+    ),
+    "mail_out": (
+        ("action", frozenset({"draft", "send"})),
+        ("outcome", frozenset({"ok", "failed"})),
+    ),
 }
 
 _lock = threading.Lock()
@@ -70,7 +81,7 @@ def build_line(event: str, fields: dict[str, Any]) -> str | None:
         return None
     if not all(_valid(fields[key], rule) for key, rule in shape):
         return None
-    record: dict[str, Any] = {"v": VERSION, "event": event}
+    record: dict[str, Any] = {"v": EVENT_VERSIONS.get(event, VERSION), "event": event}
     record.update((key, fields[key]) for key, _ in shape)
     line = json.dumps(record, separators=(",", ":"), ensure_ascii=True)
     return line if len(line.encode("ascii")) <= MAX_LINE else None
@@ -152,4 +163,4 @@ class HttpStats:
 http_stats = HttpStats()
 
 
-__all__ = ["HttpStats", "SHAPES", "build_line", "emit", "http_stats", "provider_label"]
+__all__ = ["EVENT_VERSIONS", "HttpStats", "SHAPES", "build_line", "emit", "http_stats", "provider_label"]

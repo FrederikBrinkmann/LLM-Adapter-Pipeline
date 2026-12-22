@@ -64,6 +64,7 @@ def create_job(
     in_reply_to: str | None = None,
     mailbox_id: int | None = None,
     source: str = "api",
+    attachments: list[dict[str, Any]] | None = None,
 ) -> Job:
     if not use_case.active:
         raise ValueError("Use-Case ist deaktiviert")
@@ -89,6 +90,7 @@ def create_job(
         subject=subject,
         input_text=text,
         model_id=chosen,
+        attachments=attachments or None,
     )
     session.add(job)
     try:

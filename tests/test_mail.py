@@ -40,7 +40,7 @@ def test_html_only_mail_is_stripped():
 def test_duplicate_message_id_creates_one_job(seeded):
     with get_session() as session:
         use_case = session.exec(select(UseCase).where(UseCase.slug == "kundenservice")).first()
-        mailbox = Mailbox(tenant_id=seeded.tenant_id, name="Support", imap_host="imap.example.org",
+        mailbox = Mailbox(tenant_id=seeded.tenant_id, name="Support", host="imap.example.org",
                           username="support", password_encrypted=encrypt_secret("pw"), use_case_id=use_case.id)
         session.add(mailbox)
         session.commit()

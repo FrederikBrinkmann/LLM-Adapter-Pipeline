@@ -1,7 +1,8 @@
-"""Mail-Eingang: fragt alle aktiven Postfächer aller Mandanten ab.
+"""Mail-Eingang: fragt alle aktiven Postfächer (IMAP oder POP3) aller Mandanten ab, nur lesend.
 
 Postfächer werden im Admin-Frontend angelegt (Zugangsdaten verschlüsselt in der DB).
-Doppelte Mails erkennt die Pipeline an (Postfach, Message-ID).
+Jedes Postfach merkt sich, bis wohin es gelesen hat (sync_cursor); doppelte Mails erkennt die
+Pipeline zusätzlich an (Postfach, Message-ID).
 """
 from __future__ import annotations
 

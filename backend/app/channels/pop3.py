@@ -53,9 +53,9 @@ class Pop3Source:
 
     kind = "pop3"
 
-    def __init__(self, config: ServerConfig, connect: Callable[[ServerConfig], Any] = open_pop3) -> None:
+    def __init__(self, config: ServerConfig, connect: Callable[[ServerConfig], Any] | None = None) -> None:
         self.config = config
-        self._connect = connect
+        self._connect = connect or open_pop3
 
     def _open(self) -> Any:
         pop = self._connect(self.config)

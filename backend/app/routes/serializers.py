@@ -93,7 +93,7 @@ def connector_out(c: Connector) -> dict:
 
 
 def mailbox_out(m: Mailbox) -> dict:
-    return {"id": m.id, "name": m.name, "imap_host": m.imap_host, "imap_port": m.imap_port,
+    return {"id": m.id, "name": m.name, "imap_host": m.host, "imap_port": m.port,
             "username": m.username, "password_set": bool(m.password_encrypted), "folder": m.folder,
             "use_case_id": m.use_case_id, "model_id": m.model_id, "active": m.active,
             "poll_interval_seconds": m.poll_interval_seconds, "last_polled_at": _dt(m.last_polled_at),
