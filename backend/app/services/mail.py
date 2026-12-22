@@ -41,10 +41,28 @@ def _decode(value: str | None) -> str:
         return value.strip()
 
 
+MAX_HTML_CHARS = 1_000_000
+_BLOCK_START = re.compile(r"<(script|style)\b")
+
+
+def _drop_script_style(html: str) -> str:
+    """Entfernt <script>- und <style>-Blöcke in einem Durchgang (ohne Rückverweise im Muster)."""
+    lower = html.lower()
+    parts, pos = [], 0
+    while (match := _BLOCK_START.search(lower, pos)) is not None:
+        parts += [html[pos:match.start()], " "]
+        end = lower.find("</" + match.group(1), match.end())
+        close = lower.find(">", end) if end != -1 else -1
+        pos = len(html) if close == -1 else close + 1
+    parts.append(html[pos:])
+    return "".join(parts)
+
+
 def strip_html(html: str) -> str:
-    text = re.sub(r"(?is)<(script|style).*?</\1>", " ", html)
-    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>", "\n", text)
-    text = re.sub(r"<[^>]+>", " ", text)
+    # Fremdes HTML: begrenzte Größe, alle Muster linear (kein Ansetzen über den ganzen Rest)
+    text = _drop_script_style(html[:MAX_HTML_CHARS])
+    text = re.sub(r"(?i)<br\s{0,10}/?>|</p>|</div>|</li>", "\n", text)
+    text = re.sub(r"<[^<>]*>", " ", text)
     text = re.sub(r"&nbsp;", " ", text)
     text = re.sub(r"[ \t]+", " ", text)
     return re.sub(r"\n\s*\n+", "\n\n", text).strip()

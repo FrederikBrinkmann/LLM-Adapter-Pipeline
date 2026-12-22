@@ -60,8 +60,10 @@ def find_recording(request: StructuredRequest) -> dict[str, Any] | None:
     return _load_all().get(key)
 
 
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-_PHONE = re.compile(r"(?:\+?\d[\d /-]{6,}\d)")
+# Alle Muster laufen über bis zu 100 kB fremden Text: begrenzte Wiederholungen und ein Lookbehind,
+# damit kein Muster in langen Zeichenfolgen ohne Treffer quadratisch oft neu ansetzt.
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
+_PHONE = re.compile(r"(?<![\d+])\+?\d[\d /-]{6,30}\d")
 _DATE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b")
 
 

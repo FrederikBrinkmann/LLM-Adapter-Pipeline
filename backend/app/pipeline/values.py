@@ -12,7 +12,7 @@ class InvalidValue(ValueError):
     pass
 
 
-_EMAIL = re.compile(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$")
+_EMAIL = re.compile(r"^[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}$")
 _TRUE = {"true", "ja", "yes", "1", "wahr", "y", "j"}
 _FALSE = {"false", "nein", "no", "0", "falsch", "n"}
 
@@ -22,7 +22,10 @@ def parse_number(value: Any) -> float:
         raise InvalidValue("keine Zahl")
     if isinstance(value, (int, float)):
         return float(value)
-    text = re.sub(r"[^\d,.\-]", "", str(value))
+    raw = str(value)
+    if len(raw) > 200:
+        raise InvalidValue("keine Zahl")
+    text = re.sub(r"[^\d,.\-]", "", raw)
     if not re.search(r"\d", text):
         raise InvalidValue("keine Zahl")
     if "," in text and "." in text:
@@ -60,7 +63,7 @@ def _scalar(ftype: str, value: Any, enum_values: list[str]) -> Any:
         return str(value).strip()
     if ftype == "email":
         text = str(value).strip()
-        if not _EMAIL.match(text):
+        if len(text) > 254 or not _EMAIL.match(text):
             raise InvalidValue("keine gültige E-Mail-Adresse")
         return text
     if ftype == "number":
