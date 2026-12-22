@@ -1,4 +1,5 @@
 /** Deutsche Bezeichnungen für die Anzeige. Die empfangenen Daten selbst bleiben unverändert (siehe Rohdaten). */
+// Gleiche Datei liegt in frontend/src/labels.ts (jedes Image baut nur seinen Ordner). Beide gleich halten.
 const FIELD_LABELS: Record<string, string> = {
   amount: "Schadenhöhe",
   article_number: "Artikelnummer",

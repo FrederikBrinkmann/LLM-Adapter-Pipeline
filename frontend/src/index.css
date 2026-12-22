@@ -256,7 +256,7 @@ table.compact td, table.compact th { padding: 5px 8px; }
 
 /* Datensatz im Zielsystem */
 .record { display: flex; flex-direction: column; gap: 2px; }
-.record .rk { font-size: 12.5px; color: var(--faint); }
+.record .rk { font-size: 12.5px; color: var(--faint); hyphens: auto; overflow-wrap: anywhere; }
 .record .rv { font-size: 14px; font-weight: 550; word-break: break-word; }
 .record .rrow { display: grid; grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.2fr); gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line-soft); }
 .record .rrow:last-child { border-bottom: 0; }

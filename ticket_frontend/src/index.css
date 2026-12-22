@@ -113,7 +113,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .def { margin: 0; }
 .def-row { display: grid; grid-template-columns: minmax(90px, 0.8fr) minmax(0, 1.4fr); gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line-soft); }
 .def-row:last-child { border-bottom: 0; }
-.def-row dt { font-size: 13px; color: var(--faint); overflow-wrap: anywhere; }
+.def-row dt { font-size: 13px; color: var(--faint); hyphens: auto; overflow-wrap: anywhere; }
 .def-row dd { margin: 0; font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
 /* Verschachtelte Angaben bekommen die volle Breite */
 .def-row.block { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 10px; margin: 8px 0; background: var(--sf); border: 0; border-radius: var(--r1); }
