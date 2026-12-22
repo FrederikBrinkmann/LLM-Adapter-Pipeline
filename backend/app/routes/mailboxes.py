@@ -1,50 +1,97 @@
+"""Postfächer (Mail-Konten) eines Mandanten verwalten. Nur Admins; Passwörter sind nur schreibbar."""
 from __future__ import annotations
 
 import asyncio
-import imaplib
-from typing import Optional
+import re
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
+from sqlalchemy import update
 from sqlmodel import select
 
+from .. import ratelimit
 from ..audit import audit_principal
-from ..db import Mailbox
+from ..channels import FAILED_MESSAGES, ChannelError
+from ..config import settings
+from ..db import Job, Mailbox
 from ..deps import AdminPrincipal, DbSession
-from ..net_guard import BlockedTarget, check_hostname, open_imap
-from ..security import decrypt_secret, encrypt_secret
+from ..llm.registry import get_model
+from ..net_guard import BlockedTarget, address_allowed, check_hostname
+from ..security import encrypt_secret
 from ..services.limits import enforce
-from ..services.mail import IMAP_FAILED
+from ..services.mail import IMAP_FAILED, build_sender, build_source
 from ..services.usecases import get_use_case
 from .serializers import mailbox_out
 
 router = APIRouter(prefix="/mailboxes", tags=["mailboxes"])
 
+Protocol = Literal["imap", "pop3"]
+TlsMode = Literal["ssl", "starttls"]  # Klartext gibt es nicht
+AccessMode = Literal["read_only", "drafts", "send_with_approval"]
+EMAIL = re.compile(r"^[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+$")
+# Felder, deren Änderung ein anderes Postfach bedeutet: Abgleich beginnt neu
+RESYNC_FIELDS = ("protocol", "host", "username", "folder")
+OPTIONAL_TEXT = ("model_id", "drafts_folder", "sent_folder", "smtp_host", "smtp_username", "from_email", "from_name")
 
-class MailboxCreate(BaseModel):
-    name: str = Field(min_length=2)
-    imap_host: str = Field(max_length=253)
-    imap_port: int = Field(default=993, ge=1, le=65535)
-    username: str
-    password: str
-    folder: str = "INBOX"
+class MailboxFields(BaseModel):
+    """Gemeinsame Felder; beim Ändern ist alles optional."""
+
+    name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    protocol: Optional[Protocol] = None
+    # Frühere Feldnamen imap_host/imap_port bleiben als Eingabe gültig
+    host: Optional[str] = Field(default=None, max_length=253, validation_alias=AliasChoices("host", "imap_host"))
+    port: Optional[int] = Field(default=None, ge=1, le=65535, validation_alias=AliasChoices("port", "imap_port"))
+    tls_mode: Optional[TlsMode] = None
+    username: Optional[str] = Field(default=None, min_length=1, max_length=254)
+    password: Optional[str] = Field(default=None, max_length=1000)
+    folder: Optional[str] = Field(default=None, max_length=200)
+    access_mode: Optional[AccessMode] = None
+    drafts_folder: Optional[str] = Field(default=None, max_length=200)
+    sent_folder: Optional[str] = Field(default=None, max_length=200)
+    smtp_host: Optional[str] = Field(default=None, max_length=253)
+    smtp_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    smtp_tls_mode: Optional[TlsMode] = None
+    smtp_username: Optional[str] = Field(default=None, max_length=254)
+    # None: unverändert; "": wie beim Eingang; sonst neues Passwort
+    smtp_password: Optional[str] = Field(default=None, max_length=1000)
+    from_email: Optional[str] = Field(default=None, max_length=254)
+    from_name: Optional[str] = Field(default=None, max_length=100)
+    initial_sync_days: Optional[int] = Field(default=None, ge=0, le=90)
+    max_messages_per_poll: Optional[int] = Field(default=None, ge=1, le=500)
+    max_message_bytes: Optional[int] = Field(default=None, ge=10_000, le=25_000_000)
+    use_case_id: Optional[int] = None
+    model_id: Optional[str] = Field(default=None, max_length=100)
+    active: Optional[bool] = None
+    poll_interval_seconds: Optional[int] = Field(default=None, ge=15, le=3600)
+
+
+class MailboxCreate(MailboxFields):
+    name: str = Field(min_length=2, max_length=100)
+    protocol: Protocol = "imap"
+    host: str = Field(max_length=253, validation_alias=AliasChoices("host", "imap_host"))
+    port: int = Field(default=993, ge=1, le=65535, validation_alias=AliasChoices("port", "imap_port"))
+    tls_mode: TlsMode = "ssl"
+    username: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=1000)
+    folder: str = Field(default="INBOX", max_length=200)
+    access_mode: AccessMode = "read_only"
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    smtp_tls_mode: TlsMode = "ssl"
+    initial_sync_days: int = Field(default=7, ge=0, le=90)
+    max_messages_per_poll: int = Field(default=50, ge=1, le=500)
+    max_message_bytes: int = Field(default=10_000_000, ge=10_000, le=25_000_000)
     use_case_id: int
-    model_id: Optional[str] = None
     active: bool = True
     poll_interval_seconds: int = Field(default=60, ge=15, le=3600)
 
 
-class MailboxUpdate(BaseModel):
-    name: Optional[str] = None
-    imap_host: Optional[str] = Field(default=None, max_length=253)
-    imap_port: Optional[int] = Field(default=None, ge=1, le=65535)
-    username: Optional[str] = None
-    password: Optional[str] = None
-    folder: Optional[str] = None
-    use_case_id: Optional[int] = None
-    model_id: Optional[str] = None
-    active: Optional[bool] = None
-    poll_interval_seconds: Optional[int] = Field(default=None, ge=15, le=3600)
+class MailboxUpdate(MailboxFields):
+    pass
+
+
+def _invalid(code: str, message: str) -> HTTPException:
+    return HTTPException(422, {"code": code, "message": message})
 
 
 def _get(session, tenant_id: int, mailbox_id: int) -> Mailbox:
@@ -54,73 +101,158 @@ def _get(session, tenant_id: int, mailbox_id: int) -> Mailbox:
     return mailbox
 
 
+def _host(value: str, label: str = "IMAP-Server") -> str:
+    """Nur ein Hostname; lokale Namen und private Adressen nur, wenn ausdrücklich erlaubt."""
+    message = f"{label}: nur ein Hostname, z. B. mail.example.org"
+    try:
+        host = check_hostname(value)
+    except BlockedTarget as exc:
+        raise _invalid("blocked_target", message) from exc
+    if not settings.allow_private_targets:
+        local = host == "localhost" or host.endswith((".localhost", ".local", ".internal"))
+        literal = re.fullmatch(r"[0-9.]+|[0-9a-f:]+", host) is not None
+        if local or (literal and not address_allowed(host)):
+            raise _invalid("blocked_target", f"{label}: lokale oder private Adressen sind nicht erlaubt")
+    return host
+
+
+def _one_line(value: str, label: str) -> str:
+    if any(c in value for c in "\r\n\x00"):
+        raise _invalid("invalid", f"{label} muss eine Zeile sein")
+    return value.strip()
+
+
+def _clean(data: dict[str, Any]) -> dict[str, Any]:
+    """Normalisiert und prüft Einzelfelder (Hostnamen, Ordner, Absender, Modell)."""
+    for key in OPTIONAL_TEXT:
+        if key in data and isinstance(data[key], str):
+            data[key] = data[key].strip() or None
+    for key, label in (("name", "Name"), ("username", "Benutzername"), ("folder", "Ordner"),
+                       ("drafts_folder", "Entwurfsordner"), ("sent_folder", "Gesendet-Ordner"),
+                       ("smtp_username", "SMTP-Benutzer"), ("from_name", "Absendername")):
+        if isinstance(data.get(key), str):
+            data[key] = _one_line(data[key], label)
+    if data.get("host"):
+        data["host"] = _host(data["host"], "Posteingangsserver")
+    if data.get("smtp_host"):
+        data["smtp_host"] = _host(data["smtp_host"], "SMTP-Server")
+    if data.get("from_email") and not EMAIL.match(data["from_email"]):
+        raise _invalid("invalid_from", "Absenderadresse ist keine gültige E-Mail-Adresse")
+    if data.get("model_id"):
+        try:
+            get_model(data["model_id"])
+        except KeyError as exc:
+            raise _invalid("unknown_model", f"Modell '{data['model_id']}' ist nicht verfügbar") from exc
+    return data
+
+
+def _check_combination(mailbox: Mailbox) -> None:
+    if mailbox.access_mode == "drafts" and mailbox.protocol != "imap":
+        raise _invalid("drafts_need_imap", "Entwürfe im Postfach ablegen geht nur mit IMAP")
+    if mailbox.access_mode == "send_with_approval" and not (mailbox.smtp_host and mailbox.from_email):
+        raise _invalid("smtp_required", "Zum Senden braucht das Postfach einen SMTP-Server und eine Absenderadresse")
+    if not mailbox.folder:
+        mailbox.folder = "INBOX"
+
+
+def _apply_passwords(mailbox: Mailbox, data: dict[str, Any]) -> None:
+    password = data.pop("password", None)
+    if password:
+        mailbox.password_encrypted = encrypt_secret(password)
+    if "smtp_password" in data:
+        smtp_password = data.pop("smtp_password")
+        if smtp_password is not None:
+            mailbox.smtp_password_encrypted = encrypt_secret(smtp_password) if smtp_password else None
+
+
 @router.get("")
 def list_mailboxes(principal: AdminPrincipal, session: DbSession) -> list[dict]:
     rows = session.exec(select(Mailbox).where(Mailbox.tenant_id == principal.tenant_id).order_by(Mailbox.name))
     return [mailbox_out(m) for m in rows.all()]
 
 
-def _host(value: str) -> str:
-    try:
-        return check_hostname(value)
-    except BlockedTarget as exc:
-        raise HTTPException(422, {"code": "blocked_target", "message": "IMAP-Server: nur ein Hostname, z. B. imap.example.org"}) from exc
+@router.get("/{mailbox_id}")
+def get_mailbox(mailbox_id: int, principal: AdminPrincipal, session: DbSession) -> dict:
+    return mailbox_out(_get(session, principal.tenant_id, mailbox_id))
 
 
 @router.post("", status_code=201)
 def create_mailbox(body: MailboxCreate, principal: AdminPrincipal, session: DbSession) -> dict:
     enforce(session, principal.tenant, "max_mailboxes")
     get_use_case(session, principal.tenant_id, body.use_case_id)
-    body.imap_host = _host(body.imap_host)
-    data = body.model_dump(exclude={"password", "imap_host", "imap_port"})
-    mailbox = Mailbox(tenant_id=principal.tenant_id, password_encrypted=encrypt_secret(body.password),
-                      host=body.imap_host, port=body.imap_port, **data)
+    data = _clean(body.model_dump())
+    mailbox = Mailbox(tenant_id=principal.tenant_id, name=data["name"], host=data["host"], username=data["username"],
+                      use_case_id=data["use_case_id"])
+    _apply_passwords(mailbox, data)
+    for key, value in data.items():
+        if value is not None or key in OPTIONAL_TEXT:
+            setattr(mailbox, key, value)
+    _check_combination(mailbox)
     session.add(mailbox)
     session.commit()
     session.refresh(mailbox)
     audit_principal(session, principal, "mailbox.created", target_type="mailbox", target_id=mailbox.id,
-                    details={"name": mailbox.name, "host": mailbox.host})
+                    details={"name": mailbox.name, "host": mailbox.host, "protocol": mailbox.protocol,
+                             "access_mode": mailbox.access_mode})
     return mailbox_out(mailbox)
 
 
 @router.patch("/{mailbox_id}")
 def update_mailbox(mailbox_id: int, body: MailboxUpdate, principal: AdminPrincipal, session: DbSession) -> dict:
     mailbox = _get(session, principal.tenant_id, mailbox_id)
-    data = body.model_dump(exclude_none=True)
+    sent = body.model_dump(exclude_unset=True)
+    # null bei Pflichtfeldern heißt „unverändert“; bei optionalen Texten „leeren“
+    data = _clean({k: v for k, v in sent.items() if v is not None or k in OPTIONAL_TEXT or k == "smtp_password"})
     if "use_case_id" in data:
         get_use_case(session, principal.tenant_id, data["use_case_id"])
-    if "imap_host" in data:
-        data["host"] = _host(data.pop("imap_host"))
-    if "imap_port" in data:
-        data["port"] = data.pop("imap_port")
-    if "password" in data:
-        mailbox.password_encrypted = encrypt_secret(data.pop("password"))
+    before = {key: getattr(mailbox, key) for key in (*RESYNC_FIELDS, "access_mode")}
+    _apply_passwords(mailbox, data)
     for key, value in data.items():
         setattr(mailbox, key, value)
+    _check_combination(mailbox)
+    if any(before[key] != getattr(mailbox, key) for key in RESYNC_FIELDS):
+        mailbox.sync_cursor = None  # anderes Postfach: wieder ab dem Zeitfenster
     session.add(mailbox)
     session.commit()
-    audit_principal(session, principal, "mailbox.updated", target_type="mailbox", target_id=mailbox.id,
-                    details={"fields": sorted(body.model_dump(exclude_none=True))})
+    session.refresh(mailbox)
+    details: dict[str, Any] = {"fields": sorted(sent)}
+    if before["access_mode"] != mailbox.access_mode:
+        details["access_mode"] = mailbox.access_mode
+    audit_principal(session, principal, "mailbox.updated", target_type="mailbox", target_id=mailbox.id, details=details)
     return mailbox_out(mailbox)
 
 
-def _check_imap(host: str, port: int, user: str, password: str, folder: str) -> dict:
-    # Eine Meldung für alle Verbindungsfehler: verrät nichts darüber, welche Adressen und Ports es gibt
+@router.delete("/{mailbox_id}", status_code=204)
+def delete_mailbox(mailbox_id: int, principal: AdminPrincipal, session: DbSession) -> None:
+    mailbox = _get(session, principal.tenant_id, mailbox_id)
+    # Vorgänge bleiben (mit ihrer Aufbewahrungsfrist), verlieren nur den Bezug zum Postfach
+    session.exec(update(Job).where(Job.mailbox_id == mailbox.id).values(mailbox_id=None))  # type: ignore[call-overload]
+    name = mailbox.name
+    session.delete(mailbox)
+    session.commit()
+    audit_principal(session, principal, "mailbox.deleted", target_type="mailbox", target_id=mailbox_id,
+                    details={"name": name})
+
+
+def _check(mailbox: Mailbox) -> dict:
+    """Nur lesend: Anmeldung, Ordnerliste, Anzahl Nachrichten; bei Versand zusätzlich SMTP-Anmeldung."""
+    failed = FAILED_MESSAGES.get(mailbox.protocol, IMAP_FAILED)
     try:
-        with open_imap(host, port, timeout=15) as imap:
-            imap.login(user, password)
-            status, data = imap.select(folder, readonly=True)
-            if status != "OK":
-                return {"ok": False, "error": f"Ordner '{folder}' nicht gefunden"}
-            return {"ok": True, "messages": int(data[0]) if data and data[0] else 0}
-    except (BlockedTarget, imaplib.IMAP4.error, OSError, ValueError):
-        return {"ok": False, "error": IMAP_FAILED}
+        result = build_source(mailbox).check()
+    except ChannelError as exc:
+        # Eine Meldung für alle Verbindungsfehler: verrät nichts darüber, welche Adressen und Ports es gibt
+        return {"ok": False, "error": exc.message if exc.kind in ("folder", "config") else failed}
+    if mailbox.access_mode == "send_with_approval" and mailbox.smtp_host:
+        try:
+            result["smtp"] = build_sender(mailbox).check()
+        except ChannelError as exc:
+            result["smtp"] = {"ok": False, "error": exc.message}
+    return result
 
 
-@router.post("/{mailbox_id}/test", summary="IMAP-Anmeldung prüfen")
+@router.post("/{mailbox_id}/test", summary="Verbindung testen (nur lesend)")
 async def test_mailbox(mailbox_id: int, principal: AdminPrincipal, session: DbSession) -> dict:
     mailbox = _get(session, principal.tenant_id, mailbox_id)
-    password = decrypt_secret(mailbox.password_encrypted) or ""
-    return await asyncio.to_thread(
-        _check_imap, mailbox.host, mailbox.port, mailbox.username, password, mailbox.folder
-    )
+    ratelimit.hit("mailbox-test", f"tenant:{principal.tenant_id}", settings.rate_limit_mailbox_tests_per_minute)
+    session.expunge(mailbox)  # im Thread nur lesen, keine Sitzung teilen
+    return await asyncio.to_thread(_check, mailbox)

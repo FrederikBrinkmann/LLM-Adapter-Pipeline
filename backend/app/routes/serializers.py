@@ -93,11 +93,18 @@ def connector_out(c: Connector) -> dict:
 
 
 def mailbox_out(m: Mailbox) -> dict:
-    return {"id": m.id, "name": m.name, "imap_host": m.host, "imap_port": m.port,
-            "username": m.username, "password_set": bool(m.password_encrypted), "folder": m.folder,
-            "use_case_id": m.use_case_id, "model_id": m.model_id, "active": m.active,
-            "poll_interval_seconds": m.poll_interval_seconds, "last_polled_at": _dt(m.last_polled_at),
-            "last_error": m.last_error}
+    """Passwörter nie, nur ob sie gesetzt sind."""
+    return {"id": m.id, "name": m.name, "protocol": m.protocol, "host": m.host, "port": m.port,
+            "tls_mode": m.tls_mode, "username": m.username, "password_set": bool(m.password_encrypted),
+            "folder": m.folder, "access_mode": m.access_mode, "drafts_folder": m.drafts_folder,
+            "sent_folder": m.sent_folder, "smtp_host": m.smtp_host, "smtp_port": m.smtp_port,
+            "smtp_tls_mode": m.smtp_tls_mode, "smtp_username": m.smtp_username,
+            "smtp_password_set": bool(m.smtp_password_encrypted), "from_email": m.from_email,
+            "from_name": m.from_name, "initial_sync_days": m.initial_sync_days,
+            "max_messages_per_poll": m.max_messages_per_poll, "max_message_bytes": m.max_message_bytes,
+            "synced": bool(m.sync_cursor), "use_case_id": m.use_case_id, "model_id": m.model_id,
+            "active": m.active, "poll_interval_seconds": m.poll_interval_seconds,
+            "last_polled_at": _dt(m.last_polled_at), "last_error": m.last_error, "created_at": _dt(m.created_at)}
 
 
 def delivery_out(d: Delivery) -> dict:

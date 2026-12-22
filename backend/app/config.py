@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     rate_limit_render_mapping_per_minute: int = 120
     rate_limit_config_saves_per_minute: int = 20
     rate_limit_followups_per_minute: int = 5
+    rate_limit_replies_per_minute: int = Field(default=5, description="Antworten senden oder als Entwurf ablegen")
+    rate_limit_reply_drafts_per_minute: int = Field(default=20, description="Antwortentwürfe vom Sprachmodell")
+    rate_limit_mailbox_tests_per_minute: int = 10
     max_use_case_versions: int = Field(
         default=50, description="Versionen je Use-Case; ältere ohne Vorgänge werden beim Speichern gelöscht"
     )
@@ -106,7 +109,7 @@ class Settings(BaseSettings):
     mapping_workers: int = 2
     allow_private_targets: bool = Field(
         default=False,
-        description="Kundensysteme, Webhooks und IMAP-Server dürfen private oder lokale Adressen haben (nur Entwicklung)",
+        description="Kundensysteme, Webhooks und Mail-Server dürfen private oder lokale Adressen haben (nur Entwicklung)",
     )
 
     # Aufbewahrung (Tage)
@@ -155,7 +158,8 @@ class Settings(BaseSettings):
     demo_target_base_url: str = "http://127.0.0.1:9000"
     demo_target_token: str | None = None
 
-    # SMTP (Nachfrage-Mails)
+    # SMTP für Nachfrage-Mails aus Vorgängen ohne sendefähiges Postfach (Rückfall); Postfächer im Modus
+    # send_with_approval senden über ihren eigenen SMTP-Zugang
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_user: str | None = None
