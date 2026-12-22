@@ -196,6 +196,9 @@ export async function api<T = unknown>(path: string, options: { method?: string;
     method: options.method ?? (options.body !== undefined ? "POST" : "GET"),
     headers,
     credentials: "same-origin",
+    // Unabhängig von der Referrer-Policy der Seite (no-referrer auf /einladung): sonst schickt der
+    // Browser bei POST „Origin: null“, und der CSRF-Schutz des Backends lehnt ab
+    referrerPolicy: "same-origin",
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
   const text = await response.text();

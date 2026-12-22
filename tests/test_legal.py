@@ -135,3 +135,21 @@ def test_spa_has_no_external_requests_and_no_token_storage():
         assert "localStorage" not in source or path.name == "api.ts", path
     hint = "Prototyp – bitte keine echten personenbezogenen Daten eingeben"
     assert hint in (ROOT / "frontend" / "src" / "components" / "Legal.tsx").read_text()
+
+
+def test_invite_page_sends_no_referrer():
+    conf = NGINX.read_text()
+    block = re.search(r"map \$request_uri \$referrer_policy \{([^}]*)\}", conf).group(1)
+    rules = dict(re.findall(r'^\s*(\S+)\s+"([^"]+)";', block, re.M))
+    assert rules["default"] == "strict-origin-when-cross-origin"
+    pattern = next(key for key, value in rules.items() if value == "no-referrer")
+    regex = re.compile(pattern.lstrip("~"))
+    for path in ("/einladung", "/einladung/altes-token", "/einladung?x=1"):
+        assert regex.match(path), path
+    for path in ("/einladungen", "/usecases", "/"):
+        assert not regex.match(path), path
+    assert "Referrer-Policy $referrer_policy" in HEADERS.read_text()
+    # Die SPA schickt API-Anfragen mit eigener Policy, sonst wäre Origin bei POST „null“
+    root = PUBLIC.parent
+    assert 'referrerPolicy: "same-origin"' in (root / "src" / "api.ts").read_text()
+    assert 'referrerPolicy: "same-origin"' in (root.parent / "ticket_frontend" / "src" / "api.ts").read_text()

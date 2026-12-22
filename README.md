@@ -161,6 +161,11 @@ Im Modus `oidc`:
   `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES`); geprüft wird bei jeder Anfrage, alle anderen Team-Konten werden
   abgewiesen.
 - Einladungen nimmt nur an, wessen E-Mail-Adresse Keycloak bestätigt hat (`email_verified`).
+  Einladungslinks haben die Form `…/einladung#<token>`: Das Token steht im Fragment, geht also an keinen
+  Server und in keinen Referer. Die App legt es beim Öffnen im `sessionStorage` des Tabs ab, entfernt es
+  aus der Adresszeile und behält es über die Anmeldung bei Keycloak hinweg (nie in `next`). Die Seite
+  `/einladung` wird mit `Referrer-Policy: no-referrer` ausgeliefert. Alte Links mit dem Token im Pfad
+  (`/einladung/<token>`) zeigen „Link ungültig, bitte neuen Link anfordern“.
 - Abmelden, Rollenwechsel und Entfernen aus einem Mandanten beenden alle Sitzungen des Betroffenen
   (Sitzungsepoche im Cookie).
 - Das Backend führt den Code-Flow mit PKCE selbst durch und prüft das ID-Token (RS256, Issuer, Audience,

@@ -44,7 +44,9 @@ function Routed() {
   return (
     <Routes>
       <Route path="login" element={<Navigate to="/" replace />} />
-      <Route path="einladung/:token" element={<InviteAccept />} />
+      <Route path="einladung" element={<InviteAccept />} />
+      {/* Alte Links mit dem Token im Pfad gelten nicht mehr */}
+      <Route path="einladung/*" element={<InviteAccept legacy />} />
       <Route path="demo" element={<Demo />} />
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useLocation } from "react-router-dom";
 import { loginUrl, useAuth } from "../auth";
+import { pendingInvite } from "../invite";
 import { LegalFooter, ProtoHint } from "../components/Legal";
 import { Alert, Loading, useAction } from "../components/ui";
 
@@ -16,6 +17,8 @@ const ERRORS: Record<string, string> = {
 /** Ziel nach der Anmeldung: die aufgerufene Seite, außer der Anmeldeseite selbst. */
 function nextPath(pathname: string, search: string): string {
   if (pathname === "/login" || pathname.startsWith("/login/")) return "/";
+  // Einladungen: das Token bleibt im sessionStorage, nie in `next` (alte Links hatten es im Pfad)
+  if (pathname === "/einladung" || pathname.startsWith("/einladung/")) return "/einladung";
   const params = new URLSearchParams(search);
   params.delete("fehler");
   const query = params.toString();
@@ -28,7 +31,7 @@ export default function Login() {
   const code = new URLSearchParams(location.search).get("fehler");
   const message = code ? ERRORS[code] ?? ERRORS.anmeldung : null;
   const next = nextPath(location.pathname, location.search);
-  const invited = location.pathname.startsWith("/einladung/");
+  const invited = location.pathname === "/einladung" && pendingInvite() !== null;
 
   return (
     <div className="login">

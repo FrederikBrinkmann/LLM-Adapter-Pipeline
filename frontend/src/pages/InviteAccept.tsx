@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApiError, formatDate, post, ROLE_LABEL, type Role } from "../api";
 import { useAuth } from "../auth";
+import { clearInvite, pendingInvite } from "../invite";
 import { LegalFooter } from "../components/Legal";
 import { Alert, Loading, useAction } from "../components/ui";
 
@@ -27,26 +28,40 @@ function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** /einladung/:token – Ansehen und Annehmen einer Einladung (angemeldet). */
-export default function InviteAccept() {
-  const { token = "" } = useParams();
+const INVALID_LINK = "Link ungültig, bitte neuen Link anfordern.";
+// Nach diesen Antworten ist das Token verbraucht oder unbrauchbar
+const FINAL = new Set(["invite_invalid", "invite_expired", "invite_used", "invite_revoked"]);
+
+function forgetIfFinal(e: unknown): void {
+  if (e instanceof ApiError && FINAL.has(e.code ?? "")) clearInvite();
+}
+
+/** /einladung#<token> – Ansehen und Annehmen einer Einladung (angemeldet). Das Token liegt im sessionStorage. */
+export default function InviteAccept({ legacy = false }: { legacy?: boolean }) {
+  const [token] = useState(() => (legacy ? null : pendingInvite()));
   const { me, selectTenant, logout } = useAuth();
   const navigate = useNavigate();
   const [info, setInfo] = useState<InviteInfo | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(token ? null : INVALID_LINK);
   const { busy, error, run } = useAction();
 
   useEffect(() => {
-    post<InviteInfo>("/invites/lookup", { token }).then(setInfo).catch((e) => setProblem(describe(e)));
+    if (!token) return;
+    post<InviteInfo>("/invites/lookup", { token }).then(setInfo).catch((e) => {
+      forgetIfFinal(e);
+      setProblem(describe(e));
+    });
   }, [token]);
 
   const accept = () =>
     void run(async () => {
       try {
         const result = await post<{ tenant: { slug: string } }>("/invites/accept", { token });
+        clearInvite();
         await selectTenant(result.tenant.slug);
         navigate("/", { replace: true });
       } catch (e) {
+        forgetIfFinal(e);
         throw new Error(describe(e));
       }
     });
@@ -75,7 +90,7 @@ export default function InviteAccept() {
             <Alert>{error}</Alert>
             <div className="row between">
               {info.email_matches && info.email_verified
-                ? <Link className="btn ghost" to="/">Später</Link>
+                ? <Link className="btn ghost" to="/" onClick={clearInvite}>Später</Link>
                 : <button className="btn ghost" onClick={() => void logout()}>Abmelden</button>}
               <button className="btn" onClick={accept} disabled={busy || !info.email_matches || !info.email_verified}>
                 {busy ? "Nehme an …" : "Einladung annehmen"}

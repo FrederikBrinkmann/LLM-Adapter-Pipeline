@@ -44,7 +44,8 @@ def _aware(value):
 
 
 def invite_link(token: str) -> str:
-    return f"{settings.public_base}/einladung/{token}"
+    # Token im Fragment: geht nie an einen Server, in kein Log und keinen Referer
+    return f"{settings.public_base}/einladung#{token}"
 
 
 def create_invite(session: Session, tenant: Tenant, email: str, role: Role, created_by: int | None) -> tuple[Invite, str]:

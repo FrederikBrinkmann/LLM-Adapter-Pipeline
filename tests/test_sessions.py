@@ -22,7 +22,7 @@ def idp(monkeypatch):
 
 
 def _token(link: str) -> str:
-    return link.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+    return link.rsplit("#", 1)[1]
 
 
 def test_logout_invalidates_copied_cookies(client, idp):

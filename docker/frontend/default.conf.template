@@ -15,6 +15,12 @@ map $from_trusted_proxy $forwarded_proto {
     default $scheme;
 }
 
+# Einladungsseite ohne Referer (das Token steht im Fragment, alte Links hatten es im Pfad)
+map $request_uri $referrer_policy {
+    default                  "strict-origin-when-cross-origin";
+    ~^/einladung(?:/|\?|$)   "no-referrer";
+}
+
 server {
     listen 5173;
     server_name _;

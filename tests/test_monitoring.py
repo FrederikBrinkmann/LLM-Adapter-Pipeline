@@ -134,7 +134,7 @@ def test_all_emitted_lines_match_the_contract(client, seeded, events_dir, monkey
 
     with get_session() as session:
         _, link = create_invite(session, session.get(Tenant, seeded.tenant_id), "kunde@example.org", Role.REVIEWER, None)
-    assert client.post("/invites/accept", json={"token": link.rsplit("/", 1)[1]}, headers=CSRF).status_code == 200
+    assert client.post("/invites/accept", json={"token": link.rsplit("#", 1)[1]}, headers=CSRF).status_code == 200
 
     events = read_events(events_dir)
     seen = {(c, e["event"], e.get("outcome")) for c, e in events}

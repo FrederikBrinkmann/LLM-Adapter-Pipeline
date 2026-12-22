@@ -48,7 +48,7 @@ export class HttpError extends Error {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { "X-Requested-With": "inbound-lab" };
   if (init?.body) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { ...init, headers, credentials: "same-origin" });
+  const res = await fetch(url, { ...init, headers, credentials: "same-origin", referrerPolicy: "same-origin" });
   if (!res.ok) {
     let code: string | undefined;
     try {

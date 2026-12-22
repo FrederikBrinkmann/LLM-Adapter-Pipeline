@@ -100,8 +100,8 @@ def _invite(client, headers, email="neu@example.org", role="reviewer"):
     response = client.post("/invites", json={"email": email, "role": role}, headers=headers)
     assert response.status_code == 201, response.text
     data = response.json()
-    assert data["link"].startswith(settings.public_base + "/einladung/")
-    return data, data["link"].rsplit("/", 1)[1]
+    assert data["link"].startswith(settings.public_base + "/einladung#")
+    return data, data["link"].rsplit("#", 1)[1]
 
 
 def test_invite_accept_once(client, seeded, admin_headers):
