@@ -468,3 +468,14 @@ div.field .hint { font-size: 13px; color: var(--faint); }
 .step-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 750; flex: none; background: var(--te-soft); color: var(--te); }
 .steps li.done .step-num { background: var(--lime); color: var(--ink); }
 @media (max-width: 1000px) { .steps { grid-template-columns: 1fr; } }
+
+/* Versionsvergleich */
+.diff { background: var(--sf); border: 1px solid var(--line); border-radius: var(--r1); padding: 10px 0; max-height: 60vh; overflow: auto; font: 12.5px/1.55 var(--mono); white-space: pre; }
+.diff > span { display: block; padding: 0 12px; }
+.diff .mark { display: inline-block; width: 1.4em; color: var(--faint); }
+.diff .add { background: var(--ok-soft); color: #0d4f35; }
+.diff .add .mark { color: var(--ok); font-weight: 700; }
+.diff .del { background: var(--err-soft); color: #7d1810; }
+.diff .del .mark { color: var(--err); font-weight: 700; }
+.diff .gap { color: var(--faint); text-align: center; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
