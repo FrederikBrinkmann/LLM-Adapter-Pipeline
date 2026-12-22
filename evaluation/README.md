@@ -2,6 +2,25 @@
 
 Dieses Modul dient zur systematischen Evaluation verschiedener LLM-Modelle bei der Extraktion strukturierter Daten aus Versicherungs-E-Mails.
 
+## Stand seit dem Umbau auf Use-Case-Profile
+
+`runner.py` testet die echte Pipeline: Klassifikation, Auslesen und Bewertung. Grundlage sind die Demo-Use-Cases aus
+`backend/app/demo/`.
+
+- **Versicherung:** 100 synthetische Mails gegen den bisherigen Gold-Standard. Das Ergebnis wird in das alte flache
+  Ticket-Format zurückübersetzt, damit die Werte mit früheren Läufen vergleichbar bleiben (bisher 91,8 % mit GPT-5.2).
+- **Kundenservice und Bestellung:** je fünf Beispielmails der Demo als kleine Gold-Menge.
+- **Neue Kennzahl:** „Ohne Prüfung“ gibt an, welcher Anteil ohne menschlichen Eingriff zugestellt würde.
+
+```bash
+python -m evaluation.runner --models gpt-5.2 --limit 20
+python -m evaluation.runner --use-case all --models gpt-5.2 mistral-large
+python -m evaluation.runner --use-case all --models mock     # Rauchtest ohne API-Key
+pip install -r evaluation/requirements.txt                   # semantischer Vergleich mit sentence-transformers
+```
+
+Die folgenden Abschnitte beschreiben die ursprüngliche Arbeit.
+
 ## 📁 Struktur
 
 ```

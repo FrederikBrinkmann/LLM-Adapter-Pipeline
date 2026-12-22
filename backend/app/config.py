@@ -1,21 +1,19 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
-from pydantic import Field, computed_field
+from pydantic import Field, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
-def default_llm_model_ids() -> list[str]:
-    return ["llama3.1:8b"]
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+DATA_DIR = ROOT_DIR / "data"
 
 
 def default_database_path() -> Path:
-    root = Path(__file__).resolve().parent.parent.parent
-    data_dir = root / "data"
-    data_dir.mkdir(parents=True, exist_ok=True)
-    return data_dir / "pipeline.db"
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    return DATA_DIR / "pipeline.db"
 
 
 class Settings(BaseSettings):
@@ -23,65 +21,85 @@ class Settings(BaseSettings):
         env_prefix="LLM_PIPELINE_",
         case_sensitive=False,
         env_file=(".env",),
-        extra="ignore",  # allow unrelated env vars (z. B. MAIL_* für mail_ingest.py)
+        extra="ignore",
     )
 
-    api_title: str = Field(default="LLM Adapter Pipeline API")
-    api_description: str = Field(
-        default="HTTP API to manage ingestion and processing jobs for the LLM adapter pipeline."
-    )
-    api_version: str = Field(default="0.1.0")
+    api_title: str = "Inbound Lab API"
+    api_description: str = "Mandantenfähige Pipeline: eingehende Mails klassifizieren, auslesen und zustellen."
+    api_version: str = "0.2.0"
+    environment: str = Field(default="development", description="development | production | test")
 
-    backend_cors_origins: Sequence[str] = Field(
-        default=(
-            "http://localhost",
-            "http://localhost:3000",
+    # Sicherheit
+    secret_key: str = Field(default="dev-insecure-secret-change-me", description="Schlüssel für JWT-Signaturen")
+    encryption_key: str | None = Field(
+        default=None,
+        description="Fernet-Schlüssel für gespeicherte Zugangsdaten (Konnektoren, Postfächer)",
+    )
+    access_token_minutes: int = 60 * 12
+    backend_cors_origins: list[str] = Field(
+        default_factory=lambda: [
             "http://localhost:5173",
-            "http://127.0.0.1",
-            "http://127.0.0.1:3000",
             "http://127.0.0.1:5173",
-        ),
-        description="Origins allowed to access the API via CORS.",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
+        ]
     )
 
-    llm_default_model: str = Field(default="llama3.1:8b")
-    llm_model_ids: list[str] = Field(default_factory=default_llm_model_ids)
+    # LLM
+    llm_default_model: str = "gpt-5.2"
+    llm_model_ids: list[str] = Field(default_factory=lambda: ["gpt-5.2", "gpt-5-mini", "mock"])
     llm_model_overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    openai_api_key: str | None = None
+    openai_api_base: str = "https://api.openai.com/v1"
+    openai_timeout_seconds: float = 120.0
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_timeout_seconds: float = 120.0
+    llm_record_dir: str | None = Field(
+        default=None,
+        description="Verzeichnis, in das echte LLM-Antworten als Demo-Aufzeichnung geschrieben werden",
+    )
+    llm_fallback_to_mock: bool = Field(
+        default=False,
+        description="Bei fehlendem API-Key oder LLM-Fehler auf aufgezeichnete Demo-Antworten zurückfallen",
+    )
 
+    # Datenbank
     database_path: Path = Field(default_factory=default_database_path)
-    database_url_override: str | None = Field(default=None, alias="database_url")
-    database_echo: bool = Field(default=False)
-
-    openai_api_key: str | None = Field(default=None)
-    openai_api_base: str = Field(default="https://api.openai.com/v1")
-    openai_timeout_seconds: float = Field(default=120.0)
-
-    ollama_base_url: str = Field(default="http://127.0.0.1:11434")
-    ollama_timeout_seconds: float = Field(default=120.0)
-
-    target_api_base_url: str | None = Field(default=None)
-    target_api_token: str | None = Field(default=None)
-    target_api_tickets_path: str = Field(default="/tickets")
-    target_timeout_seconds: float = Field(default=10.0)
-
-    worker_poll_interval: float = Field(default=1.0)
-    auto_submit_enabled: bool = Field(default=False, description="Submit completed jobs automatically")
-    auto_submit_api_base: str = Field(
-        default="http://127.0.0.1:8000",
-        description="Base URL of the pipeline API for auto-submit",
-    )
-    auto_submit_allow_missing_fields: bool = Field(
-        default=False, description="Submit even if missing_fields are present"
+    database_url_override: str | None = Field(default=None, alias="LLM_PIPELINE_DATABASE_URL")
+    database_echo: bool = False
+    auto_create_schema: bool = Field(
+        default=False,
+        description="Tabellen beim Start ohne Alembic anlegen (nur für lokale Tests)",
     )
 
-    # SMTP-Konfiguration für E-Mail-Versand
-    smtp_host: str | None = Field(default=None, description="SMTP server hostname")
-    smtp_port: int = Field(default=587, description="SMTP server port")
-    smtp_user: str | None = Field(default=None, description="SMTP username")
-    smtp_password: str | None = Field(default=None, description="SMTP password")
-    smtp_from_email: str | None = Field(default=None, description="From email address")
-    smtp_from_name: str = Field(default="Versicherungs-Team", description="From name")
-    smtp_use_tls: bool = Field(default=True, description="Use TLS for SMTP")
+    # Worker
+    worker_poll_interval: float = 1.0
+    worker_max_attempts: int = 4
+    delivery_max_attempts: int = 6
+    retry_base_seconds: float = 5.0
+
+    # Demo-Zielsystem
+    demo_target_base_url: str = "http://127.0.0.1:9000"
+    demo_target_token: str | None = None
+
+    # SMTP (Nachfrage-Mails)
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_from_name: str = "Kundenservice"
+    smtp_use_tls: bool = True
+
+    @field_validator("backend_cors_origins", "llm_model_ids", mode="before")
+    @classmethod
+    def _parse_list(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("["):
+                return json.loads(text)
+            return [item.strip() for item in text.split(",") if item.strip()]
+        return value
 
     @computed_field
     @property
@@ -89,6 +107,10 @@ class Settings(BaseSettings):
         if self.database_url_override:
             return self.database_url_override
         return f"sqlite:///{self.database_path}"
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
 
 
 settings = Settings()

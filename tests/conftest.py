@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+_TMP = Path(tempfile.mkdtemp(prefix="ilab-tests-"))
+os.environ.update(
+    {
+        "LLM_PIPELINE_ENVIRONMENT": "test",
+        # TEST_DATABASE_URL=postgresql+psycopg://... lässt dieselben Tests gegen Postgres laufen (CI)
+        "LLM_PIPELINE_DATABASE_URL": os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_TMP / 'test.db'}"),
+        "LLM_PIPELINE_AUTO_CREATE_SCHEMA": "false",
+        "LLM_PIPELINE_LLM_MODEL_IDS": '["mock"]',
+        "LLM_PIPELINE_LLM_DEFAULT_MODEL": "mock",
+        "LLM_PIPELINE_SECRET_KEY": "test-secret-key-for-jwt-signing-32b",
+        "LLM_PIPELINE_DEMO_TARGET_BASE_URL": "http://demo-target.test",
+        "LLM_PIPELINE_RETRY_BASE_SECONDS": "0",
+        "LLM_PIPELINE_SMTP_HOST": "",
+    }
+)
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlmodel import SQLModel  # noqa: E402
+
+from backend.app.db import get_session  # noqa: E402
+from backend.app.db import session as db_session
+from backend.app.demo.seed import seed_demo  # noqa: E402
+from backend.app.llm.setup import initialize_models  # noqa: E402
+
+PASSWORD = "demo-password-123"
+
+
+@pytest.fixture(autouse=True)
+def fresh_db():
+    db_session.engine.dispose()
+    SQLModel.metadata.drop_all(db_session.engine)
+    SQLModel.metadata.create_all(db_session.engine)
+    db_session.engine.dispose()
+    initialize_models()
+    yield
+
+
+@pytest.fixture
+def seeded():
+    with get_session() as session:
+        return seed_demo(session, superadmin_password=PASSWORD, admin_password=PASSWORD, model_id="mock")
+
+
+@pytest.fixture
+def client():
+    from backend.app.main import app
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def login(client: TestClient, email: str, password: str = PASSWORD) -> dict[str, str]:
+    response = client.post("/auth/login", json={"email": email, "password": password})
+    assert response.status_code == 200, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture
+def admin_headers(client, seeded):
+    return login(client, "demo@inbound.local")
+
+
+@pytest.fixture
+def superadmin_headers(client, seeded):
+    return {**login(client, "admin@inbound.local"), "X-Tenant": "demo"}

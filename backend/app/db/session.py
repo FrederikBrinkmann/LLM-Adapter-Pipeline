@@ -1,28 +1,71 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from sqlmodel import SQLModel, Session, create_engine
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
+from sqlmodel import Session, SQLModel, create_engine
 
 from ..config import settings
-
-_database_url = settings.database_url
-
-if _database_url.startswith("sqlite"):
-    db_path_str = _database_url.removeprefix("sqlite:///")
-    db_path = Path(db_path_str)
-    if not db_path.parent.exists():
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-
-engine = create_engine(_database_url, echo=settings.database_echo, future=True)
+from . import models  # noqa: F401  (Tabellen registrieren)
 
 
-def init_db() -> None:
+def _make_engine(url: str) -> Engine:
+    kwargs: dict = {"echo": settings.database_echo}
+    if url.startswith("sqlite"):
+        path = url.removeprefix("sqlite:///")
+        if path and path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        kwargs["connect_args"] = {"check_same_thread": False}
+    else:
+        kwargs["pool_pre_ping"] = True
+        if "+psycopg" in url:
+            # Keine serverseitig vorbereiteten Abfragen: verträgt sich mit PgBouncer und mit
+            # Schemaänderungen (Migrationen) bei offenen Verbindungen im Pool
+            kwargs["connect_args"] = {"prepare_threshold": None}
+    created = create_engine(url, **kwargs)
+    if url.startswith("sqlite"):
+
+        @event.listens_for(created, "connect")
+        def _sqlite_pragmas(dbapi_connection, _record):  # pragma: no cover - trivial
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.close()
+
+    return created
+
+
+engine = _make_engine(settings.database_url)
+
+
+def set_engine(new_engine: Engine) -> None:
+    """Für Tests: andere Datenbank verwenden."""
+    global engine
+    engine = new_engine
+
+
+def create_all() -> None:
     SQLModel.metadata.create_all(engine)
 
 
+def init_db() -> None:
+    """Schema anlegen, falls ausdrücklich gewünscht. Sonst übernimmt Alembic die Migrationen."""
+    if settings.auto_create_schema:
+        create_all()
+
+
 @contextmanager
-def get_session() -> Session:
-    with Session(engine) as session:
+def get_session() -> Iterator[Session]:
+    with Session(engine, expire_on_commit=False) as session:
         yield session
+
+
+def session_dependency() -> Iterator[Session]:
+    with Session(engine, expire_on_commit=False) as session:
+        yield session
+
+
+__all__ = ["create_all", "engine", "get_session", "init_db", "session_dependency", "set_engine"]

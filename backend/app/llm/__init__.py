@@ -1,10 +1,14 @@
 from .adapter import LLMAdapter, supports_provider
-from .registry import register_model, get_model, list_models
+from .base import LLMError, LLMResult, StructuredRequest
+from .registry import get_model, list_models, register_model
 
 __all__ = [
-    "register_model",
+    "LLMAdapter",
+    "LLMError",
+    "LLMResult",
+    "StructuredRequest",
     "get_model",
     "list_models",
-    "LLMAdapter",
+    "register_model",
     "supports_provider",
 ]

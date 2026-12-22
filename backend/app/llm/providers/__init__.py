@@ -1,9 +1,10 @@
-from .ollama import OLLAMA_HANDLER
-from .openai import OPENAI_HANDLER
+from . import mock, ollama, openai
 
-PROVIDER_HANDLERS = {
-    "openai": OPENAI_HANDLER,
-    "ollama": OLLAMA_HANDLER,
+PROVIDERS = {
+    "openai": openai,
+    "openai_compatible": openai,
+    "ollama": ollama,
+    "mock": mock,
 }
 
-__all__ = ["PROVIDER_HANDLERS"]
+__all__ = ["PROVIDERS"]

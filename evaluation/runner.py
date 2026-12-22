@@ -1,250 +1,230 @@
 """
-Evaluation Runner - Testet LLM-Modelle gegen den Gold-Standard.
+Evaluation Runner: schickt Testmails durch die echte Pipeline und vergleicht mit dem Gold-Standard.
 
 Usage:
-    python -m evaluation.runner                    # Alle Modelle
-    python -m evaluation.runner --models gpt-4o    # Einzelnes Modell
-    python -m evaluation.runner --limit 10         # Nur 10 E-Mails
-"""
+    python -m evaluation.runner --models gpt-5.2                 # Versicherung, 100 synthetische Mails
+    python -m evaluation.runner --models gpt-5.2 --limit 20
+    python -m evaluation.runner --use-case kundenservice --models gpt-5.2
+    python -m evaluation.runner --use-case all --models mock      # Rauchtest ohne API-Key
 
+Versicherung nutzt den bisherigen Gold-Standard (evaluation/data). Das Ergebnis der neuen
+Pipeline wird dafür in das alte, flache Ticket-Format zurückübersetzt, damit die Werte mit
+früheren Läufen vergleichbar bleiben. Kundenservice und Bestellung nutzen die Beispielmails
+der Demo als kleine Gold-Menge (Kategorie und Feldwerte).
+"""
+from __future__ import annotations
+
+import argparse
 import asyncio
+import copy
 import json
 import logging
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
-from backend.app.llm.adapter import LLMAdapter
-from backend.app.llm.model_config import MODEL_CONFIGS, ModelConfig
+from backend.app.demo.samples import SAMPLES
+from backend.app.demo.usecases import DEMO_USE_CASES
+from backend.app.llm.registry import get_model
+from backend.app.llm.setup import initialize_models
+from backend.app.pipeline.analyze import EmailInput, analyze
+from backend.app.usecases.config import UseCaseConfig
 
-from .config import (
-    EMAILS_FILE,
-    GOLD_FILE,
-    RESULTS_DIR,
-    RESULTS_FILE,
-    DEFAULT_TIMEOUT_SECONDS,
-)
+from .config import DEFAULT_TIMEOUT_SECONDS, EMAILS_FILE, GOLD_FILE, RESULTS_DIR, RESULTS_FILE
+from .embedding_utils import backend_name, embedding_similarity
 from .metrics import EvaluationMetrics, print_field_comparison
 
 logger = logging.getLogger(__name__)
+SPECS = {spec["slug"]: spec for spec in DEMO_USE_CASES}
+ALIASES = {"versicherung": "versicherung-schaden", "bestellung": "bestellung-erp"}
+
+# Felder, die im alten Gold-Standard als "missing" geführt werden können
+LEGACY_OPTIONAL = ["claimant_email", "claimant_phone", "claim_date", "incident_date", "incident_location",
+                   "policy_number", "claim_amount", "claimant_name"]
 
 
-def get_model_config(model_id: str) -> Optional[ModelConfig]:
-    """Holt die ModelConfig für eine model_id."""
-    for cfg in MODEL_CONFIGS:
-        if cfg.model_id == model_id:
-            return cfg
-    return None
+def _config(slug: str) -> UseCaseConfig:
+    data = copy.deepcopy(SPECS[slug]["config"])
+    for cat in data["categories"]:
+        cat["connector_ids"] = [1]  # für die Auswertung egal, verhindert nur den Prüfgrund no_connector
+    if slug == "versicherung-schaden":
+        # Der alte Gold-Standard kennt zusätzlich das Meldedatum
+        data["common_fields"].append({"name": "claim_date", "label": "Meldedatum", "type": "date",
+                                      "description": "Datum der Schadenmeldung, nur wenn ausdrücklich genannt"})
+    return UseCaseConfig.model_validate(data)
+
+
+def to_legacy(analysis) -> dict[str, Any]:
+    """Pipeline-Ergebnis in das flache Ticket-Format des Gold-Standards übersetzen."""
+    values = analysis.values()
+    legacy = {
+        "summary": analysis.summary,
+        "subject": None,
+        "claim_type": analysis.category,
+        "priority": analysis.priority,
+        **{k: values.get(k) for k in ["claimant_name", "claimant_email", "claimant_phone", "description",
+                                      "policy_number", "claim_date", "incident_date", "incident_location",
+                                      "claim_amount"]},
+    }
+    legacy["missing_fields"] = [f for f in LEGACY_OPTIONAL if legacy.get(f) in (None, "")]
+    return legacy
+
+
+def _same(pred: Any, gold: Any) -> bool:
+    if isinstance(pred, (int, float)) and isinstance(gold, (int, float)):
+        return abs(float(pred) - float(gold)) <= 0.01 * max(abs(float(gold)), 1)
+    if isinstance(pred, str) and isinstance(gold, str):
+        if pred.strip().lower() == gold.strip().lower():
+            return True
+        return len(gold) > 25 and embedding_similarity(pred, gold) >= 0.85
+    return pred == gold
 
 
 class EvaluationRunner:
-    """Führt Evaluation aller Modelle gegen den Gold-Standard durch."""
-
-    def __init__(self):
+    def __init__(self) -> None:
         RESULTS_DIR.mkdir(exist_ok=True)
         self.results: list[dict] = []
         self.metrics = EvaluationMetrics()
 
-    def load_emails(self) -> dict[str, str]:
-        """Lädt E-Mail-Texte aus JSON."""
-        with open(EMAILS_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        return {item["id"]: item["email_text"] for item in data.get("emails", [])}
-
-    def load_gold_standard(self) -> dict[str, dict]:
-        """Lädt Gold-Standard Labels."""
-        with open(GOLD_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-
-        gold = {}
-        for label in data.get("labels", []):
-            if label.get("status") != "ok":
-                continue
-            if expected := label.get("suggested"):
-                gold[label["id"]] = expected
-        return gold
-
-    async def evaluate_single(
-        self,
-        model_id: str,
-        email_id: str,
-        email_text: str,
-        expected: dict,
-    ) -> dict:
-        """Evaluiert eine einzelne E-Mail mit einem Modell."""
-        result = {
-            "model_id": model_id,
-            "email_id": email_id,
-            "timestamp": datetime.now().isoformat(),
+    # --- Daten ---
+    @staticmethod
+    def load_insurance(limit: Optional[int]) -> list[tuple[str, str, dict]]:
+        emails = {e["id"]: e["email_text"] for e in json.loads(EMAILS_FILE.read_text("utf-8")).get("emails", [])}
+        gold = {
+            label["id"]: label["suggested"]
+            for label in json.loads(GOLD_FILE.read_text("utf-8")).get("labels", [])
+            if label.get("status") == "ok" and label.get("suggested")
         }
+        items = [(eid, emails[eid], gold[eid]) for eid in emails if eid in gold]
+        return items[:limit] if limit else items
 
+    @staticmethod
+    def load_samples(slug: str, limit: Optional[int]) -> list[tuple[str, str, dict]]:
+        items = []
+        for i, s in enumerate(SAMPLES[slug]):
+            expected = {"category": s["classify"]["category"],
+                        **{k: f["value"] for k, f in s["extract"]["fields"].items()}}
+            items.append((f"{slug}-{i + 1}", s["text"], expected))
+        return items[:limit] if limit else items
+
+    # --- Lauf ---
+    async def evaluate_single(self, slug: str, model_id: str, email_id: str, text: str, expected: dict) -> dict:
+        result: dict[str, Any] = {"use_case": slug, "model_id": model_id, "email_id": email_id,
+                                  "timestamp": datetime.now().isoformat()}
         try:
-            # ModelConfig für dieses Modell holen
-            config = get_model_config(model_id)
-            if config is None:
-                raise ValueError(f"Unbekanntes Modell: {model_id}")
-
-            adapter = LLMAdapter(
-                model_id=config.model_id,
-                display_name=config.display_name,
-                provider=config.provider,
-                parameters=config.parameters,
-            )
-
+            model = get_model(model_id)
             start = time.perf_counter()
-            response = await asyncio.wait_for(
-                adapter.generate_structured(text=email_text),
-                timeout=DEFAULT_TIMEOUT_SECONDS,
-            )
-            elapsed_ms = (time.perf_counter() - start) * 1000
-
-            # Metriken berechnen
-            metrics = self.metrics.compute_all(response, expected)
-
-            result.update({
-                "status": "success",
-                "time_ms": round(elapsed_ms, 1),
-                "response": response,
-                **metrics,
-            })
-
+            analysis = await asyncio.wait_for(analyze(model, _config(slug), EmailInput(text=text)),
+                                              timeout=DEFAULT_TIMEOUT_SECONDS)
+            result["time_ms"] = round((time.perf_counter() - start) * 1000, 1)
+            result["status"] = "success"
+            result["confidence"] = analysis.confidence
+            result["review_reasons"] = analysis.review_reasons
+            result["usage"] = analysis.usage
+            if slug == "versicherung-schaden":
+                response = to_legacy(analysis)
+                result["response"] = response
+                result.update(self.metrics.compute_all(response, expected))
+            else:
+                predicted = {"category": analysis.category, **analysis.values()}
+                hits = {k: _same(predicted.get(k), v) for k, v in expected.items()}
+                result["response"] = predicted
+                result["field_hits"] = hits
+                result["field_accuracy"] = round(100 * sum(hits.values()) / len(hits), 1)
+                result["category_correct"] = hits["category"]
+            # Passt die Prüfentscheidung? Ein Fehler sollte nicht ohne Prüfung durchgehen.
+            result["auto_delivered"] = not analysis.review_reasons
         except asyncio.TimeoutError:
-            result.update({
-                "status": "error",
-                "error": f"Timeout nach {DEFAULT_TIMEOUT_SECONDS}s",
-            })
-        except Exception as e:
-            logger.exception(f"Fehler bei {model_id}/{email_id}")
-            result.update({
-                "status": "error",
-                "error": str(e),
-            })
-
+            result.update(status="error", error=f"Timeout nach {DEFAULT_TIMEOUT_SECONDS}s")
+        except Exception as exc:  # noqa: BLE001 - Auswertung soll weiterlaufen
+            logger.exception("Fehler bei %s/%s", model_id, email_id)
+            result.update(status="error", error=str(exc))
         return result
 
-    async def run(
-        self,
-        model_ids: Optional[list[str]] = None,
-        limit: Optional[int] = None,
-    ) -> list[dict]:
-        """
-        Führt die komplette Evaluation durch.
-
-        Args:
-            model_ids: Liste der zu testenden Modelle (None = alle)
-            limit: Maximale Anzahl E-Mails pro Modell (None = alle)
-        """
-        emails = self.load_emails()
-        gold = self.load_gold_standard()
-
-        # Nur E-Mails mit Gold-Standard
-        valid_ids = [eid for eid in emails if eid in gold]
-        if limit:
-            valid_ids = valid_ids[:limit]
-
-        # Modelle bestimmen
-        if not model_ids:
-            model_ids = [cfg.model_id for cfg in MODEL_CONFIGS]
-
-        total = len(model_ids) * len(valid_ids)
-        print(f"🚀 Evaluation: {len(model_ids)} Modelle × {len(valid_ids)} E-Mails = {total} Tests\n")
-
-        current = 0
-        for model_id in model_ids:
-            print(f"📊 {model_id}")
-
-            for email_id in valid_ids:
-                current += 1
-
-                result = await self.evaluate_single(
-                    model_id=model_id,
-                    email_id=email_id,
-                    email_text=emails[email_id],
-                    expected=gold[email_id],
-                )
-                self.results.append(result)
-
-                # Progress
-                if result["status"] == "success":
-                    acc = result.get("field_accuracy", 0)
-                    print(f"   [{current}/{total}] {email_id}: ✅ {acc:.0f}%")
-                    # Feldvergleichstabelle ausgeben
-                    print_field_comparison(result["response"], gold[email_id])
-                else:
-                    error_msg = result.get("error", "Unknown")[:40]
-                    print(f"   [{current}/{total}] {email_id}: ❌ {error_msg}")
-
+    async def run(self, slugs: list[str], model_ids: list[str], limit: Optional[int], verbose: bool) -> list[dict]:
+        print(f"Ähnlichkeit weicher Felder: {backend_name()}")
+        for slug in slugs:
+            items = self.load_insurance(limit) if slug == "versicherung-schaden" else self.load_samples(slug, limit)
+            for model_id in model_ids:
+                print(f"\n{slug} · {model_id} · {len(items)} Mails")
+                for n, (email_id, text, expected) in enumerate(items, 1):
+                    r = await self.evaluate_single(slug, model_id, email_id, text, expected)
+                    self.results.append(r)
+                    if r["status"] == "success":
+                        print(f"  [{n}/{len(items)}] {email_id}: {r['field_accuracy']:.0f} %"
+                              f"{'' if r['auto_delivered'] else '  (Prüfung)'}")
+                        if verbose and slug == "versicherung-schaden":
+                            print_field_comparison(r["response"], expected)
+                    else:
+                        print(f"  [{n}/{len(items)}] {email_id}: Fehler {r.get('error', '')[:60]}")
         return self.results
 
     def save_results(self, filepath: Optional[Path] = None) -> None:
-        """Speichert Ergebnisse als JSON."""
         filepath = filepath or RESULTS_FILE
-
-        successful = [r for r in self.results if r["status"] == "success"]
-
-        with open(filepath, "w", encoding="utf-8") as f:
-            json.dump({
-                "generated_at": datetime.now().isoformat(),
-                "summary": {
-                    "total_tests": len(self.results),
-                    "successful": len(successful),
-                    "failed": len(self.results) - len(successful),
-                },
-                "results": self.results,
-            }, f, indent=2, ensure_ascii=False)
-
-        print(f"\n💾 Ergebnisse gespeichert: {filepath}")
+        ok = [r for r in self.results if r["status"] == "success"]
+        filepath.write_text(json.dumps({
+            "generated_at": datetime.now().isoformat(),
+            "summary": {"total_tests": len(self.results), "successful": len(ok), "failed": len(self.results) - len(ok)},
+            "results": self.results,
+        }, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"\nErgebnisse gespeichert: {filepath}")
 
     def print_summary(self) -> None:
-        """Gibt eine Zusammenfassung auf der Konsole aus."""
-        if not self.results:
-            print("Keine Ergebnisse vorhanden.")
-            return
-
-        by_model: dict[str, list] = {}
+        groups: dict[tuple[str, str], list[dict]] = {}
         for r in self.results:
-            by_model.setdefault(r["model_id"], []).append(r)
-
-        print("\n" + "=" * 60)
-        print("ZUSAMMENFASSUNG")
-        print("=" * 60)
-
-        for model_id in sorted(by_model.keys()):
-            rows = by_model[model_id]
-            successful = [r for r in rows if r["status"] == "success"]
-
-            if not successful:
-                print(f"\n{model_id}: ❌ Alle {len(rows)} Tests fehlgeschlagen")
+            groups.setdefault((r["use_case"], r["model_id"]), []).append(r)
+        print("\n" + "=" * 64 + "\nZUSAMMENFASSUNG\n" + "=" * 64)
+        for (slug, model_id), rows in sorted(groups.items()):
+            ok = [r for r in rows if r["status"] == "success"]
+            if not ok:
+                print(f"\n{slug} · {model_id}: alle {len(rows)} Tests fehlgeschlagen")
                 continue
 
             def avg(key: str) -> float:
-                vals = [r.get(key) for r in successful if r.get(key) is not None]
+                vals = [float(r[key]) for r in ok if r.get(key) is not None]
                 return sum(vals) / len(vals) if vals else 0.0
 
-            schema_valid_count = sum(1 for r in successful if r.get("schema_valid"))
-            schema_pct = schema_valid_count / len(successful) * 100
-
-            print(f"\n{model_id}:")
-            print(f"  Tests:             {len(successful)}/{len(rows)} erfolgreich")
-            print(f"  Field Accuracy:    {avg('field_accuracy'):.1f}%")
-            print(f"  Critical Accuracy: {avg('critical_field_accuracy'):.1f}%")
-            print(f"  Schema Valid:      {schema_pct:.0f}%")
-            print(f"  Avg Time:          {avg('time_ms'):.0f}ms")
+            auto = sum(1 for r in ok if r["auto_delivered"]) / len(ok) * 100
+            print(f"\n{slug} · {model_id}")
+            print(f"  Tests:              {len(ok)}/{len(rows)} erfolgreich")
+            print(f"  Feldgenauigkeit:    {avg('field_accuracy'):.1f} %")
+            if slug == "versicherung-schaden":
+                print(f"  Kritische Felder:   {avg('critical_field_accuracy'):.1f} %")
+                print(f"  Fehlende Felder F1: {avg('missing_fields_f1'):.2f}")
+            else:
+                print(f"  Kategorie richtig:  {sum(1 for r in ok if r['category_correct']) / len(ok) * 100:.0f} %")
+            print(f"  Ohne Prüfung:       {auto:.0f} %")
+            print(f"  Ø Sicherheit:       {avg('confidence') * 100:.0f} %")
+            print(f"  Ø Zeit:             {avg('time_ms'):.0f} ms")
 
 
 async def main() -> None:
-    """CLI Entry Point."""
-    import argparse
-
-    parser = argparse.ArgumentParser(description="LLM Evaluation Runner")
-    parser.add_argument("--models", nargs="+", help="Modelle zum Testen")
-    parser.add_argument("--limit", type=int, help="Max E-Mails pro Modell")
+    parser = argparse.ArgumentParser(description="Auswertung der Pipeline gegen Gold-Daten")
+    parser.add_argument("--use-case", default="versicherung",
+                        help="versicherung, kundenservice, bestellung oder all")
+    parser.add_argument("--models", nargs="+", help="Modell-IDs (Standard: Standardmodell des Servers)")
+    parser.add_argument("--limit", type=int, help="Höchstens so viele Mails je Use-Case")
+    parser.add_argument("--verbose", action="store_true", help="Feldvergleich je Mail ausgeben")
+    parser.add_argument("--output", type=Path, help="Ergebnisdatei (Standard: evaluation/results/evaluation_results.json)")
     args = parser.parse_args()
 
+    from backend.app.config import settings
+
+    # Die gewählten Modelle immer verfügbar machen, auch wenn die Umgebung andere freigibt
+    wanted = args.models or [settings.llm_default_model]
+    settings.llm_model_ids = list(dict.fromkeys([*settings.llm_model_ids, *wanted]))
+    if settings.llm_default_model not in settings.llm_model_ids:
+        settings.llm_default_model = wanted[0]
+    initialize_models()
+
+    slugs = list(SPECS) if args.use_case == "all" else [ALIASES.get(args.use_case, args.use_case)]
+    unknown = [s for s in slugs if s not in SPECS]
+    if unknown:
+        parser.error(f"Unbekannter Use-Case: {unknown}")
     runner = EvaluationRunner()
-    await runner.run(model_ids=args.models, limit=args.limit)
-    runner.save_results()
+    await runner.run(slugs, wanted, args.limit, args.verbose)
+    runner.save_results(args.output)
     runner.print_summary()
 
 

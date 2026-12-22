@@ -1,0 +1,105 @@
+"""Antwortformate der API. Geheimnisse und Passwort-Hashes verlassen den Server nie."""
+from __future__ import annotations
+
+from datetime import timezone
+from typing import Any
+
+from ..db import (
+    ApiKey,
+    AuditLog,
+    Connector,
+    Delivery,
+    Job,
+    Mailbox,
+    Tenant,
+    UseCase,
+    UseCaseVersion,
+    User,
+)
+from ..security import decrypt_secret_dict
+
+
+def _dt(value: Any) -> str | None:
+    if not value:
+        return None
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def tenant_out(t: Tenant) -> dict:
+    return {"id": t.id, "name": t.name, "slug": t.slug, "active": t.active, "settings": t.settings,
+            "created_at": _dt(t.created_at)}
+
+
+def user_out(u: User) -> dict:
+    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "tenant_id": u.tenant_id,
+            "active": u.active, "created_at": _dt(u.created_at), "last_login_at": _dt(u.last_login_at)}
+
+
+def api_key_out(k: ApiKey) -> dict:
+    return {"id": k.id, "name": k.name, "prefix": k.prefix, "created_at": _dt(k.created_at),
+            "last_used_at": _dt(k.last_used_at), "revoked_at": _dt(k.revoked_at)}
+
+
+def use_case_out(u: UseCase, config: dict | None = None) -> dict:
+    data = {"id": u.id, "name": u.name, "slug": u.slug, "description": u.description, "active": u.active,
+            "current_version": u.current_version, "created_at": _dt(u.created_at), "updated_at": _dt(u.updated_at)}
+    if config is not None:
+        data["config"] = config
+    return data
+
+
+def version_out(v: UseCaseVersion, with_config: bool = False) -> dict:
+    data = {"id": v.id, "version": v.version, "note": v.note, "created_by": v.created_by,
+            "created_at": _dt(v.created_at)}
+    if with_config:
+        data["config"] = v.config
+    return data
+
+
+def connector_out(c: Connector) -> dict:
+    try:
+        secret_names = sorted(k for k, v in decrypt_secret_dict(c.secrets_encrypted).items() if v)
+    except RuntimeError:
+        secret_names = []
+    return {"id": c.id, "name": c.name, "type": c.type, "config": c.config, "secrets_set": secret_names,
+            "active": c.active, "created_at": _dt(c.created_at), "updated_at": _dt(c.updated_at)}
+
+
+def mailbox_out(m: Mailbox) -> dict:
+    return {"id": m.id, "name": m.name, "imap_host": m.imap_host, "imap_port": m.imap_port,
+            "username": m.username, "password_set": bool(m.password_encrypted), "folder": m.folder,
+            "use_case_id": m.use_case_id, "model_id": m.model_id, "active": m.active,
+            "poll_interval_seconds": m.poll_interval_seconds, "last_polled_at": _dt(m.last_polled_at),
+            "last_error": m.last_error}
+
+
+def delivery_out(d: Delivery) -> dict:
+    return {"id": d.id, "job_id": d.job_id, "connector_id": d.connector_id, "status": d.status,
+            "attempts": d.attempts, "next_attempt_at": _dt(d.next_attempt_at), "response_status": d.response_status,
+            "response_body": d.response_body, "external_reference": d.external_reference,
+            "last_error": d.last_error, "idempotency_key": d.idempotency_key, "request_payload": d.request_payload,
+            "created_at": _dt(d.created_at), "delivered_at": _dt(d.delivered_at)}
+
+
+def job_summary(j: Job) -> dict:
+    return {"id": j.id, "use_case_id": j.use_case_id, "use_case_version": j.use_case_version,
+            "status": j.status, "source": j.source, "subject": j.subject, "sender_email": j.sender_email,
+            "sender_name": j.sender_name, "category": j.category, "priority": j.priority,
+            "confidence": j.confidence, "summary": (j.result_json or {}).get("summary"),
+            "review_reasons": j.review_reasons, "missing_fields": j.missing_fields, "model_id": j.model_id,
+            "attempts": j.attempts, "error_message": j.error_message, "created_at": _dt(j.created_at),
+            "completed_at": _dt(j.completed_at), "updated_at": _dt(j.updated_at)}
+
+
+def job_detail(j: Job, deliveries: list[Delivery]) -> dict:
+    return {**job_summary(j), "input_text": j.input_text, "message_id": j.message_id,
+            "in_reply_to": j.in_reply_to, "result": j.result_json, "payload": j.payload_json,
+            "classification_confidence": j.classification_confidence, "llm_usage": j.llm_usage,
+            "reviewed_by": j.reviewed_by, "reviewed_at": _dt(j.reviewed_at),
+            "deliveries": [delivery_out(d) for d in deliveries]}
+
+
+def audit_out(a: AuditLog) -> dict:
+    return {"id": a.id, "tenant_id": a.tenant_id, "user_id": a.user_id, "actor": a.actor, "action": a.action,
+            "target_type": a.target_type, "target_id": a.target_id, "details": a.details,
+            "created_at": _dt(a.created_at)}

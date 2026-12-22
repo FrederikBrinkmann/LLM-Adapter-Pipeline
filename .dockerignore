@@ -1,48 +1,18 @@
-# Docker
+.git
 .env
-.env.docker
-docker-compose.override.yml
-
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-.venv/
-venv/
-ENV/
-
-# Node
-node_modules/
-dist/
-.npm
-*.log
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# Data (optional - auskommentieren wenn Daten mit gebaut werden sollen)
+.env.*
+!.env.example
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
 data/
-*.db
-*.sqlite
-
-# Evaluation results (groß, nicht in Image)
-evaluation/results/
-
-# Git
-.git/
-.gitignore
-
-# Docs
-*.md
-!README.md
+**/*.db
+evaluation/
 docs/
-
-# Tests
 tests/
-*_test.py
-test_*.py
+website/
+*.md
+.github/

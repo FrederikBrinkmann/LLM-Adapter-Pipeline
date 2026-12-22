@@ -1,0 +1,167 @@
+// Ein Vorgang als Durchlauf: in der Prüfung bearbeitbar, sonst mit Zustellverlauf.
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type UseCase } from "../api";
+import { Flow, fieldDefs } from "../components/Flow";
+import { Alert, Json, Loading, Modal, PageHead, StatusBadge, useAction, useLoad } from "../components/ui";
+
+interface Draft { subject: string; body: string; recipient_email: string | null; generated_by: string }
+const LIVE = ["queued", "processing", "ready", "delivering"];
+
+export default function CaseDetail() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const { data: job, setData: setJob, reload, error } = useLoad(() => get<JobDetail>(`/jobs/${id}`), [id]);
+  const { data: useCase } = useLoad(() => (job ? get<UseCase>(`/usecases/${job.use_case_id}`) : Promise.resolve(null)), [job?.use_case_id]);
+  const { data: connectors } = useLoad(() => get<Connector[]>("/connectors").catch(() => []), []);
+  const [edits, setEdits] = useState<Record<string, unknown>>({});
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [sent, setSent] = useState(false);
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const action = useAction();
+
+  useEffect(() => { setEdits({}); setDraft(null); setRejecting(null); }, [id]);
+  const live = !!job && LIVE.includes(job.status);
+  useEffect(() => {
+    if (!live) return;
+    const timer = window.setInterval(() => void reload(), 2000);
+    return () => window.clearInterval(timer);
+  }, [live, reload]);
+
+  const crumb = <><Link to="/inbox">Posteingang</Link><span>/</span><span>Vorgang {id}</span></>;
+  if (!job) return <><PageHead crumb={crumb} title={`Vorgang ${id}`} />{error ? <Alert>{error}</Alert> : <Loading />}</>;
+
+  const config = useCase?.config;
+  const result = job.result;
+  const open = job.status === "needs_review";
+  const dirty = Object.keys(edits).length > 0;
+  const category = config?.categories.find((c) => c.key === job.category);
+  const connectorName = (cid: number) => connectors?.find((c) => c.id === cid)?.name ?? `Zielsystem ${cid}`;
+  const target = (job.deliveries.length ? job.deliveries.map((d) => d.connector_id) : category?.connector_ids ?? []).map(connectorName).join(", ");
+
+  const save = async () => {
+    const next = await action.run(() => patch<JobDetail>(`/review/${job.id}`, { fields: edits }));
+    if (next) { setJob(next); setEdits({}); }
+    return next;
+  };
+  const approve = async () => {
+    if (dirty && !(await save())) return;
+    if (await action.run(() => post(`/review/${job.id}/approve`))) { window.dispatchEvent(new Event("jobs-changed")); await reload(); }
+  };
+  const reject = async () => {
+    if (await action.run(() => post(`/review/${job.id}/reject`, { reason: rejecting ?? "" }))) navigate("/inbox");
+  };
+  const reclassify = async (key: string) => {
+    if (!key || key === job.category) return;
+    if (dirty && !window.confirm("Mit der neuen Kategorie wird die Mail neu ausgelesen. Deine Korrekturen gehen verloren. Fortfahren?")) return;
+    const next = await action.run(() => post<JobDetail>(`/review/${job.id}/reclassify`, { category: key }));
+    if (next) { setJob(next); setEdits({}); }
+  };
+  const makeDraft = async () => {
+    const d = await action.run(() => post<Draft>(`/jobs/${job.id}/followup/draft`));
+    if (d) { setDraft(d); setSent(false); }
+  };
+  const sendDraft = async () => {
+    if (!draft) return;
+    if (await action.run(() => post(`/jobs/${job.id}/followup/send`, { recipient_email: draft.recipient_email ?? "", subject: draft.subject, body: draft.body }))) setSent(true);
+  };
+  const retry = async (path: string) => { await action.run(() => post(path)); await reload(); };
+
+  return (
+    <>
+      <PageHead crumb={crumb} title={job.subject || `Vorgang ${job.id}`} sub={useCase ? `${useCase.name}, eingegangen ${formatDate(job.created_at)}` : undefined}>
+        <StatusBadge status={job.status} />
+        {["failed", "rejected"].includes(job.status) && <button className="btn ghost" disabled={action.busy} onClick={() => void retry(`/jobs/${job.id}/retry`)}>Neu verarbeiten</button>}
+      </PageHead>
+      <div className="stack">
+        <Alert>{action.error}</Alert>
+        <Alert>{job.error_message}</Alert>
+        <Flow
+          text={result?.text ?? job.input_text}
+          subject={job.subject}
+          sender={[job.sender_name, job.sender_email && `<${job.sender_email}>`].filter(Boolean).join(" ")}
+          result={result}
+          defs={fieldDefs(config, job.category)}
+          payload={job.payload}
+          mappingError={result?.mapping_error}
+          target={target || undefined}
+          showTarget
+          verdict={open ? undefined : job.reviewed_at && job.status !== "rejected" ? "Von einem Menschen geprüft und freigegeben" : job.status === "rejected" ? "Abgelehnt, nicht zugestellt" : job.status === "delivered" ? "Sicher erkannt und ohne Eingriff zugestellt" : undefined}
+          edits={open ? edits : undefined}
+          onEdit={open ? (name, value) => setEdits((prev) => ({ ...prev, [name]: value })) : undefined}
+          placeholder={live ? <Loading label="Wird ausgewertet …" /> : <p className="muted">Für diesen Vorgang gibt es kein Ergebnis.</p>}
+          fieldsHead={open && config ? (
+            <label className="field" style={{ marginBottom: 10 }}>Kategorie
+              <select value={job.category ?? ""} disabled={action.busy} onChange={(e) => void reclassify(e.target.value)}>
+                {config.categories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </select>
+            </label>
+          ) : undefined}
+          mailFoot={open && <button className="btn ghost small" onClick={() => void makeDraft()} disabled={action.busy}>Nachfrage an Absender entwerfen</button>}
+          fieldsFoot={open && dirty && <div className="row between"><button className="linkbtn" onClick={() => setEdits({})}>Korrekturen verwerfen</button><button className="btn ghost small" onClick={() => void save()} disabled={action.busy}>Übernehmen und Datensatz aktualisieren</button></div>}
+          targetFoot={open && (
+            <div className="row between">
+              <button className="btn danger" onClick={() => setRejecting("")} disabled={action.busy}>Ablehnen</button>
+              <button className="btn primary" onClick={() => void approve()} disabled={action.busy}>{action.busy ? "Einen Moment …" : dirty ? "Speichern und freigeben" : "Freigeben"}</button>
+            </div>
+          )}
+        />
+
+        {job.deliveries.length > 0 && (
+          <div className="card stack">
+            <h2>Zustellung</h2>
+            {job.deliveries.map((d: Delivery) => (
+              <div key={d.id} className="stack tight section">
+                <div className="row between">
+                  <div className="row"><b>{connectorName(d.connector_id)}</b><StatusBadge status={d.status} /></div>
+                  {d.status === "failed" && <button className="btn small" disabled={action.busy} onClick={() => void retry(`/deliveries/${d.id}/retry`)}>Erneut zustellen</button>}
+                </div>
+                <p className="small muted">
+                  {[
+                    d.external_reference && `Nummer im Zielsystem: ${d.external_reference}`,
+                    d.delivered_at && `zugestellt ${formatDate(d.delivered_at)}`,
+                    `${d.attempts} ${d.attempts === 1 ? "Versuch" : "Versuche"}`,
+                    d.status === "pending" && d.next_attempt_at && `nächster Versuch ${formatDate(d.next_attempt_at)}`,
+                  ].filter(Boolean).join(", ")}
+                </p>
+                <Alert>{d.last_error}</Alert>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <details className="small muted">
+          <summary style={{ cursor: "pointer" }}>Technische Angaben</summary>
+          <dl className="kv small" style={{ marginTop: 10 }}>
+            <dt>Sicherheit gesamt</dt><dd>{formatPercent(job.confidence)}</dd>
+            <dt>Kategorie erkannt mit</dt><dd>{formatPercent(job.classification_confidence)}</dd>
+            {result?.classification_reason && <><dt>Begründung</dt><dd>{result.classification_reason}</dd></>}
+            <dt>Sprachmodell</dt><dd>{job.model_id ?? "–"}</dd>
+            <dt>Use-Case-Version</dt><dd>{job.use_case_version}</dd>
+            <dt>Quelle</dt><dd>{job.source}</dd>
+          </dl>
+          {result && <div style={{ marginTop: 10 }}><Json value={result} /></div>}
+        </details>
+      </div>
+
+      {rejecting !== null && (
+        <Modal title="Vorgang ablehnen" onClose={() => setRejecting(null)}>
+          <p className="muted">Der Vorgang geht nicht ins Zielsystem. Du kannst ihn später neu verarbeiten.</p>
+          <label className="field">Grund (optional)<input autoFocus value={rejecting} onChange={(e) => setRejecting(e.target.value)} /></label>
+          <Alert>{action.error}</Alert>
+          <div className="row end"><button className="btn danger" onClick={() => void reject()} disabled={action.busy}>Ablehnen</button></div>
+        </Modal>
+      )}
+      {draft && (
+        <Modal title="Nachfrage an den Absender" onClose={() => setDraft(null)} wide>
+          <p className="small muted">Entwurf aus {draft.generated_by === "template" ? "der Vorlage" : "dem Sprachmodell"}. Die Mail geht erst raus, wenn du auf „Senden“ klickst.</p>
+          <label className="field">An<input value={draft.recipient_email ?? ""} onChange={(e) => setDraft({ ...draft, recipient_email: e.target.value })} /></label>
+          <label className="field">Betreff<input value={draft.subject} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>
+          <label className="field">Text<textarea rows={12} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
+          <Alert>{action.error}</Alert>
+          {sent ? <Alert kind="ok">Gesendet.</Alert> : <div className="row end"><button className="btn" onClick={() => void sendDraft()} disabled={action.busy || !draft.recipient_email}>Senden</button></div>}
+        </Modal>
+      )}
+    </>
+  );
+}

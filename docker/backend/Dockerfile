@@ -1,26 +1,20 @@
-# Backend API (FastAPI)
+# Ein Image für API, Worker und Mail-Ingest (nur der Startbefehl unterscheidet sich)
 FROM python:3.12-slim
 
 WORKDIR /app
+ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 
-# System dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-
-# Python dependencies
 COPY backend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install -r requirements.txt
 
-# Application code
 COPY backend/ ./backend/
-
-# Data directory
-RUN mkdir -p /app/data
-
-ENV PYTHONPATH=/app
-ENV LLM_PIPELINE_DATABASE_URL=sqlite:///./data/pipeline.db
+COPY worker/ ./worker/
+COPY scripts/seed_demo.py ./scripts/seed_demo.py
+COPY docker/backend/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh && mkdir -p /app/data \
+    && useradd --uid 10001 --no-create-home app && chown -R app /app/data
+USER app
 
 EXPOSE 8000
-
-CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["api"]

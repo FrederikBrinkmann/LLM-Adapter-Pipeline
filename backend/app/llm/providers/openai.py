@@ -1,110 +1,109 @@
+"""OpenAI und OpenAI-kompatible APIs (Mistral, IONOS AI Model Hub, Azure OpenAI, vLLM)."""
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import httpx
 
 from ...config import settings
-from ..base import LLMError
-from ..prompting import JSON_SCHEMA, SYSTEM_MESSAGE
-from .common import ProviderHandler, RequestSpec, format_http_error, parse_json_text
+from ..base import LLMError, LLMResult, StructuredRequest
+from ..model_config import ModelConfig
+from .common import format_http_error, parse_json_text
+
+_PASSTHROUGH = ("temperature", "top_p", "frequency_penalty", "presence_penalty", "stop", "seed")
 
 
-def _build_request(prompt_text: str, model_id: str, parameters: dict[str, Any]) -> RequestSpec:
-    if not settings.openai_api_key:
-        raise LLMError("OpenAI API key is not configured")
-
-    payload: dict[str, Any] = {
-        "model": model_id,
-        "messages": [
-            {"role": "system", "content": SYSTEM_MESSAGE},
-            {"role": "user", "content": prompt_text},
-        ],
-        "response_format": {"type": "json_schema", "json_schema": JSON_SCHEMA},
-    }
-
-    temperature = parameters.get("temperature")
-    if temperature is not None:
-        payload["temperature"] = temperature
-
-    for key in ("top_p", "frequency_penalty", "presence_penalty"):
-        value = parameters.get(key)
-        if value is not None:
-            payload[key] = value
-
-    max_completion_tokens = (
-        parameters.get("max_completion_tokens")
-        or parameters.get("max_output_tokens")
-        or parameters.get("max_tokens")
-    )
-    if max_completion_tokens is not None:
-        payload["max_completion_tokens"] = max_completion_tokens
-
-    stop_sequences = parameters.get("stop")
-    if stop_sequences is not None:
-        payload["stop"] = stop_sequences
-
-    headers = {
-        "Authorization": f"Bearer {settings.openai_api_key}",
-        "Content-Type": "application/json",
-    }
-    url = f"{settings.openai_api_base.rstrip('/')}/chat/completions"
-    return RequestSpec(url=url, headers=headers, payload=payload, timeout=settings.openai_timeout_seconds)
+def _endpoint_and_key(config: ModelConfig) -> tuple[str, str]:
+    if config.provider == "openai":
+        base, key = settings.openai_api_base, settings.openai_api_key
+        name = "LLM_PIPELINE_OPENAI_API_KEY"
+    else:
+        base = config.base_url or ""
+        name = config.api_key_env or ""
+        key = os.environ.get(name) if name else None
+        if not base:
+            raise LLMError(f"Modell '{config.model_id}': base_url fehlt")
+    if not key:
+        raise LLMError(f"Modell '{config.model_id}': API-Key fehlt ({name})")
+    return f"{base.rstrip('/')}/chat/completions", key
 
 
-def _parse_response(data: dict[str, Any], model_id: str) -> dict[str, Any]:
+def _token_limit(config: ModelConfig, params: dict[str, Any]) -> dict[str, Any]:
+    limit = params.get("max_completion_tokens") or params.get("max_output_tokens") or params.get("max_tokens")
+    if limit is None:
+        return {}
+    # OpenAI nutzt max_completion_tokens, die meisten kompatiblen APIs max_tokens
+    key = "max_completion_tokens" if config.provider == "openai" else "max_tokens"
+    return {key: limit}
+
+
+async def _post(config: ModelConfig, payload: dict[str, Any]) -> dict[str, Any]:
+    url, key = _endpoint_and_key(config)
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    async with httpx.AsyncClient(timeout=settings.openai_timeout_seconds) as client:
+        try:
+            response = await client.post(url, headers=headers, json=payload)
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise LLMError(format_http_error(config.display_name, exc)) from exc
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise LLMError(f"{config.display_name}: Antwort ist kein JSON") from exc
+
+
+def _message_text(data: dict[str, Any], provider: str) -> str:
     try:
         message = data["choices"][0]["message"]
     except (KeyError, IndexError, TypeError) as exc:
-        raise LLMError("OpenAI response missing message content") from exc
-
+        raise LLMError(f"{provider}: Antwort ohne message") from exc
+    if message.get("refusal"):
+        raise LLMError(f"{provider}: Modell hat abgelehnt: {message['refusal']}")
     content = message.get("content")
-    structured: dict[str, Any]
+    if isinstance(content, list):
+        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    if not isinstance(content, str):
+        raise LLMError(f"{provider}: unerwartetes Antwortformat")
+    return content
 
-    if isinstance(content, str):
-        structured = parse_json_text(
-            content,
-            provider="OpenAI",
-            empty_error="OpenAI returned invalid JSON content",
-        )
-    elif isinstance(content, list):
-        json_payload: dict[str, Any] | None = None
-        text_payload: str | None = None
 
-        for part in content:
-            if isinstance(part, dict):
-                if part.get("type") == "output_text" and "text" in part:
-                    text_payload = part["text"]
-                elif part.get("type") == "json" and "json" in part:
-                    json_payload = part["json"]
-
-        if json_payload is not None:
-            structured = json_payload
-        elif text_payload is not None:
-            structured = parse_json_text(
-                text_payload,
-                provider="OpenAI",
-                empty_error="OpenAI returned invalid JSON content",
-            )
-        else:
-            raise LLMError("OpenAI response did not contain JSON output")
+async def complete_json(config: ModelConfig, request: StructuredRequest) -> LLMResult:
+    params = config.parameters
+    payload: dict[str, Any] = {
+        "model": config.request_model_name,
+        "messages": [
+            {"role": "system", "content": request.system},
+            {"role": "user", "content": request.prompt},
+        ],
+    }
+    if config.json_mode == "json_schema":
+        payload["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": request.schema_name, "schema": request.schema, "strict": True},
+        }
     else:
-        raise LLMError("OpenAI response had unexpected content format")
+        payload["response_format"] = {"type": "json_object"}
+    payload.update({k: params[k] for k in _PASSTHROUGH if params.get(k) is not None})
+    payload.update(_token_limit(config, params))
 
-    structured.setdefault("model_id", model_id)
-    return structured
-
-
-def _format_error(exc: httpx.HTTPError) -> str:
-    return format_http_error("OpenAI", exc)
-
-
-OPENAI_HANDLER = ProviderHandler(
-    build_request=_build_request,
-    parse_response=_parse_response,
-    format_http_error=_format_error,
-    json_error_message="OpenAI response was not valid JSON",
-)
+    data = await _post(config, payload)
+    content = _message_text(data, config.display_name)
+    return LLMResult(
+        data=parse_json_text(content, provider=config.display_name),
+        model_id=config.model_id,
+        usage=data.get("usage") or {},
+    )
 
 
-__all__ = ["OPENAI_HANDLER"]
+async def complete_text(config: ModelConfig, system: str, prompt: str) -> str:
+    payload: dict[str, Any] = {
+        "model": config.request_model_name,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+    }
+    payload.update(_token_limit(config, config.parameters))
+    data = await _post(config, payload)
+    return _message_text(data, config.display_name)
+
+
+__all__ = ["complete_json", "complete_text"]

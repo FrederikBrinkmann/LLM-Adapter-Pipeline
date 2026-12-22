@@ -1,39 +1,45 @@
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .db import init_db
 from .llm.setup import initialize_models
-from .routes import followup, health, ingest, jobs, models
+from .routes import ROUTERS
+from .security import check_production_settings
+
+logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    problems = check_production_settings()
+    if problems:
+        raise RuntimeError("Unsichere Konfiguration: " + "; ".join(problems))
+    init_db()
+    initialize_models()
+    yield
+
 
 app = FastAPI(
     title=settings.api_title,
     description=settings.api_description,
     version=settings.api_version,
+    lifespan=lifespan,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.backend_cors_origins),
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Tenant"],
 )
 
-
-@app.on_event("startup")
-async def startup_event() -> None:
-    init_db()
-    initialize_models()
-
-
-@app.get("/", summary="Service info")
-def read_root() -> dict[str, str]:
-    return {"message": "LLM Adapter Pipeline API is running."}
-
-
-app.include_router(health.router)
-app.include_router(ingest.router)
-app.include_router(models.router)
-app.include_router(jobs.router)
-app.include_router(followup.router)
+for router in ROUTERS:
+    app.include_router(router)

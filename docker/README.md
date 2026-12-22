@@ -1,114 +1,85 @@
-# Docker Deployment
+# Betrieb mit Docker
 
-Dieses Projekt kann vollständig mit Docker ausgeführt werden.
+## Dienste
 
-## Voraussetzungen
+| Dienst | Aufgabe | Erreichbar |
+|---|---|---|
+| `frontend` | Admin-Frontend (nginx), leitet `/api` an das Backend weiter | Port 5173 |
+| `ticket_frontend` | Demo-Zielsystem-UI, leitet `/api` an `ticket_service` weiter | Port 5174 |
+| `backend` | FastAPI; führt beim Start die Migrationen aus und legt optional die Demo an | intern |
+| `worker` | verarbeitet Jobs und Zustellungen, skalierbar | intern + Internet |
+| `mail_ingest` | ruft die IMAP-Postfächer der Mandanten ab | intern + Internet |
+| `ticket_service` | Demo-Zielsystem | intern |
+| `postgres` | Datenbank | intern |
+| `ollama` | lokale Modelle, nur mit `--profile with-ollama` | intern |
 
-- Docker & Docker Compose
-- OpenAI API Key (für GPT-Modelle)
-- Optional: Ollama (lokal oder im Container für lokale Modelle)
+Das Netz `internal` hat keinen Zugang nach außen. Internet bekommen nur `backend`, `worker` und
+`mail_ingest`, über das Netz `egress`: Sie rufen LLM-APIs, IMAP-Server und Kundensysteme auf.
 
-## Quick Start
-
-### 1. Environment-Variablen setzen
-
-```bash
-cp .env.docker.example .env
-# Dann .env editieren und OPENAI_API_KEY eintragen
-```
-
-### 2. Produktions-Modus (gebaut)
-
-```bash
-# Alle Services starten
-docker-compose up -d
-
-# Mit Ollama (für lokale Modelle)
-docker-compose --profile with-ollama up -d
-```
-
-### 3. Development-Modus (Hot-Reload)
+## Start
 
 ```bash
-docker-compose -f docker-compose.dev.yml up
+cp .env.example .env
 ```
 
-## Services
+In der `.env` diese drei Werte setzen:
+- `POSTGRES_PASSWORD`
+- `LLM_PIPELINE_SECRET_KEY`
+- `LLM_PIPELINE_ENCRYPTION_KEY`
 
-| Service | Port | Beschreibung |
-|---------|------|--------------|
-| Backend | 8000 | FastAPI Backend API |
-| Worker | - | Job-Verarbeitung (kein Port) |
-| Ticket Service | 9000 | Ticket-Management API |
-| Frontend | 5173 | Pipeline UI (React) |
-| Ticket Frontend | 5174 | Ticket Dashboard (React) |
-| Ollama | 11434 | Lokale LLMs (optional) |
-
-## URLs nach Start
-
-- **Pipeline UI**: http://localhost:5173
-- **Ticket Dashboard**: http://localhost:5174
-- **Backend API**: http://localhost:8000
-- **Ticket API**: http://localhost:9000
-- **API Docs**: http://localhost:8000/docs
-
-## Einzelne Services
+Die Befehle zum Erzeugen stehen in der Datei.
 
 ```bash
-# Nur Backend + Worker
-docker-compose up backend worker -d
-
-# Nur Frontends
-docker-compose up frontend ticket_frontend -d
-
-# Logs eines Services
-docker-compose logs -f backend
+docker compose up -d --build
+docker compose ps
+docker compose exec backend cat /app/data/demo_credentials.txt
 ```
 
-## Ollama mit lokalen Modellen
+- **Ohne API-Key:** In der `.env` `DEMO_SEED_MODEL=mock` setzen. Dann nutzen die Demo-Use-Cases das Mock-Modell mit aufgezeichneten Antworten.
+- **Feste Passwörter für die Vorführung:** `DEMO_ADMIN_PASSWORD` und `DEMO_SUPERADMIN_PASSWORD` setzen.
+- **Ohne automatischen Seed:** `DEMO_SEED=false`. Den ersten Superadmin legst du dann einmal mit `docker compose exec backend python scripts/seed_demo.py` an. Das legt auch den Demo-Mandanten an, den du danach unter „Mandanten“ deaktivieren kannst.
+
+## Hinter einem Reverse Proxy
+
+Beide Oberflächen sind einfache HTTP-Server. Ein vorgeschaltetes nginx, Caddy oder Traefik übernimmt
+TLS und leitet etwa `inbound.example.de` auf Port 5173 weiter. Die API ist dann unter
+`https://inbound.example.de/api` erreichbar, auch für `POST /api/ingest` mit API-Key. CORS-Freigaben
+sind nicht nötig, weil Oberfläche und API denselben Ursprung haben.
+
+Die Ports lassen sich mit `ADMIN_PORT` und `DEMO_UI_PORT` in der `.env` ändern.
+
+## Updates, Skalierung, Sicherung
 
 ```bash
-# Mit Ollama-Profil starten
-docker-compose --profile with-ollama up -d
-
-# Modell herunterladen (im Container)
-docker exec -it llm-pipeline-ollama ollama pull llama3:latest
-docker exec -it llm-pipeline-ollama ollama pull qwen3:8b
+git pull && docker compose up -d --build
 ```
 
-Falls Ollama bereits lokal läuft, nutzt der Worker automatisch `host.docker.internal:11434`.
-
-## Daten & Volumes
-
-- `backend-data`: SQLite DB für Jobs
-- `ticket-data`: JSON-Store für Tickets
-- `ollama-data`: Ollama Modelle (falls im Container)
-
-### Daten löschen
+Die Migrationen laufen beim Start des Backends automatisch.
 
 ```bash
-docker-compose down -v  # Löscht auch Volumes
+docker compose up -d --scale worker=3
 ```
 
-## Troubleshooting
-
-### Container-Status prüfen
+Mehrere Worker teilen sich die Jobs über `SKIP LOCKED`.
 
 ```bash
-docker-compose ps
-docker-compose logs backend
+docker compose exec postgres pg_dump -U inbound inbound > backup.sql
 ```
 
-### Rebuild nach Code-Änderungen
+## Logs und Fehlersuche
 
 ```bash
-docker-compose build --no-cache
-docker-compose up -d
+docker compose logs -f backend worker
 ```
-
-### Health Checks
 
 ```bash
-curl http://localhost:8000/health
-curl http://localhost:9000/health
+docker compose exec backend python -m alembic -c backend/alembic.ini current
 ```
+
+Fehlgeschlagene Jobs und Zustellungen stehen im Admin-Frontend im „Posteingang“ und lassen sich dort neu
+anstoßen.
+
+## Lokale Entwicklung
+
+Für die Entwicklung ist Docker nicht nötig. `scripts/dev.sh` startet alles mit SQLite und Hot-Reload,
+siehe die README im Hauptordner.
