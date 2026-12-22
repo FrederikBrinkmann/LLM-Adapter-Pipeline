@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { del, formatDate, get, patch, post, type Tenant } from "../api";
 import { useAuth } from "../auth";
-import { Alert, Empty, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
+import { Alert, Empty, Field, Loading, Modal, PageHead, useAction, useConfirm, useLoad, useToast } from "../components/ui";
+import { checkEmail, checkName, checkPassword, checkSlug, errorsOf } from "../validation";
 import { InviteLinkModal } from "./Members";
 
 const MIN_PASSWORD = 10;
@@ -35,18 +36,28 @@ function TenantList() {
   const { tenant, selectTenant, reload: reloadAuth } = useAuth();
   const { data: tenants, error, loading, reload } = useLoad(() => get<Tenant[]>("/tenants"), []);
   const { error: actionError, busy, run } = useAction();
+  const confirm = useConfirm();
+  const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Tenant | null>(null);
   const [invite, setInvite] = useState<{ email: string; link: string } | null>(null);
 
-  const remove = (t: Tenant) => {
-    const answer = window.prompt(`Mandant „${t.name}“ mit allen Daten endgültig löschen? Zum Bestätigen den Slug „${t.slug}“ eingeben.`);
-    if (answer !== t.slug) return;
-    void run(async () => {
+  const remove = async (t: Tenant) => {
+    const ok = await confirm({
+      title: `Mandant „${t.name}“ löschen?`,
+      message: "Alle Anwendungsfälle, Vorgänge, Mitgliedschaften, Schlüssel und Daten im Demo-Zielsystem werden endgültig gelöscht.",
+      confirmLabel: "Endgültig löschen",
+      danger: true,
+      requireText: t.slug,
+    });
+    if (!ok) return;
+    const done = await run(async () => {
       await del(`/tenants/${t.id}`);
       await reload();
       await reloadAuth();
+      return true;
     });
+    if (done) toast(`Mandant „${t.name}“ gelöscht.`);
   };
 
   const switchTo = (t: Tenant) => {
@@ -57,7 +68,7 @@ function TenantList() {
     <>
       <PageHead
         title="Mandanten"
-        sub="Jeder Kunde ist ein Mandant mit eigenen Use-Cases, Zielsystemen und Benutzern."
+        sub="Jeder Kunde ist ein Mandant mit eigenen Anwendungsfällen, Zielsystemen und Mitgliedern."
       >
         <button className="btn" onClick={() => setCreating(true)}>Neuer Mandant</button>
       </PageHead>
@@ -73,7 +84,7 @@ function TenantList() {
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Slug</th>
+                <th>Kürzel</th>
                 <th>Art</th>
                 <th>Aktiv</th>
                 <th>Erstellt</th>
@@ -93,12 +104,13 @@ function TenantList() {
                       <button
                         className="btn ghost small"
                         disabled={busy || tenant?.id === t.id}
+                        aria-label={`Zu „${t.name}“ wechseln`}
                         onClick={() => switchTo(t)}
                       >
                         Wechseln
                       </button>
-                      <button className="btn ghost small" onClick={() => setEditing(t)}>Bearbeiten</button>
-                      <button className="btn danger small" disabled={busy} onClick={() => remove(t)}>Löschen</button>
+                      <button className="btn ghost small" aria-label={`Mandant „${t.name}“ bearbeiten`} onClick={() => setEditing(t)}>Bearbeiten</button>
+                      <button className="btn danger small" disabled={busy} aria-label={`Mandant „${t.name}“ löschen`} onClick={() => void remove(t)}>Löschen</button>
                     </div>
                   </td>
                 </tr>
@@ -143,7 +155,8 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
   const [slugTouched, setSlugTouched] = useState(false);
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
-  const { busy, error, setError, run } = useAction();
+  const [errors, setErrors] = useState<Partial<Record<"name" | "slug" | "email" | "password", string>>>({});
+  const { busy, error, run } = useAction();
 
   const changeName = (value: string) => {
     setName(value);
@@ -153,10 +166,14 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
   const submit = (e: FormEvent) => {
     e.preventDefault();
     // Ohne gültiges Passwort würde das Backend den Mandanten anlegen und dann den Admin verwerfen.
-    if (passwordMode && adminEmail.trim() && adminPassword.length < MIN_PASSWORD) {
-      setError(`Passwort des ersten Admins: mindestens ${MIN_PASSWORD} Zeichen`);
-      return;
-    }
+    const problems = errorsOf({
+      name: checkName(name),
+      slug: checkSlug(slug),
+      email: checkEmail(adminEmail, { required: false }),
+      password: passwordMode && adminEmail.trim() ? checkPassword(adminPassword, MIN_PASSWORD) : null,
+    });
+    setErrors(problems);
+    if (Object.keys(problems).length) return;
     void run(async () => {
       const created = await post<Tenant & { invite_link?: string }>("/tenants", {
         name: name.trim(),
@@ -170,13 +187,11 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
 
   return (
     <Modal title="Neuer Mandant" onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        <label className="field">
-          Name
-          <input value={name} onChange={(e) => changeName(e.target.value)} minLength={2} required autoFocus />
-        </label>
-        <label className="field">
-          Slug <span className="hint">Kleinbuchstaben, Ziffern und Bindestrich</span>
+      <form className="stack" noValidate onSubmit={submit}>
+        <Field label="Name" error={errors.name}>
+          <input value={name} onChange={(e) => changeName(e.target.value)} autoFocus />
+        </Field>
+        <Field label="Kürzel" hint="Kleinbuchstaben, Ziffern und Bindestrich; erscheint in Adressen und im Protokoll." error={errors.slug}>
           <input
             className="mono"
             value={slug}
@@ -184,22 +199,18 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
               setSlugTouched(true);
               setSlug(e.target.value);
             }}
-            pattern="[a-z0-9][a-z0-9\-]{1,40}"
-            required
           />
-        </label>
+        </Field>
         <div className="card flat" style={{ padding: 14, background: "var(--sf)" }}>
           <div className="stack">
             <span className="small" style={{ fontWeight: 600, color: "var(--mute)" }}>
               Erster Admin <span className="faint">(optional)</span>
             </span>
-            <label className="field">
-              E-Mail
+            <Field label="E-Mail" error={errors.email}>
               <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} />
-            </label>
+            </Field>
             {passwordMode ? (
-              <label className="field">
-                Passwort <span className="hint">mindestens {MIN_PASSWORD} Zeichen</span>
+              <Field label="Passwort" hint={`Mindestens ${MIN_PASSWORD} Zeichen.`} error={errors.password}>
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -207,7 +218,7 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
                   onChange={(e) => setAdminPassword(e.target.value)}
                   disabled={!adminEmail.trim()}
                 />
-              </label>
+              </Field>
             ) : (
               <span className="muted small">Die Person bekommt einen Einladungslink, den du weitergibst.</span>
             )}
@@ -226,10 +237,21 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
 function EditTenantModal({ tenant, onClose, onSaved }: { tenant: Tenant; onClose: () => void; onSaved: () => Promise<void> }) {
   const [name, setName] = useState(tenant.name);
   const [active, setActive] = useState(tenant.active);
+  const [nameError, setNameError] = useState<string | null>(null);
   const { busy, error, run } = useAction();
+  const confirm = useConfirm();
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const problem = checkName(name);
+    setNameError(problem);
+    if (problem) return;
+    if (tenant.active && !active && !(await confirm({
+      title: "Mandant deaktivieren?",
+      message: "Alle Mitglieder werden abgemeldet und kommen erst wieder hinein, wenn der Mandant aktiv ist.",
+      confirmLabel: "Deaktivieren",
+      danger: true,
+    }))) return;
     void run(async () => {
       await patch(`/tenants/${tenant.id}`, { name: name.trim(), active });
       await onSaved();
@@ -238,15 +260,14 @@ function EditTenantModal({ tenant, onClose, onSaved }: { tenant: Tenant; onClose
 
   return (
     <Modal title="Mandant bearbeiten" onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
+      <form className="stack" noValidate onSubmit={(e) => void submit(e)}>
         <div className="kv">
-          <dt>Slug</dt>
+          <dt>Kürzel</dt>
           <dd className="mono">{tenant.slug}</dd>
         </div>
-        <label className="field">
-          Name
-          <input value={name} onChange={(e) => setName(e.target.value)} minLength={2} required />
-        </label>
+        <Field label="Name" error={nameError}>
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
         <label className="check">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           Aktiv

@@ -5,7 +5,7 @@ import {
   type Category, type Connector, type FieldDef, type Mailbox, type ModelInfo, type Priority, type UseCase, type UseCaseConfig, type UseCaseVersion,
 } from "../api";
 import { FieldTable, JsonInput, PRIORITIES, RuleEditor, toKey } from "../components/ConfigParts";
-import { Alert, Json, Loading, Modal, useAction, useLoad } from "../components/ui";
+import { Alert, Json, Loading, Modal, useAction, useConfirm, useLoad } from "../components/ui";
 import { PlaygroundPanel } from "./Playground";
 
 type Tab = "general" | "common" | "categories" | "rules" | "mapping" | "json" | "inbound" | "versions";
@@ -71,6 +71,7 @@ export default function UseCaseEditor() {
   const [problem, setProblem] = useState<string | null>(null);
   const [viewVersion, setViewVersion] = useState<UseCaseVersion | null>(null);
   const action = useAction();
+  const confirm = useConfirm();
 
   useEffect(() => {
     if (uc) {
@@ -118,8 +119,13 @@ export default function UseCaseEditor() {
     set({ categories: [...cats, { key: `kategorie_${n}`, label: `Kategorie ${n}`, description: "", fields: [], connector_ids: cat?.connector_ids ?? [] }] });
     setCatIndex(cats.length);
   };
-  const removeCategory = () => {
-    if (cats.length <= 1 || !window.confirm(`Kategorie „${cat.label}“ entfernen?`)) return;
+  const removeCategory = async () => {
+    if (cats.length <= 1 || !(await confirm({
+      title: `Kategorie „${cat.label}“ entfernen?`,
+      message: "Ihre Felder, Regeln und die Vorlage fürs Zielsystem gehen verloren. Wirksam wird das erst beim Speichern.",
+      confirmLabel: "Entfernen",
+      danger: true,
+    }))) return;
     set({
       categories: cats.filter((c) => c !== cat),
       fallback_category: config.fallback_category === cat.key ? null : config.fallback_category,
@@ -247,7 +253,7 @@ export default function UseCaseEditor() {
       {tab === "categories" && cat && (
           <div className="stack">
             <div className="card stack">
-              <div className="row between"><h2>{cat.label || cat.key}</h2><button className="btn danger small" onClick={removeCategory} disabled={cats.length <= 1}>Kategorie entfernen</button></div>
+              <div className="row between"><h2>{cat.label || cat.key}</h2><button className="btn danger small" onClick={() => void removeCategory()} disabled={cats.length <= 1}>Kategorie entfernen</button></div>
               <div className="uc-grid">
                 <label className="field">Bezeichnung<input value={cat.label} onChange={(e) => {
                   const label = e.target.value;

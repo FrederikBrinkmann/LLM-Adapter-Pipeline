@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { del, formatDate, get, patch, post, ROLE_LABEL, type Invite, type Member, type Role } from "../api";
 import { useAuth } from "../auth";
-import { Alert, Empty, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
+import { Alert, CopyButton, Empty, Field, Loading, Modal, PageHead, useAction, useConfirm, useLoad, useToast } from "../components/ui";
+import { checkEmail, checkPassword, errorsOf } from "../validation";
 
 // Mitglieder sind Admins oder Prüfer; Superadmins verwaltet nur RAUM5.
 const ASSIGNABLE_ROLES: Role[] = ["admin", "reviewer"];
@@ -32,34 +33,44 @@ export default function Members() {
   const members = useLoad(() => get<Member[]>("/members"), [tenant?.id]);
   const invites = useLoad(() => get<Invite[]>("/invites"), [tenant?.id]);
   const { error: actionError, run } = useAction();
+  const confirm = useConfirm();
+  const toast = useToast();
   const [inviting, setInviting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [link, setLink] = useState<Invite | null>(null);
   const passwordMode = config?.mode === "password";
 
-  const changeRole = (m: Member, role: Role) =>
-    void run(async () => {
+  const changeRole = async (m: Member, role: Role) => {
+    const done = await run(async () => {
       await patch(`/members/${m.user_id}`, { role });
       await members.reload();
+      return true;
     });
-  const remove = (m: Member) => {
+    if (done) toast(`${m.name || m.email} ist jetzt ${ROLE_LABEL[role]}. Die neue Rolle gilt ab der nächsten Anmeldung.`);
+  };
+  const remove = async (m: Member) => {
     const self = m.user_id === me?.user.id;
-    const text = self
-      ? `Dich selbst aus „${tenant?.name}“ entfernen? Du verlierst danach den Zugriff.`
-      : `${m.name || m.email} aus „${tenant?.name}“ entfernen?`;
-    if (!window.confirm(text)) return;
-    void run(async () => {
+    const ok = await confirm(self
+      ? { title: "Dich selbst entfernen?", message: `Du verlierst danach den Zugriff auf „${tenant?.name}“.`, confirmLabel: "Mich entfernen", danger: true }
+      : { title: "Mitglied entfernen?", message: `${m.name || m.email} verliert den Zugriff auf „${tenant?.name}“ und wird abgemeldet.`, confirmLabel: "Entfernen", danger: true });
+    if (!ok) return;
+    const done = await run(async () => {
       await del(`/members/${m.user_id}`);
       if (self) window.location.reload();
       else await members.reload();
+      return true;
     });
+    if (done && !self) toast(`${m.name || m.email} entfernt.`);
   };
-  const revoke = (i: Invite) => {
-    if (!window.confirm(`Einladung an ${i.email} zurückziehen? Der Link funktioniert danach nicht mehr.`)) return;
-    void run(async () => {
+  const revoke = async (i: Invite) => {
+    const ok = await confirm({ title: "Einladung zurückziehen?", message: `Der Link für ${i.email} funktioniert danach nicht mehr.`, confirmLabel: "Zurückziehen", danger: true });
+    if (!ok) return;
+    const done = await run(async () => {
       await del(`/invites/${i.id}`);
       await invites.reload();
+      return true;
     });
+    if (done) toast(`Einladung an ${i.email} zurückgezogen.`);
   };
 
   return (
@@ -85,13 +96,13 @@ export default function Members() {
                   <td>{m.email}</td>
                   <td className="muted">{PROVIDER_LABEL[m.provider] ?? m.provider}</td>
                   <td>
-                    <select value={m.role} onChange={(e) => changeRole(m, e.target.value as Role)} aria-label={`Rolle von ${m.email}`}>
+                    <select value={m.role} onChange={(e) => void changeRole(m, e.target.value as Role)} aria-label={`Rolle von ${m.email}`}>
                       {ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                     </select>
                   </td>
                   <td>{formatDate(m.last_login_at)}</td>
                   <td style={{ textAlign: "right" }}>
-                    <button className="btn danger small" onClick={() => remove(m)}>Entfernen</button>
+                    <button className="btn danger small" aria-label={`${m.name || m.email} entfernen`} onClick={() => void remove(m)}>Entfernen</button>
                   </td>
                 </tr>
               ))}
@@ -121,7 +132,7 @@ export default function Members() {
                   <td>{formatDate(i.created_at)}</td>
                   <td>{formatDate(i.expires_at)}</td>
                   <td style={{ textAlign: "right" }}>
-                    {i.status === "pending" && <button className="btn danger small" onClick={() => revoke(i)}>Zurückziehen</button>}
+                    {i.status === "pending" && <button className="btn danger small" aria-label={`Einladung an ${i.email} zurückziehen`} onClick={() => void revoke(i)}>Zurückziehen</button>}
                   </td>
                 </tr>
               ))}
@@ -157,10 +168,14 @@ export default function Members() {
 function InviteModal({ onClose, onCreated }: { onClose: () => void; onCreated: (invite: Invite) => Promise<void> }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("reviewer");
+  const [emailError, setEmailError] = useState<string | null>(null);
   const { busy, error, run } = useAction();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const problem = checkEmail(email);
+    setEmailError(problem);
+    if (problem) return;
     void run(async () => {
       const invite = await post<Invite>("/invites", { email: email.trim(), role });
       await onCreated(invite);
@@ -169,11 +184,10 @@ function InviteModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
 
   return (
     <Modal title="Einladen" onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        <label className="field">
-          E-Mail <span className="hint">muss zum RAUM5-Konto der Person passen</span>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-        </label>
+      <form className="stack" noValidate onSubmit={submit}>
+        <Field label="E-Mail" hint="Muss zum RAUM5-Konto der Person passen." error={emailError}>
+          <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(null); }} autoFocus />
+        </Field>
         <label className="field">
           Rolle
           <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
@@ -192,18 +206,13 @@ function InviteModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
 }
 
 export function InviteLinkModal({ invite, onClose }: { invite: { email: string; link?: string }; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    if (!invite.link) return;
-    navigator.clipboard?.writeText(invite.link).then(() => setCopied(true)).catch(() => setCopied(false));
-  };
   return (
     <Modal title="Einladungslink" onClose={onClose}>
       <div className="stack">
         <p>Gib diesen Link an <b>{invite.email}</b> weiter. Er wird nur jetzt angezeigt.</p>
         <div className="copy-row">
           <input readOnly value={invite.link ?? ""} onFocus={(e) => e.currentTarget.select()} aria-label="Einladungslink" />
-          <button className="btn ghost" onClick={copy}>{copied ? "Kopiert" : "Kopieren"}</button>
+          <CopyButton value={invite.link ?? ""} label="Link kopieren" className="btn ghost" />
         </div>
         <div className="row end"><button className="btn" onClick={onClose}>Fertig</button></div>
       </div>
@@ -221,8 +230,9 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < MIN_PASSWORD) {
-      setError(`Passwort: mindestens ${MIN_PASSWORD} Zeichen`);
+    const problems = errorsOf({ email: checkEmail(email), password: checkPassword(password, MIN_PASSWORD) });
+    if (problems.email || problems.password) {
+      setError([problems.email, problems.password].filter(Boolean).join("\n"));
       return;
     }
     void run(async () => {
@@ -233,7 +243,7 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
 
   return (
     <Modal title="Benutzer mit Passwort" onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
+      <form className="stack" noValidate onSubmit={submit}>
         <Alert kind="info">Nur für die lokale Entwicklung. Im Betrieb melden sich alle über Keycloak an.</Alert>
         <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
         <label className="field">E-Mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
