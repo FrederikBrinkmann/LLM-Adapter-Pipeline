@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { get, ROLE_LABEL } from "../api";
 import { useAuth } from "../auth";
@@ -46,7 +46,20 @@ export function Layout() {
   const location = useLocation();
   const openReviews = useOpenReviews(tenant?.id);
   const [navOpen, setNavOpen] = useState(false);
-  useEffect(() => setNavOpen(false), [location.pathname]);
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    setNavOpen(false);
+    // Nach einem Seitenwechsel beginnt die Tastatur- und Screenreader-Navigation im Inhalt
+    if (first.current) { first.current = false; return; }
+    main.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
   if (!me) return null;
   const isAdmin = can("admin");
   const isSuperadmin = me.user.is_superadmin;
@@ -55,32 +68,49 @@ export function Layout() {
 
   return (
     <div className={`shell ${navOpen ? "nav-open" : ""}`}>
+      <a className="skip-link" href="#inhalt">Zum Inhalt springen</a>
       <div className="topbar">
-        <Link to="/" className="logo"><i />Inbound Lab</Link>
-        <button className="btn ghost small" onClick={() => setNavOpen((v) => !v)} aria-expanded={navOpen}>Menü</button>
+        <Link to="/" className="logo"><i aria-hidden="true" />Inbound Lab</Link>
+        <button className="btn ghost small" onClick={() => setNavOpen((v) => !v)} aria-expanded={navOpen} aria-controls="seitenleiste">Menü</button>
       </div>
-      <aside className="side">
-        <Link to="/" className="logo"><i />Inbound Lab</Link>
-        {tenant && <Link to="/demo" className="demo-link"><b />Vorführen</Link>}
+      {navOpen && <div className="nav-backdrop" aria-hidden="true" onClick={() => setNavOpen(false)} />}
+      <aside className="side" id="seitenleiste">
+        <Link to="/" className="logo"><i aria-hidden="true" />Inbound Lab</Link>
+        {tenant && <Link to="/demo" className="demo-link"><b aria-hidden="true" />Vorführen</Link>}
         <TenantSwitch />
         <nav className="nav" aria-label="Hauptnavigation">
-          <div className="group">Arbeiten</div>
-          <NavLink to="/" end>Übersicht</NavLink>
-          <NavLink to="/inbox">Posteingang {openReviews > 0 && <span className="count" title="Zur Prüfung">{openReviews}</span>}</NavLink>
-          <NavLink to="/playground">Playground</NavLink>
+          <NavGroup title="Arbeiten">
+            <NavLink to="/" end>Übersicht</NavLink>
+            <NavLink to="/inbox" aria-label={openReviews > 0 ? `Posteingang, ${openReviews} zu prüfen` : undefined}>
+              Posteingang
+              {openReviews > 0 && <span className="count" aria-hidden="true">{openReviews}</span>}
+            </NavLink>
+            <NavLink to="/playground">Ausprobieren</NavLink>
+          </NavGroup>
           {isAdmin && (
-            <>
-              <div className="group">Einrichten</div>
-              <NavLink to="/usecases">Use-Cases</NavLink>
-              <NavLink to="/connectors">Zielsysteme</NavLink>
+            <NavGroup title="Einrichten">
+              <NavLink to="/usecases">Anwendungsfälle</NavLink>
               <NavLink to="/mailboxes">Postfächer</NavLink>
+              <NavLink to="/connectors">Zielsysteme</NavLink>
+            </NavGroup>
+          )}
+          {isAdmin && (
+            <NavGroup title="Verwaltung">
               <NavLink to="/members">Mitglieder</NavLink>
-            </>
+              <NavLink to="/api-keys">API-Keys</NavLink>
+              <NavLink to="/audit">Protokoll</NavLink>
+              <NavLink to="/settings">Einstellungen</NavLink>
+            </NavGroup>
+          )}
+          {isSuperadmin && (
+            <NavGroup title="RAUM5">
+              <NavLink to="/tenants">Mandanten</NavLink>
+            </NavGroup>
           )}
         </nav>
         <div className="side-foot">
           <details className="account">
-            <summary>
+            <summary aria-label={`Konto von ${me.user.name || me.user.email}`}>
               <span className="avatar" aria-hidden>{initials}</span>
               <span className="who">
                 <b>{me.user.name || me.user.email}</b>
@@ -89,24 +119,16 @@ export function Layout() {
               <span className="chev" aria-hidden>▾</span>
             </summary>
             <div className="menu">
-              {isAdmin && (
-                <>
-                  <NavLink to="/api-keys">API-Keys</NavLink>
-                  <NavLink to="/audit">Protokoll</NavLink>
-                  <NavLink to="/settings">Einstellungen</NavLink>
-                </>
-              )}
-              {isSuperadmin && <NavLink to="/tenants">Mandanten</NavLink>}
               <NavLink to="/konto">Mein Konto</NavLink>
               <button onClick={() => void logout()}>Abmelden</button>
             </div>
           </details>
         </div>
       </aside>
-      <main className="main">
+      <main className="main" id="inhalt" ref={main} tabIndex={-1}>
         <div style={{ marginBottom: 16 }}><ProtoHint /></div>
         {!tenant && (
-          <div className="alert warn" style={{ marginBottom: 16 }}>
+          <div className="alert warn" role="status" style={{ marginBottom: 16 }}>
             {isSuperadmin
               ? "Noch kein Mandant vorhanden. Lege unter „Mandanten“ einen an."
               : "Du gehörst noch zu keinem Mandanten. Über eine Einladung bekommst du Zugriff; dein Konto kannst du unter „Mein Konto“ löschen."}
@@ -115,6 +137,17 @@ export function Layout() {
         <Outlet />
         <LegalFooter />
       </main>
+    </div>
+  );
+}
+
+/** Abschnitt der Navigation mit Überschrift, für Screenreader als Gruppe ausgezeichnet. */
+function NavGroup({ title, children }: { title: string; children: ReactNode }) {
+  const id = `nav-${title.toLowerCase()}`;
+  return (
+    <div role="group" aria-labelledby={id} className="nav-group">
+      <div className="group" id={id}>{title}</div>
+      {children}
     </div>
   );
 }
