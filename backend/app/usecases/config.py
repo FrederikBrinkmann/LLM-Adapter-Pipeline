@@ -4,7 +4,9 @@ from __future__ import annotations
 import re
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
+
+from .mapping import MappingError, check_template
 
 FieldType = Literal["string", "text", "number", "integer", "boolean", "date", "enum", "email", "phone", "list"]
 ListItemType = Literal["string", "number", "integer", "boolean", "date", "enum"]
@@ -129,7 +131,7 @@ class UseCaseConfig(_Strict):
     signature: str = ""
 
     @model_validator(mode="after")
-    def _check(self) -> "UseCaseConfig":
+    def _check(self, info: ValidationInfo) -> "UseCaseConfig":
         keys = [c.key for c in self.categories]
         if len(keys) != len(set(keys)):
             raise ValueError("Kategorie-Schlüssel sind doppelt")
@@ -142,6 +144,8 @@ class UseCaseConfig(_Strict):
                 raise ValueError(f"Kategorie '{cat.key}': {sorted(clash)} sind schon gemeinsame Felder")
             if len(common) + len(cat.fields) > MAX_FIELDS_PER_CATEGORY:
                 raise ValueError(f"Kategorie '{cat.key}': höchstens {MAX_FIELDS_PER_CATEGORY} Felder inkl. gemeinsamer")
+        if info.context and info.context.get("strict"):
+            check_new_config(self)
         return self
 
     def category(self, key: str | None) -> Category | None:
@@ -161,8 +165,26 @@ class UseCaseConfig(_Strict):
         return {cid for cat in self.categories for cid in cat.connector_ids}
 
 
+def check_new_config(config: UseCaseConfig) -> None:
+    """Strengere Prüfung für neue oder geänderte Konfigurationen.
+
+    Gespeicherte Versionen werden beim Laden nur auf ihre Struktur geprüft, damit ältere Versionen
+    lesbar bleiben, wenn die Regeln strenger werden.
+    """
+    templates = [("Standard-Mapping", config.default_mapping)]
+    templates += [(f"Kategorie '{c.key}', Mapping", c.mapping) for c in config.categories]
+    for label, template in templates:
+        if template is None:
+            continue
+        try:
+            check_template(template)
+        except MappingError as exc:
+            raise ValueError(f"{label}: {exc}") from exc
+
+
 def validate_config(data: dict[str, Any]) -> UseCaseConfig:
-    return UseCaseConfig.model_validate(data)
+    """Prüft eine neue Konfiguration (Speichern, Prüfen, Probelauf mit ungespeicherter Konfiguration)."""
+    return UseCaseConfig.model_validate(data, context={"strict": True})
 
 
 __all__ = [
@@ -172,5 +194,6 @@ __all__ = [
     "ListItemField",
     "PriorityRule",
     "UseCaseConfig",
+    "check_new_config",
     "validate_config",
 ]

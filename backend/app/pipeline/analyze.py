@@ -5,6 +5,7 @@ rufen sie gleichermaßen auf.
 """
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any
@@ -308,7 +309,9 @@ async def analyze(
         category = config.fallback_category
         classification["confidence"] = "low"
     extraction = await extract(model, config, category, email, text, today)
-    analysis = evaluate(config, category, classification, extraction, text)
+    # Prüfen und Mappen kosten Rechenzeit: nicht in der Ereignisschleife (das Mapping selbst läuft
+    # zusätzlich in einem eigenen Prozess mit Zeitlimit, siehe usecases/render_worker.py)
+    analysis = await asyncio.to_thread(evaluate, config, category, classification, extraction, text)
     analysis.usage = {
         "classify": classification.get("_usage", {}),
         "extract": extraction.get("_usage", {}),
@@ -317,7 +320,7 @@ async def analyze(
     context = mapping_context(
         analysis, config, job_id=job_id, use_case=use_case or {"slug": "", "name": ""}, email=email, source=source
     )
-    apply_mapping(analysis, config, context)
+    await asyncio.to_thread(apply_mapping, analysis, config, context)
     return analysis
 
 

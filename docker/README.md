@@ -134,12 +134,22 @@ Optional, mit sinnvollen Standardwerten:
 | `LLM_PIPELINE_RATE_LIMIT_AUTH_PER_MINUTE` | `30` | Anmeldeversuche je IP |
 | `LLM_PIPELINE_RATE_LIMIT_INGEST_PER_MINUTE` | `60` | Einlieferungen je Mandant |
 | `LLM_PIPELINE_RATE_LIMIT_DRY_RUN_PER_MINUTE` | `30` | Testläufe je Benutzer |
+| `LLM_PIPELINE_RATE_LIMIT_RENDER_MAPPING_PER_MINUTE` | `120` | Mapping-Vorschauen je Benutzer |
+| `LLM_PIPELINE_MAPPING_TIMEOUT_SECONDS` | `3` | Zeitlimit für das Rendern eines Mappings |
+| `LLM_PIPELINE_MAPPING_MEMORY_MB` | `256` | Speichergrenze des Render-Prozesses (über dem Stand nach dem Start) |
+| `LLM_PIPELINE_MAPPING_WORKERS` | `2` | Render-Prozesse je API- bzw. Worker-Prozess |
 | `LLM_PIPELINE_RETENTION_JOB_DAYS` | `30` | Vorgänge löschen nach |
 | `LLM_PIPELINE_RETENTION_AUDIT_DAYS` | `180` | Protokoll löschen nach |
 | `LLM_PIPELINE_RETENTION_SANDBOX_INACTIVE_DAYS` | `90` | inaktive Sandboxen und Konten ohne Mandant löschen nach |
 | `LLM_PIPELINE_RETENTION_INTERVAL_SECONDS` | `3600` | wie oft der Worker aufräumt |
 
 Ein Superadmin kann Grenzen je Mandant in den Mandanten-Einstellungen unter `limits` überschreiben.
+
+Mappings (Kunden-Vorlagen) rendern API und Worker nicht selbst, sondern in kleinen, langlebigen
+Kindprozessen (`python -m backend.app.usecases.render_worker`): ohne Umgebungsvariablen der App (also ohne
+Schlüssel), mit `RLIMIT_AS` und `RLIMIT_CPU` und einem harten Zeitlimit, nach dem das Kind getötet und neu
+gestartet wird. Erlaubt sind nur `{{ … }}`-Ausdrücke mit festen Filtern und begrenzten Rechenoperationen
+(Details in der README im Hauptordner).
 Die Fristen stehen auch in den Datenschutzhinweisen und Nutzungsbedingungen (`frontend/public/`); wer sie
 ändert, passt die Texte an und erhöht `LLM_PIPELINE_TERMS_VERSION`.
 

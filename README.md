@@ -105,7 +105,20 @@ unverändert.
   - `fields.*` und `missing_fields`
   - `email.subject`, `email.sender_email`, `email.sender_name`, `email.message_id`
   - `job.id`, `use_case.slug`
-- Gerendert wird in einer Jinja-Sandbox.
+- Erlaubt sind nur Ausdrücke in `{{ … }}`: keine `{% … %}`-Anweisungen (Schleifen, `set`, `if`-Blöcke)
+  und keine `{# … #}`-Kommentare. Bedingungen gehen als Ausdruck: `{{ 'ja' if fields.injury else 'nein' }}`.
+- Filter: `default`, `upper`, `lower`, `title`, `capitalize`, `trim`, `truncate`, `replace`, `join`,
+  `length`, `first`, `last`, `list`, `sort`, `unique`, `map`, `select`, `reject`, `selectattr`,
+  `rejectattr`, `dictsort`, `items`, `int`, `float`, `round`, `abs`, `sum`, `min`, `max`, `string`,
+  `tojson`, `urlencode`, `escape`, `wordcount`, `attr`, `count`, `reverse`. Methoden nur zum Lesen,
+  z. B. `.get()` auf Objekten, `.split()`, `.strip()`, `.lower()` auf Text. Keine globalen Funktionen.
+- Grenzen: ganze Zahlen bis 2**64, Exponenten bis 64, Texte und Listen aus `*`, `+`, `join` und
+  `replace` bis 64 kB, `%` nur für Zahlen, 8000 Zeichen je Vorlagen-String, Ergebnis bis 256 kB.
+- Gerendert wird in einer Jinja-Sandbox in einem eigenen Prozess ohne Zugangsdaten, mit Speichergrenze
+  und hartem Zeitlimit (`LLM_PIPELINE_MAPPING_*`, siehe [docker/README.md](docker/README.md)). Läuft eine
+  Vorlage aus dem Ruder, scheitert nur dieses Mapping: Der Vorgang landet mit `mapping_error` in der Prüfung.
+- Versionen, die vor diesen Regeln gespeichert wurden, bleiben lesbar; ein Mapping mit `{% … %}` schlägt
+  dann beim Rendern fehl und muss angepasst werden.
 
 ### Mail per API einliefern
 

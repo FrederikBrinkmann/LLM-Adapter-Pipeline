@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from dataclasses import asdict
 from typing import Any, Optional
@@ -25,11 +26,12 @@ from ..services.usecases import (
     save_version,
     slugify,
 )
-from ..usecases.config import UseCaseConfig
+from ..usecases.config import validate_config
 from ..usecases.mapping import MappingError, render_mapping
 from ..usecases.schema_builder import classification_schema, extraction_schema
 from .serializers import use_case_out, version_out
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/usecases", tags=["use cases"])
 
 
@@ -106,7 +108,7 @@ def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbS
     if exists:
         raise HTTPException(409, f"Kürzel '{slug}' ist schon vergeben")
     try:
-        UseCaseConfig.model_validate(body.config)
+        validate_config(body.config)
     except ValidationError as exc:
         raise _validation_error(exc) from exc
     use_case = UseCase(tenant_id=principal.tenant_id, name=body.name, slug=slug, description=body.description)
@@ -122,7 +124,7 @@ def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbS
 @router.post("/validate", summary="Konfiguration prüfen, ohne zu speichern")
 def validate(body: ConfigUpdate, principal: AdminPrincipal) -> dict:
     try:
-        config = UseCaseConfig.model_validate(body.config)
+        config = validate_config(body.config)
     except ValidationError as exc:
         raise _validation_error(exc) from exc
     return {
@@ -137,10 +139,14 @@ def validate(body: ConfigUpdate, principal: AdminPrincipal) -> dict:
 
 @router.post("/render-mapping", summary="Mapping mit einem Beispielkontext rendern (Live-Vorschau)")
 def render(body: RenderRequest, principal: AdminPrincipal) -> dict:
+    ratelimit.hit("render-mapping", f"user:{principal.user_id}", settings.rate_limit_render_mapping_per_minute)
     try:
         return {"ok": True, "payload": render_mapping(body.mapping, body.context)}
     except MappingError as exc:
         return {"ok": False, "error": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - nichts Internes nach außen geben
+        logger.warning("Mapping-Vorschau fehlgeschlagen (%s)", exc.__class__.__name__)
+        raise HTTPException(400, {"code": "mapping_failed", "message": "Mapping konnte nicht gerendert werden"}) from None
 
 
 @router.get("/{use_case_id}")
@@ -195,7 +201,7 @@ async def dry_run(use_case_id: int, body: DryRunRequest, principal: ReviewerPrin
     uc = get_use_case(session, principal.tenant_id, use_case_id)
     try:
         config = (
-            UseCaseConfig.model_validate(body.config)
+            validate_config(body.config)
             if body.config is not None
             else load_config(session, uc.id, uc.current_version)
         )

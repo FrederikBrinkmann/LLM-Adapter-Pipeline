@@ -87,6 +87,12 @@ class Settings(BaseSettings):
     rate_limit_auth_per_minute: int = 30
     rate_limit_ingest_per_minute: int = 60
     rate_limit_dry_run_per_minute: int = 30
+    rate_limit_render_mapping_per_minute: int = 120
+
+    # Mapping-Vorlagen laufen in eigenen Prozessen mit Grenzen (siehe usecases/render_worker.py)
+    mapping_timeout_seconds: float = 3.0
+    mapping_memory_mb: int = 256
+    mapping_workers: int = 2
     allow_private_targets: bool = Field(
         default=False,
         description="Kundensysteme, Webhooks und IMAP-Server dürfen private oder lokale Adressen haben (nur Entwicklung)",
