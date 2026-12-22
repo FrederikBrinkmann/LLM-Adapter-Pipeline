@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
 from typing import Any, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlmodel import select
 
 from .. import ratelimit
@@ -35,10 +36,20 @@ class ConnectorUpdate(BaseModel):
     active: Optional[bool] = None
 
 
+TEST_PAYLOAD_MAX_BYTES = 64_000
+
+
 class ConnectorTest(BaseModel):
     payload: dict[str, Any] = Field(
         default_factory=lambda: {"test": True, "summary": "Testvorgang von Inbound Lab", "fields": {}}
     )
+
+    @field_validator("payload")
+    @classmethod
+    def _size(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if len(json.dumps(value, ensure_ascii=False, default=str).encode("utf-8")) > TEST_PAYLOAD_MAX_BYTES:
+            raise ValueError(f"Probe-Payload zu groß (höchstens {TEST_PAYLOAD_MAX_BYTES // 1000} kB)")
+        return value
 
 
 def _get(session, tenant_id: int, connector_id: int) -> Connector:

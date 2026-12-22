@@ -19,6 +19,7 @@ from .base import DeliveryError, DeliveryResult, reference_from
 
 AuthType = Literal["none", "bearer", "basic", "api_key", "oauth2_client_credentials"]
 SIGNATURE_HEADER = "X-Inbound-Signature"
+DEMO_MAX_PAYLOAD_BYTES = 64_000  # gleiche Grenze wie im ticket_service
 TIMESTAMP_HEADER = "X-Inbound-Timestamp"
 
 
@@ -256,6 +257,10 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
 
     if connector.type == ConnectorType.DEMO:
         cfg_d = DemoConfig.model_validate(connector.config)
+        content = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        if len(content) > DEMO_MAX_PAYLOAD_BYTES:
+            raise DeliveryError(f"Datensatz zu groß für das Demo-Zielsystem (höchstens {DEMO_MAX_PAYLOAD_BYTES // 1000} kB)",
+                                retryable=False)
         headers = {**base_headers, "Idempotency-Key": idempotency_key,
                    "X-Tenant": _tenant_namespace(connector.tenant_id)}
         if settings.demo_target_token:
@@ -264,7 +269,7 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
         return await _send(
             "POST",
             url,
-            content=json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8"),
+            content=content,
             headers=headers,
             timeout=15,
             success_codes=[200, 201],

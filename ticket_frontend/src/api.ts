@@ -62,6 +62,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 const enc = encodeURIComponent;
+export const PAGE_SIZE = 100;
 
 export interface TenantChoice {
   id: number;
@@ -83,8 +84,11 @@ export const api = {
   collections: (tenant: string) =>
     request<CollectionInfo[]>(`${BASE}/collections?tenant=${enc(tenant)}`),
 
+  // Neueste Datensätze zuerst; das Backend liefert höchstens PAGE_SIZE je Abfrage
   records: (tenant: string, collection: string) =>
-    request<RecordItem[]>(`${BASE}/collections/${enc(collection)}/records?tenant=${enc(tenant)}`),
+    request<RecordItem[]>(
+      `${BASE}/collections/${enc(collection)}/records?tenant=${enc(tenant)}&limit=${PAGE_SIZE}`,
+    ),
 
   updateRecord: (tenant: string, collection: string, id: number, body: RecordPatch) =>
     request<RecordItem>(`${BASE}/collections/${enc(collection)}/records/${id}?tenant=${enc(tenant)}`, {

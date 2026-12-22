@@ -163,6 +163,9 @@ Die Fristen stehen auch in den Datenschutzhinweisen und Nutzungsbedingungen (`fr
 | `TRUSTED_PROXY` | `frontend` | Adresse oder CIDR des nginx von raum5.tech, wie der Container ihn sieht |
 | `DEMO_TARGET_TOKEN` | `ticket_service` | Token für alle Anfragen außer `/health` |
 | `DEMO_TARGET_RETENTION_DAYS` | `ticket_service` | Datensätze löschen nach (Standard `30`) |
+| `DEMO_TARGET_MAX_RECORDS` | `ticket_service` | Datensätze je Mandant (Standard `500`), die ältesten fallen weg |
+| `DEMO_TARGET_DB` | `ticket_service` | SQLite-Datei (im Image `/app/data/demo_target.sqlite3`) |
+| `DEMO_TARGET_DATA` | `ticket_service` | alte JSON-Ablage; wird beim Start einmal übernommen (bis 20 MB) und umbenannt |
 
 ### Compose-Ergänzungen
 
@@ -194,8 +197,9 @@ Siehe [MONITORING_EVENTS.md](../MONITORING_EVENTS.md). API und Worker schreiben 
 
 Der Worker löscht stündlich nach den Fristen oben: alte Vorgänge, altes Protokoll, abgelaufene
 Einladungen, inaktive Sandboxen und Konten ohne Mandant (Mandanten, die ein Superadmin angelegt hat,
-sind ausgenommen). Das `ticket_service` löscht Datensätze nach 30 Tagen. Datenbank-Sicherungen müssen
-zu diesen Fristen passen.
+sind ausgenommen). Das `ticket_service` löscht Datensätze nach 30 Tagen und hält je Mandant höchstens
+500 Datensätze zu je höchstens 64 kB (auch der Demo-Konnektor und der Verbindungstest schicken höchstens
+64 kB); Listen liefert es seitenweise (höchstens 100). Datenbank-Sicherungen müssen zu diesen Fristen passen.
 
 ## Updates, Skalierung, Sicherung
 

@@ -76,12 +76,14 @@ async def collections(principal: CurrentPrincipal, session: DbSession, tenant: s
     return await _forward("GET", "/collections", {"tenant": demo_namespace(session, t)})
 
 
-@router.get("/collections/{collection}/records")
+@router.get("/collections/{collection}/records", summary="Neueste Datensätze einer Sammlung, seitenweise")
 async def records(collection: str, principal: CurrentPrincipal, session: DbSession,
-                  tenant: str = Query(max_length=60)) -> Any:
+                  tenant: str = Query(max_length=60), limit: int = Query(default=50, ge=1, le=100),
+                  offset: int = Query(default=0, ge=0, le=100_000)) -> Any:
     t, _ = _tenant(session, principal, tenant)
     _collection(collection)
-    rows = await _forward("GET", f"/collections/{collection}/records", {"tenant": demo_namespace(session, t)})
+    rows = await _forward("GET", f"/collections/{collection}/records",
+                          {"tenant": demo_namespace(session, t), "limit": limit, "offset": offset})
     return [_public(r, t.slug) for r in rows]
 
 

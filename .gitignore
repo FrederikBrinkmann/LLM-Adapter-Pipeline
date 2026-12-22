@@ -223,7 +223,7 @@ __marimo__/
 # Laufzeitdaten
 data/*.db
 data/*.db-*
-data/demo_target.json
+data/demo_target.*
 data/demo_credentials.txt
 data/recordings/
 

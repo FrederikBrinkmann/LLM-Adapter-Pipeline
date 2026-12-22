@@ -130,6 +130,7 @@ function App() {
   }, [tenant, active, key, reloadToken]);
 
   const items = records.key === key ? records.items : [];
+  const activeCount = collections.find((c) => c.name === active)?.count ?? 0;
   const selectedRecord = items.find((r) => r.id === selectedId) ?? null;
   const extraKeys = extraColumns(items);
 
@@ -245,6 +246,9 @@ function App() {
           <main className="card">
             <div className="table-head">
               <h2>{active && collectionLabel(active)}</h2>
+              {activeCount > items.length && (
+                <span className="muted count-hint">neueste {items.length} von {activeCount}</span>
+              )}
               {notice && (
                 <button type="button" className="notice" title="Ausblenden" onClick={() => setNotice(null)}>
                   {notice}

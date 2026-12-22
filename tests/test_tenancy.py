@@ -267,9 +267,11 @@ def test_ticket_service_requires_token_and_tenant(tmp_path, monkeypatch):
     import importlib
 
     monkeypatch.setenv("DEMO_TARGET_TOKEN", "t0k3n")
-    monkeypatch.setenv("DEMO_TARGET_DATA", str(tmp_path / "store.json"))
+    monkeypatch.setenv("DEMO_TARGET_DB", str(tmp_path / "store.sqlite3"))
+    monkeypatch.delenv("DEMO_TARGET_DATA", raising=False)
     import ticket_service.main as target
 
+    target.reset_store()
     target = importlib.reload(target)
     from fastapi.testclient import TestClient
 
@@ -289,7 +291,9 @@ def test_ticket_service_requires_token_and_tenant(tmp_path, monkeypatch):
                          headers=auth).status_code == 200
         assert api.delete("/records", headers=auth).status_code == 422
         # Aufbewahrung: alte Datensätze verschwinden
-        target.store.data["records"][0]["created_at"] = (utcnow() - timedelta(days=31)).isoformat()
-        assert target.store.prune() == 1
+        store = target.get_store()
+        store.db.execute("UPDATE records SET created_at = ?", ((utcnow() - timedelta(days=31)).isoformat(),))
+        assert store.prune() == 1
+    target.reset_store()
     monkeypatch.delenv("DEMO_TARGET_TOKEN")
     importlib.reload(target)
