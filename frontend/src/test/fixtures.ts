@@ -2,7 +2,7 @@
 // Die Zuweisungen prüfen beim Typecheck, dass jedes Pflichtfeld der Typen in api.ts in der Antwort
 // vorkommt: Entfernt oder benennt das Backend ein Feld um, schlägt `npm run typecheck` fehl.
 import type {
-  AccountInfo, ApiKey, AuditEntry, AuthConfig, Connector, Invite, JobDetail, JobPage, JobSummary, Me, Member,
+  AccountInfo, ApiKey, DryRunResult, AuditEntry, AuthConfig, Connector, Invite, JobDetail, JobPage, JobSummary, Me, Member,
   Limits, ModelInfo, Sample, Tenant, UseCase, UseCaseStats, UseCaseVersion,
 } from "../api";
 import { fail } from "./api-mock";
@@ -35,6 +35,7 @@ export const fx = {
   version1: () => typed<UseCaseVersion>(contract["GET /usecases/{id}/versions/{version}"]),
   stats: () => typed<UseCaseStats>(contract["GET /usecases/{id}/stats"]),
   samples: () => list<Sample>(contract["GET /usecases/{id}/samples"]),
+  dryRun: () => typed<DryRunResult>(contract["POST /usecases/{id}/dry-run"]),
   jobs: () => typed<JobPage>(contract["GET /jobs"]),
   jobsOverview: () => typed<{ by_status: Record<string, number>; total: number }>(contract["GET /jobs/overview"]),
   job: () => typed<JobDetail>(contract["GET /jobs/{id}"]),

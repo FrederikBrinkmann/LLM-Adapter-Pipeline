@@ -170,7 +170,7 @@ export default function UseCaseEditor() {
   return (
     <>
       <div className="uc-bar">
-        <div className="crumb"><Link to="/usecases">Use-Cases</Link><span>/</span><span>Version {uc.current_version}</span></div>
+        <div className="crumb"><Link to="/usecases">Anwendungsfälle</Link><span>/</span><span>Version {uc.current_version}</span></div>
         <div className="row between">
           <h1>{meta.name || uc.name}</h1>
           <div className="row">
@@ -209,7 +209,7 @@ export default function UseCaseEditor() {
       {tab === "general" && (
         <div className="uc-grid">
           <div className="card stack">
-            <h2>Use-Case</h2>
+            <h2>Anwendungsfall</h2>
             <label className="field">Name<input value={meta.name} onChange={(e) => setMeta({ ...meta, name: e.target.value })} /></label>
             <label className="field">Beschreibung<input value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} /></label>
             <label className="check"><input type="checkbox" checked={meta.active} onChange={(e) => setMeta({ ...meta, active: e.target.checked })} /> Aktiv (nimmt neue Mails an)</label>
@@ -321,7 +321,7 @@ export default function UseCaseEditor() {
                   <JsonInput key={`map-${cat.key}`} value={cat.mapping} onChange={(m) => setCat({ mapping: m })} />
                   <MappingPreview mapping={cat.mapping} context={sampleContext(config, cat, uc)} />
                 </div>
-              ) : <p className="small muted">Nutzt die Vorlage des Use-Cases (Abschnitt „Daten fürs Zielsystem“).</p>}
+              ) : <p className="small muted">Nutzt die Vorlage des Anwendungsfalls (Abschnitt „Daten fürs Zielsystem“).</p>}
             </div>
             <div className="card stack">
               <h3>Hinweise für Nachfragen</h3>
@@ -366,7 +366,7 @@ export default function UseCaseEditor() {
                 <div><b>{m.name}</b><div className="small muted">{m.username}, Ordner {m.folder}</div></div>
                 <span className={`badge ${m.last_error ? "err" : m.active ? "ok" : ""}`}>{m.last_error ? "Fehler" : m.active ? "Aktiv" : "Pausiert"}</span>
               </div>
-            )) : <p className="muted">Noch kein Postfach für diesen Use-Case.</p>}
+            )) : <p className="muted">Noch kein Postfach für diesen Anwendungsfall.</p>}
           </div>
           <div className="card stack">
             <div className="row between"><h2>Schnittstelle</h2><Link className="btn ghost small" to="/api-keys">API-Keys verwalten</Link></div>

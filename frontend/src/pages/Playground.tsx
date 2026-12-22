@@ -51,7 +51,7 @@ export function PlaygroundPanel({ useCaseId, config, embedded }: Props) {
           {samples?.map((s, i) => <option key={i} value={i}>{s.title}</option>)}
         </select>
         <select aria-label="Sprachmodell" style={{ width: "auto", maxWidth: "100%" }} value={modelId} onChange={(e) => setModelId(e.target.value)}>
-          <option value="">Modell des Use-Cases</option>
+          <option value="">Modell des Anwendungsfalls</option>
           {models?.map((m) => <option key={m.model_id} value={m.model_id}>{m.display_name}{m.experimental ? " (experimentell)" : ""}</option>)}
         </select>
         <button className="btn primary" onClick={() => void run({ text, subject, sender })} disabled={!useCaseId || !text.trim() || action.busy}>
@@ -89,16 +89,16 @@ export default function Playground() {
   if (!useCases) return <Loading />;
   return (
     <>
-      <PageHead title="Playground" sub="Eine Mail ausprobieren, ohne dass etwas gespeichert oder verschickt wird.">
+      <PageHead title="Ausprobieren" sub="Eine Mail auswerten lassen, ohne dass etwas gespeichert oder verschickt wird.">
         {useCases.length > 0 && (
-          <select aria-label="Use-Case" value={selected ?? ""} onChange={(e) => setParams({ usecase: e.target.value })} style={{ width: "auto" }}>
+          <select aria-label="Anwendungsfall" value={selected ?? ""} onChange={(e) => setParams({ usecase: e.target.value })} style={{ width: "auto" }}>
             {useCases.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
         )}
-        {selected && can("admin") && <Link className="btn ghost" to={`/usecases/${selected}`}>Use-Case bearbeiten</Link>}
+        {selected && can("admin") && <Link className="btn ghost" to={`/usecases/${selected}`}>Anwendungsfall bearbeiten</Link>}
       </PageHead>
       {useCases.length === 0
-        ? <div className="card"><Empty title="Noch kein Use-Case">Lege zuerst unter „Use-Cases“ fest, was aus den Mails ausgelesen werden soll.</Empty></div>
+        ? <div className="card"><Empty title="Noch kein Anwendungsfall">Lege zuerst unter „Anwendungsfälle“ fest, was aus den Mails ausgelesen werden soll.</Empty></div>
         : <PlaygroundPanel useCaseId={selected} config={detail?.config} />}
     </>
   );

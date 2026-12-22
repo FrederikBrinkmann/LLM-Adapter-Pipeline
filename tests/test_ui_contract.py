@@ -105,6 +105,9 @@ def _collect(client) -> dict[str, Any]:
     out["GET /usecases/{id}/versions/{version}"] = get(f"/usecases/{uc_id}/versions/1")
     out["GET /usecases/{id}/stats"] = get(f"/usecases/{uc_id}/stats")
     out["GET /usecases/{id}/samples"] = get(f"/usecases/{uc_id}/samples")[:2]
+    sample = SAMPLES["versicherung-schaden"][0]
+    out["POST /usecases/{id}/dry-run"] = send("POST", f"/usecases/{uc_id}/dry-run", {
+        "text": sample["text"], "subject": sample["subject"], "sender_email": sample["sender_email"]})
 
     out["GET /jobs"] = get("/jobs")
     out["GET /jobs/overview"] = get("/jobs/overview")

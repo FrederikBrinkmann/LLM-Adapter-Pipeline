@@ -68,7 +68,7 @@ function DeleteCard({ info }: { info: AccountInfo }) {
         <h2>Konto und Daten löschen</h2>
         <p className="muted small" style={{ marginTop: 4 }}>
           Löscht dein Konto in Inbound Lab sofort und endgültig, dazu deine Mitgliedschaften und jede Sandbox,
-          in der du der einzige Admin bist – mit allen Vorgängen, Use-Cases, Zielsystemen, Schlüsseln und
+          in der du der einzige Admin bist – mit allen Vorgängen, Anwendungsfällen, Zielsystemen, Schlüsseln und
           Datensätzen im Demo-Zielsystem. Einträge im Protokoll anderer Mandanten bleiben ohne deinen Namen erhalten.
         </p>
       </div>
