@@ -68,10 +68,14 @@ Ein guter Ablauf für eine Vorführung:
 
 1. **Mandant anlegen** (Superadmin, Seite „Mandanten“), optional gleich mit erstem Admin. Mit Keycloak bekommt der erste Admin einen Einladungslink.
 2. **Zielsystem anlegen** („Zielsysteme“):
+   - **Aus Vorlage**: Zammad, Microsoft Teams (Benachrichtigung), n8n, Make, Lexware Office und sevDesk
+     (nur Belegentwürfe) sowie Jira Cloud. Die Vorlage füllt Adresse, Anmeldung und Verbindungstest vor,
+     siehe [docs/zielsysteme.md](docs/zielsysteme.md).
    - **REST-API**: Methode, URL, Header und Anmeldung (Bearer, Basic, API-Key-Header oder OAuth2 Client Credentials). Dazu die Erfolgscodes und optional der Pfad zur Vorgangsnummer in der Antwort.
    - **Webhook**: Die Pipeline schickt einen signierten POST an eine URL des Kunden, siehe [docs/webhook.md](docs/webhook.md).
    - **Demo-System**: das eingebaute Zielsystem für Vorführungen.
-   - Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt. „Testen“ schickt ein Probe-Payload.
+   - Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt. „Testen“ schickt ein Probe-Payload,
+     „Verbindung testen“ (Vorlagen) prüft nur die Anmeldung, wo das Zielsystem das erlaubt.
 3. **Use-Case anlegen** („Use-Cases“): leer oder als Kopie einer Vorlage.
    - Kategorien mit Beschreibung und typischen Wörtern.
    - Felder mit Typ, Pflicht und Beschreibung für das Modell. Bei Listen (z. B. Bestellpositionen) gibt es Spalten je Position.
@@ -95,8 +99,8 @@ Ein guter Ablauf für eine Vorführung:
    sonst über den globalen SMTP-Zugang (`LLM_PIPELINE_SMTP_*`). Ohne beides gibt es keinen Versand.
 
 Sonderwünsche, die das Formular nicht abdeckt, gehen über die JSON-Ansicht des Use-Case-Editors. Für
-eine neue Art von Zielsystem kommt ein Typ in `backend/app/connectors/` dazu. Die Pipeline bleibt dabei
-unverändert.
+eine neue Art von Zielsystem kommt eine Vorlage in `backend/app/connectors/templates.py` oder ein Typ in
+`backend/app/connectors/` dazu. Die Pipeline bleibt dabei unverändert.
 
 ### Mapping
 
@@ -396,7 +400,7 @@ cd backend && python -m alembic -c alembic.ini revision --autogenerate -m "besch
 | `backend/app/pipeline/` | Klassifizieren, Auslesen, Belegprüfung, Bewertung, Verlauf abschneiden |
 | `backend/app/security/` | Schutzschichten ([docs/sicherheit.md](docs/sicherheit.md)) |
 | `backend/app/privacy/` | Erkennen und Pseudonymisieren personenbezogener Angaben |
-| `backend/app/connectors/` | REST, Webhook, Demo |
+| `backend/app/connectors/` | REST, Webhook, Demo; Vorlagen für verbreitete Zielsysteme in `templates.py` |
 | `backend/app/services/` | Jobs, Zustellung, Mail-Ingest, Antworten |
 | `backend/app/channels/` | IMAP, POP3, SMTP mit Befehlssperre ([docs/kanaele.md](docs/kanaele.md)) |
 | `backend/app/routes/` | API (OpenAPI unter `/docs`, Export in `docs/openapi.json`) |

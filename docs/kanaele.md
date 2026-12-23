@@ -81,3 +81,10 @@ Sprachmodell sie sieht: Bereinigung, Absender-Prüfung (mit `trusted_authserv_id
 nicht lesen lässt, wird übersprungen; das Protokoll hält `mail.unreadable` fest und das Postfach zeigt
 einen Hinweis. Ein neuer Kanal muss nur Rohnachrichten (RFC 5322) liefern, um alle Schichten zu bekommen;
 Kanäle ohne Mail-Kopfzeilen (z. B. Matrix) bekommen kein Absender-Vertrauen und gelten als „nicht prüfbar“.
+
+## Ausgang: Zielsysteme
+
+Kanäle bringen Mails herein; hinaus gehen Vorgänge über Zielsysteme (`backend/app/connectors/`). Für
+verbreitete Systeme gibt es Vorlagen (Zammad, Microsoft Teams, n8n, Make, Lexware Office, sevDesk,
+Jira Cloud), beschrieben in [zielsysteme.md](zielsysteme.md). Kein Zielsystem ist ein Rückkanal: Antworten
+werden nicht als Freigabe oder Befehl ausgewertet, freigegeben wird nur in Inbound Lab.
