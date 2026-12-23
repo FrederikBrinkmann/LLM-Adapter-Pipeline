@@ -16,18 +16,22 @@ def _nullable(json_type: str) -> list[str]:
     return [json_type, "null"]
 
 
+NUMBER_HINT = "Zahl als Text, wörtlich wie in der Mail mit allen Punkten und Kommas, z. B. \"10.812,13\""
+
+
 def _scalar_schema(ftype: str, enum_values: list[str], description: str) -> dict[str, Any]:
-    if ftype in ("number",):
-        schema: dict[str, Any] = {"type": _nullable("number")}
-    elif ftype == "integer":
-        schema = {"type": _nullable("integer")}
-    elif ftype == "boolean":
-        schema = {"type": _nullable("boolean")}
+    # Zahlen gehen als Text an das Modell: Muss es selbst eine JSON-Zahl bilden, verliert es bei
+    # "10.812,13" leicht die Trenner (1081213). Den Text liest values.parse_number, die Lesart prüft
+    # grounding.reconcile_number gegen die Mail.
+    if ftype == "boolean":
+        schema: dict[str, Any] = {"type": _nullable("boolean")}
     elif ftype == "enum":
         schema = {"type": _nullable("string"), "enum": [*enum_values, None]}
-    else:  # string, text, date, email, phone
+    else:  # string, text, number, integer, date, email, phone
         schema = {"type": _nullable("string")}
     hint = {
+        "number": NUMBER_HINT,
+        "integer": NUMBER_HINT,
         "date": "Datum im Format YYYY-MM-DD",
         "email": "E-Mail-Adresse",
         "phone": "Telefonnummer wie geschrieben",

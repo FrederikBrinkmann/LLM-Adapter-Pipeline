@@ -49,6 +49,7 @@ class Source:
         self.alnum = re.sub(r"[^0-9a-z]", "", self.lower)
         self.relative_dates = bool(_RELATIVE.search(self.text))
         self._numbers: set[float] | None = None
+        self._tokens: list[tuple[str, float]] | None = None
         self._dates: list[tuple[int, int, int | None]] | None = None
         self._phones: list[str] | None = None
 
@@ -71,6 +72,24 @@ class Source:
                         pass
             self._numbers = found
         return self._numbers
+
+    def number_tokens(self) -> list[tuple[str, float]]:
+        """(nur Ziffern, Wert) je Zahl im Text, z. B. ("1081213", 10812.13) für "10.812,13"."""
+        if self._tokens is None:
+            from ..pipeline.values import InvalidValue, parse_number
+
+            tokens = []
+            for match in _NUMBER.finditer(self.text):
+                raw = match.group(0).replace(" ", "").replace("'", "")
+                try:
+                    tokens.append((re.sub(r"\D", "", raw), round(parse_number(raw), 2)))
+                except InvalidValue:
+                    continue
+            self._tokens = tokens
+        return self._tokens
+
+    def has_number(self, number: float) -> bool:
+        return any(abs(number - n) < 0.005 for n in self.numbers())
 
     def dates(self) -> list[tuple[int, int, int | None]]:
         """(Tag, Monat, Jahr oder None) aller Datumsangaben im Text."""
@@ -150,6 +169,37 @@ def grounded(name: str, ftype: str, value: Any, source: Source) -> bool:
     return len(needle) < 3 or needle in source.alnum
 
 
+def reconcile_number(raw: Any, parsed: float, sources: list[Source]) -> float:
+    """Lesart einer Zahl, die in der Belegstelle bzw. der Mail steht.
+
+    1. Steht der gelesene Wert in der Quelle, bleibt er.
+    2. Sonst die andere Lesart eines mehrdeutigen Texts ("1.500": 1500 oder 1,5), wenn genau sie dort steht.
+    3. Sonst, wenn das Modell die Trenner verloren hat (1081213 oder "1.081213" für "10.812,13"): die Zahl
+       der Quelle mit genau diesen Ziffern, wenn es genau eine gibt.
+    Passt nichts, bleibt der Wert; die Belegprüfung (check) meldet ihn dann bei Beträgen als not_in_source.
+    """
+    from ..pipeline.values import InvalidValue, number_readings
+
+    sources = [s for s in sources if s.text.strip()]
+    if not sources or any(s.has_number(parsed) for s in sources):
+        return parsed
+    try:
+        readings = number_readings(raw)
+    except InvalidValue:
+        return parsed
+    for source in sources:
+        for reading in readings[1:]:
+            if source.has_number(reading):
+                return reading
+    digits = re.sub(r"\D", "", str(raw).split("e")[0])
+    if len(digits) >= 4:
+        for source in sources:
+            found = {value for d, value in source.number_tokens() if d == digits}
+            if len(found) == 1:
+                return found.pop() * (-1 if parsed < 0 else 1)
+    return parsed
+
+
 def check(fields: dict[str, Any], types: dict[str, str], text: str) -> dict[str, list[str]]:
     """Felder, deren Wert nicht in der Mail steht: {Name: ["not_in_source"]}."""
     source = Source(text)
@@ -157,4 +207,4 @@ def check(fields: dict[str, Any], types: dict[str, str], text: str) -> dict[str,
             if not grounded(name, types.get(name, "string"), value, source)}
 
 
-__all__ = ["Source", "check", "grounded", "kind"]
+__all__ = ["Source", "check", "grounded", "kind", "reconcile_number"]

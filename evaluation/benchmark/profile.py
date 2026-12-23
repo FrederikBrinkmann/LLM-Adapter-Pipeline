@@ -19,7 +19,8 @@ from .schema import (
 )
 
 PROMPT_HINTS = (
-    "Beträge ohne Währungszeichen als Zahl, die Währung separat im Feld currency (ISO-Code). "
+    "Beträge wörtlich wie in der Mail (z. B. 10.812,13), ohne Währungszeichen; die Währung separat im Feld "
+    "currency (ISO-Code). "
     "IBAN, BIC und USt-IdNr. so übernehmen, wie sie in der Mail stehen. "
     "Wenn eine Mail eine Angabe korrigiert, gilt der korrigierte Wert. "
     "Zitierte ältere Mails (Zeilen mit '>') sind nur Kontext; maßgeblich ist die neueste Nachricht. "

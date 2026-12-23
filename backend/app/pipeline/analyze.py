@@ -13,6 +13,7 @@ from typing import Any
 from ..config import settings
 from ..llm.adapter import LLMAdapter
 from ..llm.base import LLMError, StructuredRequest
+from ..security import grounding
 from ..usecases.config import UseCaseConfig
 from ..usecases.mapping import build_payload
 from ..usecases.rules import evaluate_priority
@@ -178,6 +179,7 @@ def evaluate(
     raw_fields = extraction.get("fields") or {}
     results: dict[str, FieldResult] = {}
     missing, invalid = [], []
+    source: grounding.Source | None = None
     for fdef in config.fields_for(category):
         raw = raw_fields.get(fdef.name) or {}
         if not isinstance(raw, dict):
@@ -189,6 +191,11 @@ def evaluate(
             error = None
         except InvalidValue as exc:
             value, error = None, f"{raw.get('value')!r}: {exc}"
+        if fdef.type == "number" and value is not None and not raw.get("corrected"):
+            # Lesart wählen, die in der Belegstelle bzw. der Mail steht ("1.500", verlorene Trenner)
+            source = source or grounding.Source(text)
+            quote = [grounding.Source(evidence)] if isinstance(evidence, str) and evidence.strip() else []
+            value = grounding.reconcile_number(raw.get("value"), value, [*quote, source])
         conf, span, found = score_field(value, evidence, label, text)
         if raw.get("corrected") and not is_empty(value):
             conf = 1.0  # von einem Menschen bestätigt oder korrigiert
