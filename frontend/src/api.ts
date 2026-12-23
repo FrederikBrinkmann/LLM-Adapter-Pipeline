@@ -174,6 +174,21 @@ export interface Connector {
   active: boolean; created_at: string; updated_at: string;
 }
 export interface ConnectorTypeInfo { config_schema: Record<string, unknown>; secrets: string[] }
+/** Vorlage für ein verbreitetes Zielsystem (GET /connectors/templates, backend/app/connectors/templates.py). */
+export interface TemplateField {
+  key: string; label: string; help: string; kind: "text" | "url" | "email" | "bool" | "select" | "number" | "field";
+  default: unknown; required: boolean; choices: { value: string | number; label: string }[]; placeholder: string;
+}
+export interface TemplateSecret { key: string; label: string; help: string; required: boolean; kind: "password" | "url" }
+export interface ConnectorTemplate {
+  id: string; name: string; group: string; summary: string; type: ConnectorType; fields: TemplateField[];
+  secrets: TemplateSecret[]; auth: string; check: string; notes: string[]; four_eyes: boolean; sends: string[];
+}
+/** POST /connectors/{id}/check: Antwort des Zielsystems kommt nicht mit, nur das Ergebnis. */
+export interface ConnectorCheck {
+  ok: boolean; status_code?: number | null; message?: string; error?: string; retry_after?: number | null;
+  mode: "check" | "send";
+}
 export type MailProtocol = "imap" | "pop3";
 export type TlsMode = "ssl" | "starttls";
 export type AccessMode = "read_only" | "drafts" | "send_with_approval";

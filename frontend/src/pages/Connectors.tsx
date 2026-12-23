@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { get, patch, post, type Connector, type ConnectorType } from "../api";
+import { get, patch, post, type Connector, type ConnectorCheck, type ConnectorTemplate, type ConnectorType } from "../api";
 import { SkeletonList } from "../components/motion";
 import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, Empty, Json, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
+import { TemplateForm, TemplatePicker, checkText, templateOf } from "./ConnectorTemplates";
 
 type AuthType = "none" | "bearer" | "basic" | "api_key" | "oauth2_client_credentials";
 type Method = "POST" | "PUT" | "PATCH";
@@ -163,27 +164,43 @@ function secretKeyFor(f: Form): string | null {
 function targetOf(c: Connector): string {
   const cfg = c.config as Cfg;
   if (c.type === "demo") return `Sammlung ${str(cfg.collection) || "–"}`;
+  if (cfg.url_secret) return "Adresse verschlüsselt gespeichert";
   return str(cfg.url) || "–";
 }
 
+type TemplateDialog = { step: "pick" } | { step: "form"; template: ConnectorTemplate; connector: Connector | null };
+
 export default function Connectors() {
   const list = useLoad(() => get<Connector[]>("/connectors"), []);
+  const templates = useLoad(() => get<ConnectorTemplate[]>("/connectors/templates"), []);
   const testRun = useAction();
   const [editing, setEditing] = useState<Connector | "new" | null>(null);
+  const [fromTemplate, setFromTemplate] = useState<TemplateDialog | null>(null);
   const [testing, setTesting] = useState<{ name: string; result: TestResult } | null>(null);
+  const [checked, setChecked] = useState<{ name: string; result: ConnectorCheck } | null>(null);
 
   const runTest = async (c: Connector) => {
     const result = await testRun.run(() => post<TestResult>(`/connectors/${c.id}/test`, {}));
     if (result) setTesting({ name: c.name, result });
+  };
+  const runCheck = async (c: Connector) => {
+    const result = await testRun.run(() => post<ConnectorCheck>(`/connectors/${c.id}/check`, {}));
+    if (result) setChecked({ name: c.name, result });
+  };
+  const edit = (c: Connector) => {
+    const template = templateOf(c, templates.data);
+    if (template) setFromTemplate({ step: "form", template, connector: c });
+    else setEditing(c);
   };
 
   return (
     <>
       <PageHead
         title="Zielsysteme"
-        sub="Wohin ausgelesene Vorgänge gehen: eigenes System per REST oder Webhook, oder das eingebaute Demo-System."
+        sub="Wohin ausgelesene Vorgänge gehen: aus einer Vorlage, eigenes System per REST oder Webhook, oder das Demo-System."
       >
-        <button className="btn" onClick={() => setEditing("new")}>Neues Zielsystem</button>
+        <button className="btn ghost" onClick={() => setEditing("new")}>Neues Zielsystem</button>
+        <button className="btn" onClick={() => setFromTemplate({ step: "pick" })} disabled={!templates.data}>Aus Vorlage anlegen</button>
       </PageHead>
 
       <Alert>{list.error}</Alert>
@@ -205,10 +222,17 @@ export default function Connectors() {
               </tr>
             </thead>
             <tbody>
-              {list.data.map((c) => (
+              {list.data.map((c) => {
+                const template = templateOf(c, templates.data);
+                return (
                 <tr key={c.id}>
                   <td><b>{c.name}</b></td>
-                  <td><span className={`badge ${TYPE_KIND[c.type]}`}>{TYPE_LABEL[c.type]}</span></td>
+                  <td>
+                    <span className="row" style={{ gap: 4 }}>
+                      <span className={`badge ${TYPE_KIND[c.type]}`}>{TYPE_LABEL[c.type]}</span>
+                      {template && <span className="badge" title="Aus Vorlage angelegt">{template.name}</span>}
+                    </span>
+                  </td>
                   <td className="small">{targetOf(c)}</td>
                   <td>
                     {c.secrets_set.length > 0 ? (
@@ -222,12 +246,17 @@ export default function Connectors() {
                   <td><span className={`badge ${c.active ? "ok" : ""}`}>{c.active ? "Ja" : "Nein"}</span></td>
                   <td>
                     <div className="row">
-                      <AsyncButton className="btn ghost small" action={testRun} onClick={() => runTest(c)} pendingLabel="Wird getestet …" successLabel="Getestet">Testen</AsyncButton>
-                      <button className="btn ghost small" onClick={() => setEditing(c)}>Bearbeiten</button>
+                      {template ? (
+                        <AsyncButton className="btn ghost small" action={testRun} onClick={() => runCheck(c)} pendingLabel="Wird getestet …" successLabel="Getestet">Verbindung testen</AsyncButton>
+                      ) : (
+                        <AsyncButton className="btn ghost small" action={testRun} onClick={() => runTest(c)} pendingLabel="Wird getestet …" successLabel="Getestet">Testen</AsyncButton>
+                      )}
+                      <button className="btn ghost small" onClick={() => edit(c)}>Bearbeiten</button>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -257,6 +286,46 @@ export default function Connectors() {
               list.reload();
             }}
           />
+        </Modal>
+      )}
+
+      {fromTemplate && templates.data && (
+        <Modal
+          wide
+          title={fromTemplate.step === "pick" ? "Aus Vorlage anlegen"
+            : `${fromTemplate.template.name} ${fromTemplate.connector ? "bearbeiten" : "einrichten"}`}
+          onClose={() => setFromTemplate(null)}
+        >
+          {fromTemplate.step === "pick" ? (
+            <TemplatePicker templates={templates.data} onPick={(template) => setFromTemplate({ step: "form", template, connector: null })} />
+          ) : (
+            <TemplateForm
+              template={fromTemplate.template}
+              connector={fromTemplate.connector}
+              onBack={() => setFromTemplate(fromTemplate.connector ? null : { step: "pick" })}
+              onDone={() => {
+                setFromTemplate(null);
+                list.reload();
+              }}
+            />
+          )}
+        </Modal>
+      )}
+
+      {checked && (
+        <Modal title={`Verbindung: ${checked.name}`} onClose={() => setChecked(null)}>
+          <div className="stack">
+            <span className={`badge ${checked.result.ok ? "ok" : "err"}`} style={{ alignSelf: "flex-start" }}>
+              <span className="dot" />
+              {checked.result.ok ? "Erfolgreich" : "Fehlgeschlagen"}
+            </span>
+            <p>{checkText(checked.result)}</p>
+            <p className="small faint">
+              {checked.result.mode === "check"
+                ? "Geprüft wurde nur die Anmeldung; angelegt wurde nichts."
+                : "Ein Testvorgang wurde gesendet. Die Antwort des Zielsystems wird nicht angezeigt."}
+            </p>
+          </div>
         </Modal>
       )}
 

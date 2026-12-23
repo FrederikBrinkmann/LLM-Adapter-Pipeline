@@ -104,3 +104,23 @@ test("Postfächer zeigen TLS und Absender-Prüfung erklärt sich", async ({ page
   await expect(note).toBeHidden();
   await expect(tip).toBeFocused();
 });
+
+test("Zielsystem aus Vorlage: anlegen und im Vorlagenformular bearbeiten", async ({ page }) => {
+  await login(page);
+  await page.goto("/connectors");
+  await page.getByRole("button", { name: "Aus Vorlage anlegen" }).click();
+  await page.getByRole("dialog", { name: "Aus Vorlage anlegen" }).getByRole("button", { name: /Zammad/ }).click();
+  const form = page.getByRole("dialog", { name: "Zammad einrichten" });
+  await form.getByLabel(/^Name/).fill("Zammad E2E");
+  await form.getByLabel(/^Adresse der Zammad-Instanz/).fill("https://support.example.org");
+  await form.getByLabel(/^Zugriffstoken/).fill("e2e-token-nur-zum-test");
+  await form.getByRole("button", { name: "Speichern" }).click();
+  await expect(form).toBeHidden();
+  const row = page.getByRole("row").filter({ hasText: "Zammad E2E" });
+  await expect(row.getByRole("button", { name: "Verbindung testen" })).toBeVisible();
+  await expect(row).not.toContainText("e2e-token-nur-zum-test");
+  await row.getByRole("button", { name: "Bearbeiten" }).click();
+  const edit = page.getByRole("dialog", { name: "Zammad bearbeiten" });
+  await expect(edit.getByLabel(/^Adresse der Zammad-Instanz/)).toHaveValue("https://support.example.org");
+  await expect(edit.getByLabel(/^Zugriffstoken/)).toHaveAttribute("placeholder", /gesetzt/);
+});

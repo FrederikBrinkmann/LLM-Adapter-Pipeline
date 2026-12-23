@@ -53,7 +53,7 @@
       "actor": "demo@inbound.local",
       "created_at": "2026-12-20T09:30:00+00:00",
       "details": {},
-      "id": 12,
+      "id": 13,
       "target_id": "1",
       "target_type": "tenant",
       "tenant_id": 1,
@@ -66,7 +66,7 @@
       "details": {
         "role": "reviewer"
       },
-      "id": 11,
+      "id": 12,
       "target_id": "1",
       "target_type": "invite",
       "tenant_id": 1,
@@ -77,7 +77,7 @@
       "actor": "demo@inbound.local",
       "created_at": "2026-12-20T09:30:00+00:00",
       "details": {},
-      "id": 10,
+      "id": 11,
       "target_id": "2",
       "target_type": "api_key",
       "tenant_id": 1,
@@ -91,7 +91,7 @@
         "name": "Altes System",
         "prefix": "ilab_BSPL02"
       },
-      "id": 9,
+      "id": 10,
       "target_id": "2",
       "target_type": "api_key",
       "tenant_id": 1,
@@ -105,7 +105,7 @@
         "name": "Mailserver",
         "prefix": "ilab_BSPL01"
       },
-      "id": 8,
+      "id": 9,
       "target_id": "1",
       "target_type": "api_key",
       "tenant_id": 1,
@@ -121,9 +121,24 @@
         "name": "Posteingang",
         "protocol": "imap"
       },
-      "id": 7,
+      "id": 8,
       "target_id": "1",
       "target_type": "mailbox",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "connector.created",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "name": "Zammad Support",
+        "template": "zammad",
+        "type": "rest"
+      },
+      "id": 7,
+      "target_id": "5",
+      "target_type": "connector",
       "tenant_id": 1,
       "user_id": 2
     },
@@ -343,6 +358,633 @@
       "secrets_set": [],
       "type": "demo",
       "updated_at": "2026-12-20T09:30:00+00:00"
+    },
+    {
+      "active": true,
+      "config": {
+        "auth": {
+          "client_id": null,
+          "header_name": "Authorization",
+          "prefix": "Token token=",
+          "scope": null,
+          "token_url": null,
+          "type": "api_key",
+          "username": null
+        },
+        "check_url": "https://support.example.org/api/v1/users/me",
+        "headers": {},
+        "method": "POST",
+        "reference_path": "number",
+        "send_idempotency_key": false,
+        "success_codes": [
+          200,
+          201
+        ],
+        "template": {
+          "id": "zammad",
+          "values": {
+            "base_url": "https://support.example.org",
+            "extra_tags": "",
+            "fallback_customer": "",
+            "group": "Service",
+            "internal": true
+          }
+        },
+        "timeout_seconds": 15.0,
+        "url": "https://support.example.org/api/v1/tickets",
+        "url_secret": false
+      },
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "id": 5,
+      "name": "Zammad Support",
+      "secrets_set": [
+        "api_key"
+      ],
+      "type": "rest",
+      "updated_at": "2026-12-20T09:30:00+00:00"
+    }
+  ],
+  "GET /connectors/templates": [
+    {
+      "auth": "Header Authorization: Token token=…",
+      "check": "GET /api/v1/users/me",
+      "fields": [
+        {
+          "choices": [],
+          "default": null,
+          "help": "Ohne Pfad, z. B. https://support.firma.de",
+          "key": "base_url",
+          "kind": "url",
+          "label": "Adresse der Zammad-Instanz",
+          "placeholder": "https://support.firma.de",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "Users",
+          "help": "Zammad-Gruppe, in der die Tickets landen (muss es geben).",
+          "key": "group",
+          "kind": "text",
+          "label": "Gruppe",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": true,
+          "help": "Der Artikel ist dann für Kundinnen und Kunden nicht sichtbar.",
+          "key": "internal",
+          "kind": "bool",
+          "label": "Notiz nur intern",
+          "placeholder": "",
+          "required": false
+        },
+        {
+          "choices": [],
+          "default": null,
+          "help": "E-Mail-Adresse, wenn der Vorgang keinen Absender hat. Sonst ist der Absender der Kunde (Zammad legt ihn bei Bedarf an).",
+          "key": "fallback_customer",
+          "kind": "email",
+          "label": "Ersatz-Kunde",
+          "placeholder": "",
+          "required": false
+        },
+        {
+          "choices": [],
+          "default": null,
+          "help": "Kommagetrennt, zusätzlich zu Kategorie und Priorität.",
+          "key": "extra_tags",
+          "kind": "text",
+          "label": "Weitere Tags",
+          "placeholder": "",
+          "required": false
+        }
+      ],
+      "four_eyes": false,
+      "group": "Ticketsystem",
+      "id": "zammad",
+      "name": "Zammad",
+      "notes": [],
+      "secrets": [
+        {
+          "help": "Unter Profil > Token-Zugriff anlegen, Berechtigung ticket.agent.",
+          "key": "api_key",
+          "kind": "password",
+          "label": "Zugriffstoken",
+          "required": true
+        }
+      ],
+      "sends": [
+        "Betreff als Titel",
+        "Zusammenfassung und ausgelesene Felder als Notiz",
+        "Absender als Kunde",
+        "Kategorie und Priorität als Tags",
+        "Link zum Vorgang"
+      ],
+      "summary": "Legt je Vorgang ein Ticket mit Notiz an. Tags aus Kategorie und Priorität.",
+      "type": "rest"
+    },
+    {
+      "auth": "Signatur in der Workflow-Adresse",
+      "check": "Sendet eine Testkarte in den Kanal",
+      "fields": [
+        {
+          "choices": [],
+          "default": "Neuer Vorgang in Inbound Lab",
+          "help": "Erste Zeile der Karte.",
+          "key": "heading",
+          "kind": "text",
+          "label": "Überschrift",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": true,
+          "help": "Betreff der Mail in der Karte (E-Mail-Adressen und IBAN werden entfernt). Aus: nur Vorgangsnummer.",
+          "key": "show_subject",
+          "kind": "bool",
+          "label": "Betreff zeigen",
+          "placeholder": "",
+          "required": false
+        }
+      ],
+      "four_eyes": false,
+      "group": "Benachrichtigung",
+      "id": "teams",
+      "name": "Microsoft Teams",
+      "notes": [
+        "Nur Benachrichtigung: Freigaben bleiben in Inbound Lab.",
+        "Keine IBAN, kein Mailtext, keine ausgelesenen Felder, kein Absender."
+      ],
+      "secrets": [
+        {
+          "help": "In Teams: Workflows > „Post to a channel when a webhook request is received“, die angezeigte Adresse kopieren. Sie enthält eine Signatur und wird verschlüsselt gespeichert.",
+          "key": "url",
+          "kind": "url",
+          "label": "Workflow-Adresse",
+          "required": true
+        }
+      ],
+      "sends": [
+        "Vorgangsnummer und Link",
+        "Betreff (ohne Adressen und IBAN)",
+        "Kategorie",
+        "Priorität",
+        "Risikohinweis"
+      ],
+      "summary": "Meldet neue Vorgänge als Karte in einem Kanal. Nur Hinweis mit Link, keine Inhalte, keine Freigabe.",
+      "type": "rest"
+    },
+    {
+      "auth": "HMAC-SHA256 in X-Inbound-Signature",
+      "check": "Sendet einen signierten Testvorgang",
+      "fields": [
+        {
+          "choices": [],
+          "default": null,
+          "help": "Production-URL des Webhook-Knotens (nicht die Test-URL).",
+          "key": "url",
+          "kind": "url",
+          "label": "Webhook-Adresse",
+          "placeholder": "https://n8n.firma.de/webhook/…",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "case.created",
+          "help": "Steht im Feld event, damit ein Workflow mehrere Arten unterscheiden kann.",
+          "key": "event",
+          "kind": "text",
+          "label": "Event",
+          "placeholder": "",
+          "required": true
+        }
+      ],
+      "four_eyes": false,
+      "group": "Automatisierung",
+      "id": "n8n",
+      "name": "n8n",
+      "notes": [
+        "Ihr Workflow muss die Signatur prüfen, bevor er etwas tut.",
+        "Freigaben bleiben in Inbound Lab: Antworten des Workflows werden nicht ausgewertet."
+      ],
+      "secrets": [
+        {
+          "help": "Langer Zufallswert, z. B. 32 Zeichen. Derselbe Wert gehört in die Prüfung im Workflow (siehe Anleitung).",
+          "key": "signing_secret",
+          "kind": "password",
+          "label": "Signing-Secret",
+          "required": true
+        }
+      ],
+      "sends": [
+        "Umschlag mit schema_version, id, event, created_at",
+        "Vorgangsnummer, Link, Kategorie, Priorität",
+        "Payload aus dem Mapping des Use-Cases"
+      ],
+      "summary": "Signierter Webhook mit versioniertem Payload. Ihr Workflow prüft die Signatur und arbeitet weiter.",
+      "type": "webhook"
+    },
+    {
+      "auth": "HMAC-SHA256 in X-Inbound-Signature",
+      "check": "Sendet einen signierten Testvorgang",
+      "fields": [
+        {
+          "choices": [],
+          "default": null,
+          "help": "Adresse des Moduls „Custom webhook“.",
+          "key": "url",
+          "kind": "url",
+          "label": "Webhook-Adresse",
+          "placeholder": "https://hook.eu1.make.com/…",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "case.created",
+          "help": "Steht im Feld event, damit ein Workflow mehrere Arten unterscheiden kann.",
+          "key": "event",
+          "kind": "text",
+          "label": "Event",
+          "placeholder": "",
+          "required": true
+        }
+      ],
+      "four_eyes": false,
+      "group": "Automatisierung",
+      "id": "make",
+      "name": "Make",
+      "notes": [
+        "Ihr Workflow muss die Signatur prüfen, bevor er etwas tut.",
+        "Freigaben bleiben in Inbound Lab: Antworten des Workflows werden nicht ausgewertet."
+      ],
+      "secrets": [
+        {
+          "help": "Langer Zufallswert, z. B. 32 Zeichen. Derselbe Wert gehört in die Prüfung im Workflow (siehe Anleitung).",
+          "key": "signing_secret",
+          "kind": "password",
+          "label": "Signing-Secret",
+          "required": true
+        }
+      ],
+      "sends": [
+        "Umschlag mit schema_version, id, event, created_at",
+        "Vorgangsnummer, Link, Kategorie, Priorität",
+        "Payload aus dem Mapping des Use-Cases"
+      ],
+      "summary": "Signierter Webhook mit versioniertem Payload. Ihr Workflow prüft die Signatur und arbeitet weiter.",
+      "type": "webhook"
+    },
+    {
+      "auth": "Header Authorization: Bearer …",
+      "check": "GET /v1/profile",
+      "fields": [
+        {
+          "choices": [],
+          "default": "https://api.lexware.io",
+          "help": "Public API von Lexware Office.",
+          "key": "base_url",
+          "kind": "url",
+          "label": "API-Adresse",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "lieferant",
+          "help": "Name des Felds im Use-Case. Wird nur als Text übernommen, es entsteht kein Kontakt.",
+          "key": "field_supplier",
+          "kind": "field",
+          "label": "Feld Lieferant",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "rechnungsnummer",
+          "help": "Name des Felds im Use-Case.",
+          "key": "field_number",
+          "kind": "field",
+          "label": "Feld Rechnungsnummer",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "betrag",
+          "help": "Name des Felds im Use-Case. Ohne gültigen Betrag wird nichts übergeben.",
+          "key": "field_amount",
+          "kind": "field",
+          "label": "Feld Bruttobetrag",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "rechnungsdatum",
+          "help": "Fehlt es, gilt das heutige Datum mit einem Hinweis im Beleg.",
+          "key": "field_date",
+          "kind": "field",
+          "label": "Feld Rechnungsdatum",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "faellig_am",
+          "help": "Optional.",
+          "key": "field_due",
+          "kind": "field",
+          "label": "Feld Fälligkeit",
+          "placeholder": "",
+          "required": false
+        },
+        {
+          "choices": [
+            {
+              "label": "19 %",
+              "value": 19
+            },
+            {
+              "label": "7 %",
+              "value": 7
+            },
+            {
+              "label": "0 %",
+              "value": 0
+            }
+          ],
+          "default": 19,
+          "help": "Für den ganzen Beleg; Aufteilung bitte im Buchhaltungssystem.",
+          "key": "tax_rate",
+          "kind": "select",
+          "label": "Steuersatz",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "",
+          "help": "Optional. Ohne Kategorie ordnen Sie den Beleg in Lexware Office zu.",
+          "key": "category_id",
+          "kind": "text",
+          "label": "Buchungskategorie (ID)",
+          "placeholder": "",
+          "required": false
+        }
+      ],
+      "four_eyes": true,
+      "group": "Buchhaltung",
+      "id": "lexware",
+      "name": "Lexware Office",
+      "notes": [
+        "Nur Belegentwurf: nichts wird gebucht oder bezahlt.",
+        "Die IBAN wird nie übertragen und nie in Stammdaten geschrieben; es entsteht kein Kontakt.",
+        "Bankverbindung, Zahlung oder anderes Hochrisiko: Übergabe erst nach Freigabe durch zwei Personen."
+      ],
+      "secrets": [
+        {
+          "help": "In Lexware Office unter Erweiterungen > Public API erzeugen.",
+          "key": "token",
+          "kind": "password",
+          "label": "API-Schlüssel",
+          "required": true
+        }
+      ],
+      "sends": [
+        "Lieferant als Text",
+        "Rechnungsnummer",
+        "Rechnungs- und Fälligkeitsdatum",
+        "Bruttobetrag und Steuer",
+        "Link zum Vorgang"
+      ],
+      "summary": "Legt Eingangsrechnungen als Beleg „zu prüfen“ an. Kein Buchen, keine Zahlung.",
+      "type": "rest"
+    },
+    {
+      "auth": "Header Authorization: <API-Token>",
+      "check": "GET /api/v1/Tools/bookkeepingSystemVersion",
+      "fields": [
+        {
+          "choices": [],
+          "default": "https://my.sevdesk.de",
+          "help": "Adresse der sevDesk-API.",
+          "key": "base_url",
+          "kind": "url",
+          "label": "API-Adresse",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "lieferant",
+          "help": "Name des Felds im Use-Case. Wird nur als Text übernommen, es entsteht kein Kontakt.",
+          "key": "field_supplier",
+          "kind": "field",
+          "label": "Feld Lieferant",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "rechnungsnummer",
+          "help": "Name des Felds im Use-Case.",
+          "key": "field_number",
+          "kind": "field",
+          "label": "Feld Rechnungsnummer",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "betrag",
+          "help": "Name des Felds im Use-Case. Ohne gültigen Betrag wird nichts übergeben.",
+          "key": "field_amount",
+          "kind": "field",
+          "label": "Feld Bruttobetrag",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "rechnungsdatum",
+          "help": "Fehlt es, gilt das heutige Datum mit einem Hinweis im Beleg.",
+          "key": "field_date",
+          "kind": "field",
+          "label": "Feld Rechnungsdatum",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "faellig_am",
+          "help": "Optional.",
+          "key": "field_due",
+          "kind": "field",
+          "label": "Feld Fälligkeit",
+          "placeholder": "",
+          "required": false
+        },
+        {
+          "choices": [
+            {
+              "label": "19 %",
+              "value": 19
+            },
+            {
+              "label": "7 %",
+              "value": 7
+            },
+            {
+              "label": "0 %",
+              "value": 0
+            }
+          ],
+          "default": 19,
+          "help": "Für den ganzen Beleg; Aufteilung bitte im Buchhaltungssystem.",
+          "key": "tax_rate",
+          "kind": "select",
+          "label": "Steuersatz",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "",
+          "help": "Optional, je nach sevDesk-Version nötig (accountDatev).",
+          "key": "account_datev_id",
+          "kind": "text",
+          "label": "Buchungskonto (ID)",
+          "placeholder": "",
+          "required": false
+        },
+        {
+          "choices": [],
+          "default": "",
+          "help": "Optional; leer bedeutet Standard-Besteuerung.",
+          "key": "tax_rule_id",
+          "kind": "text",
+          "label": "Steuerregel (ID)",
+          "placeholder": "",
+          "required": false
+        }
+      ],
+      "four_eyes": true,
+      "group": "Buchhaltung",
+      "id": "sevdesk",
+      "name": "sevDesk",
+      "notes": [
+        "Nur Belegentwurf: nichts wird gebucht oder bezahlt.",
+        "Die IBAN wird nie übertragen und nie in Stammdaten geschrieben; es entsteht kein Kontakt.",
+        "Bankverbindung, Zahlung oder anderes Hochrisiko: Übergabe erst nach Freigabe durch zwei Personen."
+      ],
+      "secrets": [
+        {
+          "help": "In sevDesk unter Einstellungen > Benutzer > API-Token.",
+          "key": "api_key",
+          "kind": "password",
+          "label": "API-Token",
+          "required": true
+        }
+      ],
+      "sends": [
+        "Lieferant als Text",
+        "Rechnungsnummer",
+        "Rechnungs- und Fälligkeitsdatum",
+        "Bruttobetrag und Steuer",
+        "Link zum Vorgang"
+      ],
+      "summary": "Legt Eingangsrechnungen als Beleg im Status Entwurf an. Kein Buchen, keine Zahlung.",
+      "type": "rest"
+    },
+    {
+      "auth": "Basic mit E-Mail und API-Token",
+      "check": "GET /rest/api/3/myself",
+      "fields": [
+        {
+          "choices": [],
+          "default": null,
+          "help": "Ihre Cloud-Instanz ohne Pfad.",
+          "key": "base_url",
+          "kind": "url",
+          "label": "Jira-Adresse",
+          "placeholder": "https://firma.atlassian.net",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": null,
+          "help": "Zu diesem Konto gehört das API-Token. Am besten ein eigenes Konto nur für Inbound Lab mit Rechten im Projekt.",
+          "key": "email",
+          "kind": "email",
+          "label": "E-Mail des Jira-Kontos",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": null,
+          "help": "Großbuchstaben, z. B. SUP.",
+          "key": "project_key",
+          "kind": "text",
+          "label": "Projektschlüssel",
+          "placeholder": "SUP",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "Task",
+          "help": "Name wie in Jira, z. B. Task, Bug oder Aufgabe.",
+          "key": "issue_type",
+          "kind": "text",
+          "label": "Vorgangstyp",
+          "placeholder": "",
+          "required": true
+        },
+        {
+          "choices": [],
+          "default": "inbound-lab",
+          "help": "Kommagetrennt, zusätzlich zu Kategorie und Priorität.",
+          "key": "extra_labels",
+          "kind": "text",
+          "label": "Weitere Labels",
+          "placeholder": "",
+          "required": false
+        },
+        {
+          "choices": [],
+          "default": false,
+          "help": "Nur einschalten, wenn das Feld Priorität im Projekt beim Anlegen erlaubt ist.",
+          "key": "set_priority",
+          "kind": "bool",
+          "label": "Priorität setzen",
+          "placeholder": "",
+          "required": false
+        }
+      ],
+      "four_eyes": false,
+      "group": "Projektmanagement",
+      "id": "jira",
+      "name": "Jira Cloud",
+      "notes": [],
+      "secrets": [
+        {
+          "help": "Unter id.atlassian.com > Sicherheit > API-Token erstellen.",
+          "key": "password",
+          "kind": "password",
+          "label": "API-Token",
+          "required": true
+        }
+      ],
+      "sends": [
+        "Betreff als Zusammenfassung",
+        "Zusammenfassung und Felder als Beschreibung",
+        "Labels",
+        "Link zum Vorgang"
+      ],
+      "summary": "Legt je Vorgang ein Issue an. Beschreibung im Atlassian-Format, Labels aus Kategorie und Priorität.",
+      "type": "rest"
     }
   ],
   "GET /health": {
@@ -916,7 +1558,7 @@
     },
     "max_connectors": {
       "limit": 10,
-      "used": 4
+      "used": 5
     },
     "max_jobs_per_day": {
       "limit": 200,

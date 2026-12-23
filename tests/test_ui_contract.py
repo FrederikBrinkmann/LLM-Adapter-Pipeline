@@ -113,7 +113,12 @@ def _collect(client) -> dict[str, Any]:
     out["GET /jobs"] = get("/jobs")
     out["GET /jobs/overview"] = get("/jobs/overview")
     out["GET /jobs/{id}"] = get(f"/jobs/{delivered}")
+    send("POST", "/connectors/from-template", {
+        "template": "zammad", "name": "Zammad Support",
+        "values": {"base_url": "https://support.example.org", "group": "Service"},
+        "secrets": {"api_key": "zammad-beispiel-token"}})
     out["GET /connectors"] = get("/connectors")
+    out["GET /connectors/templates"] = get("/connectors/templates")
 
     out["GET /mailboxes/options"] = get("/mailboxes/options")
     send("POST", "/mailboxes", {"name": "Posteingang", "protocol": "imap", "host": "imap.example.org", "port": 993,

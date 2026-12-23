@@ -109,3 +109,15 @@ test("Sicherheit: mobil", async ({ page }) => {
   await openJob(page, /Neue Bankverbindung/, "review");
   await shot(page, "m02-vorgang-bankdaten-mobil");
 });
+
+test("Zielsysteme: Vorlagen", async ({ page }) => {
+  await login(page);
+  await page.goto("/connectors");
+  await page.getByRole("button", { name: "Aus Vorlage anlegen" }).click();
+  const picker = page.getByRole("dialog", { name: "Aus Vorlage anlegen" });
+  await expect(picker.getByRole("list", { name: "Vorlagen" })).toBeVisible();
+  await shot(page, "13-zielsysteme-vorlagen");
+  await picker.getByRole("button", { name: /Lexware Office/ }).click();
+  await expect(page.getByRole("dialog", { name: "Lexware Office einrichten" })).toBeVisible();
+  await shot(page, "13b-zielsysteme-vorlage-lexware");
+});
