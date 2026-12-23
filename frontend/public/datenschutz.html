@@ -12,7 +12,7 @@
 <main>
 <article>
 <h1>Datenschutzhinweise für Inbound Lab</h1>
-<p class="stand">Stand: 23. Dezember 2026</p>
+<p class="stand">Stand: 24. Dezember 2026</p>
 
 <p class="hint">Inbound Lab ist ein Prototyp. Bitte gib keine echten personenbezogenen Daten ein, sondern nur erfundene oder anonymisierte Beispiele.</p>
 
@@ -27,15 +27,23 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
 <p>Für alle Fragen zum Datenschutz und zur Ausübung deiner Rechte kannst du uns unter diesen Kontaktdaten erreichen.</p>
 
 <h2>2. Wo die Daten verarbeitet werden</h2>
-<p>Inbound Lab läuft ausschließlich auf unserem eigenen Server in unserem Büro in Kiel (Deutschland). Wir setzen für den Betrieb keine Hosting-Dienstleister oder Cloud-Anbieter ein. Die Anwendung hat in dieser Installation keinen Zugang zu externen Diensten im Internet.</p>
+<p>Inbound Lab läuft auf unserem eigenen Server in unserem Büro in Kiel (Deutschland). Wir setzen für den Betrieb der Anwendung keine Hosting-Dienstleister oder Cloud-Anbieter ein.</p>
+<p>Die Anwendung hat einen kontrollierten Zugang zum Internet, und zwar nur für diese Zwecke:</p>
+<ul>
+  <li>DNS-Abfragen zu den Domains der Absender eingehender Mails (DKIM-, DMARC- und SPF-Einträge), um zu prüfen, ob eine Mail wirklich vom angegebenen Absender stammt; dabei geht nur der Domainname hinaus, kein Mail-Inhalt,</li>
+  <li>Verbindungen (IMAP, POP3, SMTP) zu den Mail-Servern, die ein Mandant selbst als Postfach einrichtet,</li>
+  <li>das Herunterladen öffentlicher Sperrlisten für den Spamfilter (z.&nbsp;B. Listen von Wegwerf-Adressen); dabei werden keine Daten aus Inbound Lab übermittelt,</li>
+  <li>Sprachmodelle externer Anbieter nur, wenn ein Admin des Mandanten das jeweilige Modell ausdrücklich freigegeben hat (Abschnitt 5).</li>
+</ul>
 
 <h2>3. Anmeldung mit dem RAUM5-Konto</h2>
 <p>Die Anmeldung läuft über unseren eigenen Anmeldedienst (Keycloak) unter raum5.tech/auth. Dort legst du dein RAUM5-Konto an, das du auch für andere Dienste von RAUM5 nutzen kannst. Keycloak speichert deine E-Mail-Adresse, deinen Namen und – je nach Anmeldeart – ein gehashtes Passwort, die öffentlichen Schlüssel deiner Passkeys oder die Verknüpfung mit deinem Google-Konto. Anmeldevorgänge werden mit IP-Adresse protokolliert und nach 30 Tagen gelöscht. Keycloak setzt während der Anmeldung technisch notwendige Cookies (<code>AUTH_SESSION_ID</code>, <code>KC_RESTART</code>, <code>KEYCLOAK_IDENTITY</code>, <code>KEYCLOAK_SESSION</code>).</p>
 <p>Nach der Anmeldung übermittelt Keycloak an Inbound Lab nur: eine eindeutige, zufällige Kennung deines Kontos (<code>sub</code>), deine E-Mail-Adresse und deinen Namen. Deine E-Mail-Adresse nutzen wir zur Anzeige und um Einladungen zuzuordnen; maßgeblich für dein Konto ist die Kennung.</p>
 <p>Dein RAUM5-Konto verwaltest und löschst du in der <a href="https://raum5.tech/auth/realms/kunden/account">Kontoverwaltung</a>. Das Löschen deines Kontos in Inbound Lab (Abschnitt 10) löscht dein RAUM5-Konto nicht.</p>
+<p>Keycloak verschickt E-Mails zu deinem Konto (Bestätigung der E-Mail-Adresse, Zurücksetzen des Passworts) über den Versanddienst Resend (Resend, Inc., USA; Versand aus der Region EU). Resend erhält dafür deine E-Mail-Adresse und den Inhalt dieser Mails. Grundlage der Übermittlung in die USA sind Standardvertragsklauseln der EU-Kommission.</p>
 
-<h3>Anmeldung mit Google (optional)</h3>
-<p>Wenn du „Mit Google anmelden“ wählst, leitet Keycloak dich zu Google weiter. Google erfährt dabei, dass du dich bei RAUM5 anmeldest, und übermittelt uns deine E-Mail-Adresse, deinen Namen und eine Google-Kennung. Für die Verarbeitung bei Google ist die Google Ireland Limited verantwortlich; Daten können dabei auch an die Google LLC in den USA übermittelt werden. Die Google LLC ist nach dem EU-US Data Privacy Framework zertifiziert. Wenn du das nicht möchtest, melde dich mit E-Mail und Passwort oder mit einem Passkey an.</p>
+<h3>Keine Anmeldung mit Google für Inbound Lab</h3>
+<p>Für andere Dienste von RAUM5 kann das RAUM5-Konto mit einem Google-Konto verknüpft sein. Für Inbound Lab ist die Anmeldung über Google gesperrt: Wer sich so anmeldet, erhält keinen Zugang, und Inbound Lab legt dabei kein Konto an. Bitte melde dich mit E-Mail und Passwort oder mit einem Passkey an.</p>
 
 <h2>4. Welche Daten Inbound Lab verarbeitet</h2>
 <table>
@@ -44,20 +52,22 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
   <tr><td>Zustimmung zu den Nutzungsbedingungen: Version der Bedingungen und Zeitpunkt deiner Zustimmung</td><td>Nachweis, welchen Bedingungen du zugestimmt hast</td></tr>
   <tr><td>Mitgliedschaften und Rollen in Mandanten (z.&nbsp;B. deiner Sandbox)</td><td>Zugriffsrechte</td></tr>
   <tr><td>Einladungen: E-Mail-Adresse der eingeladenen Person, Rolle, Zeitpunkte; vom Einladungslink speichern wir nur einen Hashwert</td><td>Einladungen zuordnen und einmalig einlösen</td></tr>
-  <tr><td>Inhalte, die du eingibst oder per API einlieferst: E-Mail-Texte mit Betreff und Absenderangaben, daraus erkannte Daten (Extraktionen), Korrekturen, Prüfentscheidungen, Entwürfe für Rückfragen, Zustellungen an Zielsysteme</td><td>Die eigentliche Funktion des Prototyps</td></tr>
-  <tr><td>Konfigurationen: Use-Cases, Zielsysteme, Postfächer, Einstellungen. Zugangsdaten für Zielsysteme und Postfächer speichern wir verschlüsselt, API-Keys nur als Hashwert</td><td>Die eigentliche Funktion des Prototyps</td></tr>
+  <tr><td>Inhalte, die du eingibst, per API einlieferst oder aus einem angebundenen Postfach abrufen lässt: E-Mail-Texte mit Betreff und Absenderangaben, daraus erkannte Daten (Extraktionen), Korrekturen, Prüfentscheidungen, Entwürfe für Antworten und Rückfragen, Zustellungen an Zielsysteme</td><td>Die eigentliche Funktion des Prototyps</td></tr>
+  <tr><td>Ergebnisse der Sicherheitsprüfungen je Vorgang: Absender-Prüfung (DKIM, DMARC, SPF, TLS), Spam-Bewertung, Hinweise auf Manipulationsversuche – als Ergebnisse und Gründe, ohne zusätzliche Mail-Inhalte</td><td>Schutz vor gefälschten Absendern, Spam und manipulierten Mails</td></tr>
+  <tr><td>Konfigurationen: Anwendungsfälle, Zielsysteme, Postfächer, Einstellungen. Zugangsdaten für Zielsysteme und Postfächer speichern wir verschlüsselt, API-Keys nur als Hashwert</td><td>Die eigentliche Funktion des Prototyps</td></tr>
   <tr><td>Datensätze im Demo-Zielsystem</td><td>Vorführen, wie Vorgänge beim Empfänger ankommen</td></tr>
-  <tr><td>Protokoll (wer hat wann was getan, z.&nbsp;B. Use-Case geändert, Mitglied eingeladen) – ohne Mail-Inhalte, Passwörter oder Schlüssel</td><td>Nachvollziehbarkeit für Admins deines Mandanten, Sicherheit</td></tr>
+  <tr><td>Protokoll (wer hat wann was getan, z.&nbsp;B. Anwendungsfall geändert, Mitglied eingeladen) – ohne Mail-Inhalte, Passwörter oder Schlüssel</td><td>Nachvollziehbarkeit für Admins deines Mandanten, Sicherheit</td></tr>
 </table>
 <p>Technische Protokolle der Anwendung enthalten nur Methode, Pfad, Statuscode und Dauer von Anfragen – keine IP-Adressen, keine Inhalte, keine Zugangsdaten. Für das Monitoring zählen wir nur anonyme Kennzahlen (z.&nbsp;B. Zahl der Anfragen pro Minute).</p>
 <p>Die Server-Protokolle unseres vorgeschalteten Webservers (Reverse Proxy) mit gekürzter IP-Adresse, Zeitpunkt, aufgerufener Adresse und Browserkennung werden wie in den <a href="https://raum5.tech/datenschutz">allgemeinen Datenschutzhinweisen</a> beschrieben nach spätestens 14 Tagen gelöscht.</p>
 
-<h2>5. Keine KI-Anbieter, keine Mails nach außen</h2>
-<p>In dieser Installation erkennt Inbound Lab Inhalte ausschließlich mit einem simulierten Modell („mock“), das vollständig auf unserem Server läuft. Es werden keine Daten an Anbieter von Sprachmodellen (KI) übermittelt.</p>
-<p>Die Software kann technisch auch externe Sprachmodelle anbinden. Bevor wir das in Inbound Lab einschalten, passen wir diese Hinweise an, schließen mit dem Anbieter einen Vertrag zur Auftragsverarbeitung (Art.&nbsp;28 DSGVO) und weisen dich in der Anwendung darauf hin.</p>
-<p>Inbound Lab ruft in dieser Installation keine Postfächer (IMAP) ab und verschickt keine E-Mails. Rückfragen werden nur als Entwurf erzeugt. Einladungslinks gibst du selbst weiter.</p>
-<p>Die Software kann technisch auch echte Mail-Konten anbinden (IMAP oder POP3) und Antworten als Entwurf im Postfach ablegen oder nach ausdrücklicher Bestätigung senden. Das ist in dieser Installation nicht eingeschaltet. Bevor wir es einschalten, passen wir diese Hinweise und die Nutzungsbedingungen an. Vorgesehen ist dann: Postfächer werden nur lesend abgerufen, dort wird nichts markiert, verschoben oder gelöscht. Von Anhängen speichern wir nur Name, Typ und Größe, nicht den Inhalt, und geben sie nicht an ein Sprachmodell weiter. Gesendet wird nie automatisch, sondern nur auf Klick und nur an den Absender der jeweiligen Mail; das Protokoll hält dabei weder den Text noch die Empfängeradresse fest.</p>
-<p>Externe Sprachmodelle, deren Anbieter Daten außerhalb der EU verarbeiten (zum Beispiel DeepSeek mit Servern in China), würden nur genutzt, wenn ein Mandant ein solches Modell ausdrücklich für einen Use-Case oder ein Postfach auswählt; die Anwendung kennzeichnet sie bei der Auswahl. Für China gibt es keinen Angemessenheitsbeschluss der EU-Kommission. In dieser Installation sind solche Modelle nicht verfügbar.</p>
+<h2>5. Sprachmodelle und E-Mails</h2>
+<p><strong>Sprachmodelle:</strong> Standardmäßig erkennt Inbound Lab Inhalte mit Modellen, die auf unserem eigenen Server laufen (in dieser Installation ein simuliertes Modell, „mock“). Dabei werden keine Daten an Anbieter von Sprachmodellen (KI) übermittelt.</p>
+<p>Externe Sprachmodelle (auch solche in der EU) nutzt Inbound Lab nur, wenn ein Admin des Mandanten das einzelne Modell ausdrücklich freigegeben hat. Die Freigabe wird mit Person, Zeitpunkt, Modell und bestätigtem Hinweistext im Protokoll festgehalten; sie gilt als Weisung des Mandanten. Vorher schließen wir mit dem Anbieter einen Vertrag zur Auftragsverarbeitung (Art.&nbsp;28 DSGVO). Bei externen Modellen ersetzen wir Namen, Adressen und ähnliche Angaben vor der Übermittlung durch Platzhalter (Pseudonymisierung); pseudonymisierte Daten bleiben trotzdem personenbezogene Daten. Für Anbieter außerhalb der EU nennt die Anwendung die Grundlage der Übermittlung (z.&nbsp;B. Standardvertragsklauseln). Für China gibt es keinen Angemessenheitsbeschluss der EU-Kommission; solche Modelle sind nur für Test- und Beispieldaten freigebbar, nie als Standardmodell. Mandanten, die als Berufsgeheimnisträger eingestellt sind, nutzen nur Modelle auf unserem Server.</p>
+<p>Inhalte aus deinem Mandanten verwenden wir nicht zum Training von Modellen und nicht für Auswertungen oder Beispielsammlungen anderer Mandanten.</p>
+<p><strong>Postfächer:</strong> Ein Mandant kann eigene Mail-Konten anbinden (IMAP oder POP3). Postfächer werden nur lesend abgerufen, dort wird nichts markiert, verschoben oder gelöscht. Von Anhängen speichern wir nur Name, Typ und Größe, nicht den Inhalt, und geben sie nicht an ein Sprachmodell weiter.</p>
+<p><strong>Ausgehende E-Mails:</strong> Inbound Lab verschickt E-Mails nur auf ausdrückliche Bestätigung durch einen Menschen – Antworten und Rückfragen, immer nur an den Absender der jeweiligen Mail und nur über ein Postfach, dessen Zugriffsmodus das Senden erlaubt. Automatisch wird nie gesendet. Mit einem Sprachmodell erstellte Entwürfe werden beim Versand maschinenlesbar gekennzeichnet. Das Protokoll hält weder den Text noch die Empfängeradresse fest. Spam wird nur aussortiert, nie automatisch gelöscht; ein Mensch kann ihn jederzeit freigeben.</p>
+<p>Ein Admin des Mandanten kann einzelne Vorgänge oder alle Vorgänge eines Absenders sofort löschen.</p>
 
 <h2>6. Cookies und Speicher im Browser</h2>
 <p>Inbound Lab setzt nur technisch notwendige Cookies:</p>
@@ -86,18 +96,19 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
 <h2>8. Wer die Daten sehen kann</h2>
 <ul>
   <li>Mitglieder deines Mandanten sehen deinen Namen, deine E-Mail-Adresse, deine Rolle und deine Einträge im Protokoll sowie alle Inhalte des Mandanten. In deiner Sandbox bist du zunächst allein.</li>
-  <li>Das RAUM5-Team kann für Betrieb, Fehlersuche und zur Verhinderung von Missbrauch auf alle Mandanten zugreifen.</li>
-  <li>Eine Weitergabe an Dritte findet nicht statt – außer an Google, wenn du die Anmeldung mit Google wählst (Abschnitt 3), oder wenn wir gesetzlich dazu verpflichtet sind.</li>
-  <li>Zielsysteme, die du selbst einrichtest (REST oder Webhook), erhalten die Daten, die du dorthin schicken lässt. In dieser Installation sind Verbindungen ins Internet gesperrt.</li>
+  <li>Das RAUM5-Team kann für Betrieb, Fehlersuche und zur Verhinderung von Missbrauch auf alle Mandanten zugreifen. Jeder solche Zugriff auf Vorgänge wird im Protokoll des Mandanten festgehalten.</li>
+  <li>Auftragsverarbeiter: Resend (Versand der Konto-E-Mails von Keycloak, Abschnitt 3) sowie Anbieter von Sprachmodellen, die ein Admin des Mandanten freigegeben hat (Abschnitt 5).</li>
+  <li>Eine Weitergabe an andere Dritte findet nicht statt, außer wenn wir gesetzlich dazu verpflichtet sind.</li>
+  <li>Zielsysteme und Postfächer, die dein Mandant selbst einrichtet, erhalten die Daten, die dorthin geschickt werden.</li>
 </ul>
 
 <h2>9. Rechtsgrundlagen</h2>
 <ul>
-  <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;b DSGVO: Bereitstellung von Inbound Lab nach den <a href="agb">Nutzungsbedingungen</a> – Konto, Sandbox, Verarbeitung deiner Eingaben, Einladungen, Anmeldung mit Google auf deinen Wunsch.</li>
+  <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;b DSGVO: Bereitstellung von Inbound Lab nach den <a href="agb">Nutzungsbedingungen</a> – Konto, Sandbox, Verarbeitung deiner Eingaben, Einladungen.</li>
   <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO: unser berechtigtes Interesse an einem sicheren Betrieb und an der Verhinderung von Missbrauch (Protokolle, Kontingente, Begrenzung von Anfragen, Datensicherungen) sowie am Nachweis deiner Zustimmung zu den Nutzungsbedingungen.</li>
   <li>Art.&nbsp;6 Abs.&nbsp;1 lit.&nbsp;f DSGVO: unser berechtigtes Interesse an der Reichweitenmessung mit Umami sowie der bedarfsgerechten Gestaltung und Verbesserung unseres Angebots (Abschnitt 7).</li>
 </ul>
-<p>Die Angabe deiner Daten ist weder gesetzlich noch vertraglich vorgeschrieben. Ohne Konto kannst du Inbound Lab aber nicht nutzen. Eine automatisierte Entscheidung im Sinne von Art.&nbsp;22 DSGVO findet nicht statt.</p>
+<p>Die Angabe deiner Daten ist weder gesetzlich noch vertraglich vorgeschrieben. Ohne Konto kannst du Inbound Lab aber nicht nutzen. Eine automatisierte Entscheidung im Sinne von Art.&nbsp;22 DSGVO findet nicht statt: Sicherheitsprüfungen und Spamfilter sortieren nur vor, gelöscht oder endgültig abgelehnt wird nichts ohne einen Menschen.</p>
 
 <h2>10. Speicherdauer und Löschen</h2>
 <table>
@@ -110,13 +121,13 @@ E-Mail: <a href="mailto:martinmartin@raum5.tech">martinmartin@raum5.tech</a>, <a
   <tr><td>Konten ohne Mitgliedschaft in einem Mandanten</td><td>90 Tage nach der letzten Anmeldung</td></tr>
   <tr><td>Übrige Kontodaten, Konfigurationen und Zustimmung</td><td>wenn du dein Konto löschst oder die Sandbox wie oben gelöscht wird</td></tr>
   <tr><td>Rohdaten der Reichweitenmessung (Umami)</td><td>nach 13 Monaten</td></tr>
-  <tr><td>Konto- und Konfigurationsdaten in Datensicherungen</td><td>mit der Rotation der Sicherungen, spätestens nach etwa 13 Monaten (siehe unten)</td></tr>
+  <tr><td>Alle Daten der Datenbank in Datensicherungen</td><td>mit der Rotation der Sicherungen, spätestens nach etwa 13 Monaten (siehe unten)</td></tr>
   <tr><td>Vollständige Kopien der Datenbank vor Software-Updates</td><td>nach 7 Tagen</td></tr>
 </table>
 <p><strong>Konto und Daten löschen:</strong> Unter „Mein Konto“ kannst du jederzeit „Konto und Daten löschen“ wählen. Wir löschen dann sofort dein Konto in Inbound Lab, deine Mitgliedschaften und jede Sandbox, in der du der einzige Admin bist, mit allen Inhalten und den zugehörigen Datensätzen im Demo-Zielsystem. In Mandanten, die weiter bestehen, bleiben deine Protokolleinträge ohne deinen Namen erhalten. In unseren Datensicherungen bleiben die gelöschten Daten enthalten, bis die betreffenden Sicherungsstände wegfallen (siehe „Datensicherungen“). Dein RAUM5-Konto löschst du in der <a href="https://raum5.tech/auth/realms/kunden/account">Kontoverwaltung</a>.</p>
 
 <h3>Datensicherungen</h3>
-<p>Die Datenbank von Inbound Lab ist Teil der nächtlichen, verschlüsselten Datensicherung unseres Servers (mit der Software restic). Gesichert werden nur Konto- und Konfigurationsdaten: Mandanten, Benutzer (Kennung aus Keycloak, E-Mail-Adresse, Name), Mitgliedschaften, Einladungen, Use-Cases einschließlich ihrer Versionen, Konfigurationen von Zielsystemen mit verschlüsselt gespeicherten Zugangsdaten, API-Keys als Hashwert und Konfigurationen von Postfächern. Mail-Inhalte, daraus erkannte Daten (Extraktionen), Zustellungen, Korrekturen und das Protokoll werden nicht gesichert.</p>
+<p>Die Datenbank von Inbound Lab ist Teil der nächtlichen, verschlüsselten Datensicherung unseres Servers (mit der Software restic). Gesichert wird ein vollständiger Abzug der Datenbank, also auch Vorgänge mit Mail-Texten, daraus erkannte Daten (Extraktionen), Zustellungen, Korrekturen und das Protokoll. Eine ebenfalls verschlüsselte Kopie der Sicherung liegt an einem zweiten Standort des Betreibers.</p>
 <p>Wir bewahren 7 tägliche, 5 wöchentliche und 12 monatliche Sicherungsstände auf; der älteste Sicherungsstand ist also höchstens etwa 13 Monate alt. Löschst du dein Konto oder wird eine Sandbox gelöscht, bleiben die Daten in den bis dahin erstellten Sicherungsständen enthalten, bis diese turnusmäßig wegfallen. Wir verwenden die Sicherungen ausschließlich, um den Betrieb nach einem Ausfall oder Datenverlust wiederherzustellen. Müssen wir eine Sicherung einspielen, löschen wir dabei Daten, die zuvor schon gelöscht worden waren, erneut.</p>
 <p>Zusätzlich erstellen wir vor jedem Software-Update eine vollständige Kopie der Datenbank, um bei Problemen auf den vorherigen Stand zurückkehren zu können. Diese Kopien enthalten auch Vorgänge mit Mail-Texten; wir löschen sie nach 7 Tagen.</p>
 
@@ -128,7 +139,7 @@ Holstenstraße 98, 24103 Kiel<br>
 <a href="https://www.datenschutzzentrum.de">www.datenschutzzentrum.de</a></p>
 
 <h2>12. Änderungen</h2>
-<p>Wenn sich Inbound Lab ändert – zum Beispiel, wenn wir ein externes Sprachmodell einschalten –, passen wir diese Hinweise an. Den jeweils aktuellen Stand findest du immer hier.</p>
+<p>Wenn sich Inbound Lab ändert, passen wir diese Hinweise an. Den jeweils aktuellen Stand findest du immer hier.</p>
 </article>
 </main>
 <footer>

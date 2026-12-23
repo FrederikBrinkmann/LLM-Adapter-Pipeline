@@ -61,9 +61,16 @@ def test_privacy_notice_contents():
         "Martin Brucker und Frederik Brinkmann", "Feldstraße 38", "24105 Kiel",
         "Keycloak", "sub", "Google",
         "eigenen Server", "Kiel",
-        "simulierten Modell", "Auftragsverarbeitung",
-        "keine Postfächer (IMAP)", "verschickt keine E-Mails",
-        "nur lesend abgerufen", "nie automatisch", "außerhalb der EU", "keinen Angemessenheitsbeschluss",
+        "simuliertes Modell", "Auftragsverarbeitung",
+        # Internetzugang wie im Code: DNS der Absender, eigene Postfächer, Sperrlisten, freigegebene Modelle
+        "DNS-Abfragen", "IMAP, POP3, SMTP", "Sperrlisten", "ausdrücklich freigegeben",
+        "Für Inbound Lab ist die Anmeldung über Google gesperrt",
+        "Resend", "Standardvertragsklauseln", "Auftragsverarbeiter",
+        "nur auf ausdrückliche Bestätigung durch einen Menschen", "maschinenlesbar gekennzeichnet",
+        "nie automatisch gelöscht", "Berufsgeheimnisträger", "nicht zum Training",
+        "alle Vorgänge eines Absenders", "im Protokoll des Mandanten festgehalten",
+        "nur lesend abgerufen", "nie automatisch", "keinen Angemessenheitsbeschluss",
+        "pseudonymisierte Daten bleiben trotzdem personenbezogene Daten",
         "ilab_session", "ilab_oidc", "keine Analyse- oder Tracking-Dienste",
         "Reverse Proxy", "14 Tagen",
         "30 Tage", "180 Tagen", "90 Tage",
@@ -74,17 +81,32 @@ def test_privacy_notice_contents():
         "Webanalyse mit Umami", "keine Cookies", "Do Not Track", "nicht gespeichert",
         "ohne URL-Parameter und ohne Sprungmarke", "13 Monaten",
         "Datensicherungen", "restic", "7 tägliche, 5 wöchentliche und 12 monatliche",
-        "Mail-Inhalte, daraus erkannte Daten (Extraktionen), Zustellungen, Korrekturen und das Protokoll werden nicht gesichert",
+        "vollständiger Abzug der Datenbank", "verschlüsselte Kopie der Sicherung liegt an einem zweiten Standort",
         "erneut", "nach 7 Tagen",
-        "Stand: 23. Dezember 2026",
+        "Stand: 24. Dezember 2026",
     ]:
         assert needed in text.replace("\xa0", " "), needed
+    # Aussagen, die nicht mehr stimmen, dürfen nicht stehen bleiben
+    for outdated in ["keinen Zugang zu externen Diensten", "verschickt keine E-Mails", "Mit Google anmelden",
+                     "werden nicht gesichert", "Use-Case"]:
+        assert outdated not in text, outdated
+
+
+def test_terms_version_matches_the_texts():
+    from backend.app.config import settings
+
+    assert settings.terms_version == "2026-12-24"  # Stand der Nutzungsbedingungen; neue Fassung = neue Zustimmung
 
 
 def test_terms_contents():
     text = re.sub(r"\s+", " ", " ".join(parse("agb.html").text)).replace("\xa0", " ")
     for needed in [
-        "Nutzungsbedingungen für den Inbound-Lab-Prototyp", "Stand: 22. Dezember 2026",
+        "Nutzungsbedingungen für den Inbound-Lab-Prototyp", "Stand: 24. Dezember 2026",
+        "Entwurf – vor dem Einsatz mit echten Kunden juristisch prüfen lassen",
+        "Zweckbestimmung und verbotene Verwendungen", "Bewerbungen", "Beschäftigte", "Kreditwürdigkeit",
+        "Lebens- oder Krankenversicherung", "profilieren", "gesonderte schriftliche Vereinbarung",
+        "Art. 25 der KI-Verordnung", "Art. 4 KI-Verordnung", "§ 203 StGB", "Postfächer können angebunden werden",
+        "ausdrücklich freigibt", "vollständigen Abzug der Datenbank",
         "Martin Brucker und Frederik Brinkmann",
         "kostenlos", "Unternehmer", "kein Service Level Agreement",
         "keine echten personenbezogenen Daten", "Kontingente", "200 Vorgänge pro Tag",

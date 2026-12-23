@@ -12,7 +12,8 @@
 <main>
 <article>
 <h1>Nutzungsbedingungen für den Inbound-Lab-Prototyp</h1>
-<p class="stand">Stand: 22. Dezember 2026</p>
+<p class="stand">Stand: 24. Dezember 2026</p>
+<p class="hint">Entwurf – vor dem Einsatz mit echten Kunden juristisch prüfen lassen.</p>
 
 <p class="hint">Kurz gesagt: Inbound Lab ist ein kostenloser Prototyp zum Ausprobieren. Es gibt keine Verfügbarkeitszusage, Daten werden nach festen Fristen gelöscht, und du gibst bitte keine echten personenbezogenen oder vertraulichen Daten ein.</p>
 
@@ -25,9 +26,11 @@
 
 <h2>§ 2 Leistung</h2>
 <ol>
-  <li>Inbound Lab zeigt, wie eingehende E-Mails automatisch in strukturierte Vorgänge übersetzt und an Zielsysteme übergeben werden. Du kannst dazu Use-Cases, Zielsysteme und API-Keys einrichten, Beispielmails verarbeiten und Ergebnisse prüfen.</li>
+  <li>Inbound Lab zeigt, wie eingehende E-Mails automatisch in strukturierte Vorgänge übersetzt und an Zielsysteme übergeben werden. Du kannst dazu Anwendungsfälle, Zielsysteme, Postfächer und API-Keys einrichten, Beispielmails verarbeiten und Ergebnisse prüfen.</li>
   <li>Jedes Konto erhält nach Zustimmung zu diesen Bedingungen eine eigene Sandbox mit Beispielen.</li>
-  <li>In dieser Installation arbeitet Inbound Lab ausschließlich mit einem simulierten Modell. Es ruft keine Postfächer ab, verschickt keine E-Mails und stellt keine Verbindungen zu Systemen im Internet her.</li>
+  <li>Standardmäßig arbeitet Inbound Lab mit Modellen auf unserem eigenen Server. Externe Sprachmodelle nutzt es nur, wenn ein Admin des Mandanten das jeweilige Modell ausdrücklich freigibt; die Freigabe gilt als Weisung des Mandanten und wird protokolliert.</li>
+  <li>Postfächer können angebunden werden (IMAP oder POP3). Sie werden nur lesend abgerufen. Antworten und Rückfragen verschickt Inbound Lab nur nach ausdrücklicher Bestätigung durch einen Menschen und nur, wenn der Zugriffsmodus des Postfachs das erlaubt; automatisch wird nie gesendet. Mit einem Sprachmodell erstellte Entwürfe werden beim Versand maschinenlesbar als KI-unterstützt gekennzeichnet.</li>
+  <li>Inbound Lab prüft eingehende Mails auf gefälschte Absender, Spam und Manipulationsversuche. Diese Prüfungen senken das Risiko, schließen es aber nicht aus; Ergebnisse mit hohem Risiko (z.&nbsp;B. geänderte Bankverbindung) gehen immer zur Prüfung durch einen Menschen.</li>
   <li>Inbound Lab ist ein Prototyp. Wir dürfen Funktionen jederzeit ändern, einschränken oder entfernen. Ein Anspruch auf bestimmte Funktionen besteht nicht.</li>
   <li>Die Nutzung ist kostenlos.</li>
 </ol>
@@ -52,6 +55,25 @@
   <li>Inbound Lab ist nicht für den produktiven Einsatz bestimmt. Ergebnisse können falsch oder unvollständig sein; prüfe sie, bevor du sie irgendwo verwendest.</li>
 </ol>
 
+<h2>§ 5a Zweckbestimmung und verbotene Verwendungen</h2>
+<ol>
+  <li>Inbound Lab ist dafür bestimmt, eingehende Geschäfts-E-Mails einzuordnen, darin enthaltene Angaben in eine feste Struktur zu übertragen und an Zielsysteme zu übergeben. Entscheidungen trifft der Nutzer; Inbound Lab bereitet sie nur vor.</li>
+  <li>Ohne vorherige gesonderte schriftliche Vereinbarung mit uns darf Inbound Lab nicht verwendet werden, um
+    <ol>
+      <li>Bewerbungen zu filtern oder Bewerber zu bewerten oder zu ordnen,</li>
+      <li>Beschäftigte zu bewerten, zu überwachen oder Entscheidungen über Beförderung, Kündigung oder Aufgabenverteilung vorzubereiten,</li>
+      <li>die Kreditwürdigkeit natürlicher Personen zu bewerten oder Bonitätsscores zu bilden,</li>
+      <li>Risiken in der Lebens- oder Krankenversicherung zu bewerten oder Preise dafür festzulegen,</li>
+      <li>natürliche Personen anderweitig zu profilieren.</li>
+    </ol>
+  </li>
+  <li>Wer Inbound Lab für einen solchen Zweck einsetzt oder seine Zweckbestimmung wesentlich ändert, kann nach Art.&nbsp;25 der KI-Verordnung (EU) 2024/1689 selbst als Anbieter eines Hochrisiko-KI-Systems gelten und trägt die damit verbundenen Pflichten.</li>
+  <li>Nutzer sorgen dafür, dass die Personen, die Inbound Lab in ihrem Auftrag bedienen, über ausreichende Kenntnisse im Umgang mit KI-Systemen verfügen (Art.&nbsp;4 KI-Verordnung), insbesondere dass Vorschläge des Systems vor der Freigabe geprüft werden müssen.</li>
+</ol>
+
+<h2>§ 5b Berufsgeheimnisträger</h2>
+<p>Unterliegen die Inhalte eines Mandanten einer beruflichen Schweigepflicht (§&nbsp;203 StGB, z.&nbsp;B. Rechtsanwälte, Steuerberater, Ärzte), stellt der Admin den Mandanten in den Einstellungen als Berufsgeheimnisträger ein; dann nutzt Inbound Lab nur Sprachmodelle auf unserem Server. Die erforderliche Verpflichtung zur Verschwiegenheit und die Vereinbarung zur Auftragsverarbeitung schließen wir vor einem solchen Einsatz gesondert ab. [Platzhalter: Vereinbarung nach §&nbsp;203 Abs.&nbsp;3, 4 StGB und Art.&nbsp;28 DSGVO.]</p>
+
 <h2>§ 6 Zulässige Nutzung</h2>
 <p>Du darfst Inbound Lab nur bestimmungsgemäß nutzen. Insbesondere ist es nicht erlaubt,</p>
 <ol>
@@ -67,7 +89,7 @@
 
 <h2>§ 7 Kontingente</h2>
 <ol>
-  <li>Damit der Prototyp für alle nutzbar bleibt, gelten je Mandant Grenzen, derzeit: 200 Vorgänge pro Tag, 10 Use-Cases, 10 Zielsysteme, 3 Postfächer, 5 API-Keys, 10 Mitglieder und 20 offene Einladungen. Eine einzelne Mail darf höchstens etwa 100 kB Text haben. Außerdem begrenzen wir die Zahl der Anfragen pro Minute.</li>
+  <li>Damit der Prototyp für alle nutzbar bleibt, gelten je Mandant Grenzen, derzeit: 200 Vorgänge pro Tag, 10 Anwendungsfälle, 10 Zielsysteme, 3 Postfächer, 5 API-Keys, 10 Mitglieder und 20 offene Einladungen. Eine einzelne Mail darf höchstens etwa 100 kB Text haben. Außerdem begrenzen wir die Zahl der Anfragen pro Minute.</li>
   <li>Wir dürfen die Kontingente anpassen. Ist ein Kontingent erreicht, lehnt Inbound Lab weitere Anfragen ab.</li>
 </ol>
 
@@ -83,7 +105,7 @@
 <ol>
   <li>Wir löschen automatisch: Vorgänge mit Mail-Text, Ergebnissen und Zustellungen sowie Datensätze im Demo-Zielsystem 30 Tage nach Eingang, Protokolleinträge nach 180 Tagen, abgelaufene Einladungen, Sandboxen mit allen Inhalten, wenn sich 90 Tage lang kein Mitglied angemeldet hat, und Konten ohne Mandant 90 Tage nach der letzten Anmeldung.</li>
   <li>Wir dürfen Sandboxen darüber hinaus jederzeit zurücksetzen oder löschen, etwa wenn sich der Prototyp ändert. Wir kündigen das in der Anwendung an, wenn es möglich ist.</li>
-  <li>Eine Datensicherung für dich schulden wir nicht. Sichere Konfigurationen, die dir wichtig sind, selbst. Unsere eigenen Datensicherungen des Servers enthalten nur Konto- und Konfigurationsdaten, keine Vorgänge, und dienen allein der Wiederherstellung des Betriebs nach einem Ausfall; einen Anspruch auf Wiederherstellung einzelner Daten gibt es nicht.</li>
+  <li>Eine Datensicherung für dich schulden wir nicht. Sichere Konfigurationen, die dir wichtig sind, selbst. Unsere eigenen, verschlüsselten Datensicherungen des Servers enthalten einen vollständigen Abzug der Datenbank und dienen allein der Wiederherstellung des Betriebs nach einem Ausfall; einen Anspruch auf Wiederherstellung einzelner Daten gibt es nicht.</li>
   <li>Du kannst dein Konto unter „Mein Konto“ jederzeit mit allen Daten löschen. Gelöschte Daten bleiben in unseren Datensicherungen enthalten, bis diese turnusmäßig wegfallen (höchstens etwa 13 Monate); Einzelheiten stehen in den Datenschutzhinweisen.</li>
 </ol>
 

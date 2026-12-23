@@ -143,7 +143,7 @@ oder E-Mail-Adresse bestätigen“.
 | `LLM_PIPELINE_OIDC_STAFF_CLIENT_SECRET` | Secret des Clients `inbound-staff` |
 | `LLM_PIPELINE_SUPERADMIN_STAFF_SUBJECTS` | JSON-Liste der Keycloak-`sub` im Realm `raum5`, die Superadmin werden (empfohlen) |
 | `LLM_PIPELINE_SUPERADMIN_STAFF_USERNAMES` | JSON-Liste der Benutzernamen im Realm `raum5`; Rückfall ohne `sub`-Liste, sonst zusätzliche Bedingung |
-| `LLM_PIPELINE_TERMS_VERSION` | aktuelle Fassung der Nutzungsbedingungen (`2026-12-21`); eine neue Fassung muss jeder erneut akzeptieren |
+| `LLM_PIPELINE_TERMS_VERSION` | aktuelle Fassung der Nutzungsbedingungen (`2026-12-24`); eine neue Fassung muss jeder erneut akzeptieren |
 | `LLM_PIPELINE_LLM_MODEL_IDS` | `["mock"]` – kein externer KI-Anbieter |
 | `LLM_PIPELINE_LLM_DEFAULT_MODEL` | `mock` |
 | `LLM_PIPELINE_DEMO_TARGET_BASE_URL` | `http://ticket_service:9000` |
