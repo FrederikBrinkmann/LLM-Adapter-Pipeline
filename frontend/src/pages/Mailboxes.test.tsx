@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Mailbox, ModelInfo } from "../api";
 import { fail, mockApi, requests, type ApiRequest, type Routes } from "../test/api-mock";
 import { mailFx } from "../test/mail-fixtures";
+import { ConfirmProvider } from "../components/ui";
 import Mailboxes from "./Mailboxes";
 
 function setup(routes: Routes = {}) {
@@ -221,5 +222,21 @@ describe("Postfächer", () => {
     expect(requests("POST", "/mailboxes")[0].body).toMatchObject({
       tls_min_version: "1.3", trusted_authserv_ids: ["mx.example.org"],
     });
+  });
+
+  it("löscht auf Wunsch die Vorgänge des Postfachs mit", async () => {
+    mockApi({
+      "GET /mailboxes": mailFx.mailboxes(), "GET /usecases": mailFx.useCases(), "GET /models": mailFx.models(),
+      "GET /mailboxes/options": mailFx.options(), "DELETE /mailboxes/:id": undefined,
+    });
+    const user = userEvent.setup();
+    render(<ConfirmProvider><Mailboxes /></ConfirmProvider>);
+    const rows = await screen.findAllByRole("row");
+    await user.click(within(rows[1]).getByRole("button", { name: "Löschen" }));
+    const confirmDialog = await screen.findByRole("dialog");
+    await user.click(within(confirmDialog).getByLabelText("Vorgänge aus diesem Postfach ebenfalls löschen"));
+    await user.click(within(confirmDialog).getByRole("button", { name: "Löschen" }));
+    expect(requests("DELETE", "/mailboxes/1")).toHaveLength(1);
+    expect(requests("DELETE", "/mailboxes/1")[0].query.get("delete_jobs")).toBe("true");
   });
 });

@@ -219,7 +219,7 @@ export default function UseCaseEditor() {
             <label className="field">Sprachmodell
               <select value={config.default_model ?? ""} onChange={(e) => set({ default_model: e.target.value || null })}>
                 <option value="">Standard des Servers</option>
-                {models?.map((m) => <option key={m.model_id} value={m.model_id}>{m.display_name}{m.experimental ? " (experimentell)" : ""}</option>)}
+                {models?.map((m) => <option key={m.model_id} value={m.model_id} disabled={m.allowed === false}>{m.display_name}{m.experimental ? " (experimentell)" : ""}{m.allowed === false ? " (außerhalb der EU, nicht freigegeben)" : ""}</option>)}
               </select>
             </label>
             <label className="field">Prüfschwelle in %

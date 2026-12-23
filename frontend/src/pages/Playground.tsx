@@ -52,7 +52,7 @@ export function PlaygroundPanel({ useCaseId, config, embedded }: Props) {
         </select>
         <select aria-label="Sprachmodell" style={{ width: "auto", maxWidth: "100%" }} value={modelId} onChange={(e) => setModelId(e.target.value)}>
           <option value="">Modell des Anwendungsfalls</option>
-          {models?.map((m) => <option key={m.model_id} value={m.model_id}>{m.display_name}{m.experimental ? " (experimentell)" : ""}</option>)}
+          {models?.map((m) => <option key={m.model_id} value={m.model_id} disabled={m.allowed === false}>{m.display_name}{m.experimental ? " (experimentell)" : ""}{m.allowed === false ? " (außerhalb der EU, nicht freigegeben)" : ""}</option>)}
         </select>
         <button className="btn primary" onClick={() => void run({ text, subject, sender })} disabled={!useCaseId || !text.trim() || action.busy}>
           {action.busy ? <><span className="spinner" /> Wertet aus …</> : result ? "Neu auswerten" : "Auswerten"}

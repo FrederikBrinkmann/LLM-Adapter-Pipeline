@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { post, type ReplyDraft, type ReplyOptions } from "../api";
 import { ACCESS_MODE_LABEL } from "../mail";
-import { OutgoingError } from "./Security";
+import { AiDraftBadge, OutgoingError } from "./Security";
 import { Alert, Modal, useAction } from "./ui";
 
 interface SendResult { ok: boolean; message_id: string; sent_copy_folder: string | null; warning: string | null }
@@ -20,9 +20,10 @@ export default function ReplyDialog({ jobId, options, initial, onClose }: {
   const [done, setDone] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [edited, setEdited] = useState(false);
   const action = useAction();
   const mode = options.mailbox?.access_mode ?? "read_only";
-  const payload = { recipient_email: draft.recipient_email, subject: draft.subject, body: draft.body };
+  const payload = { recipient_email: draft.recipient_email, subject: draft.subject, body: draft.body, generated_by: draft.generated_by };
   const source = draft.generated_by === "vorlage" ? "der Vorlage" : `dem Sprachmodell (${draft.generated_by})`;
 
   const saveDraft = async () => {
@@ -49,6 +50,7 @@ export default function ReplyDialog({ jobId, options, initial, onClose }: {
   return (
     <Modal title="Antwort an den Absender" onClose={onClose} wide>
       <p className="small muted">
+        <AiDraftBadge generatedBy={draft.generated_by} edited={edited} sent={sent} />{" "}
         Entwurf aus {source}. Prüfe und bearbeite den Text; Platzhalter in eckigen Klammern ersetzen.
         Postfach: {options.mailbox?.name} ({ACCESS_MODE_LABEL[mode]}).
       </p>
@@ -56,10 +58,10 @@ export default function ReplyDialog({ jobId, options, initial, onClose }: {
         <input value={draft.recipient_email ?? "keine Absenderadresse"} readOnly />
       </label>
       <label className="field">Betreff
-        <input value={draft.subject} maxLength={200} disabled={sent} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} />
+        <input value={draft.subject} maxLength={200} disabled={sent} onChange={(e) => { setEdited(true); setDraft({ ...draft, subject: e.target.value }); }} />
       </label>
       <label className="field">Text
-        <textarea rows={14} value={draft.body} maxLength={20000} disabled={sent} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+        <textarea rows={14} value={draft.body} maxLength={20000} disabled={sent} onChange={(e) => { setEdited(true); setDraft({ ...draft, body: e.target.value }); }} />
       </label>
 
       {mode === "read_only" && (

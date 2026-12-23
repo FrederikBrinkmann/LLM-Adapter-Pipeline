@@ -70,7 +70,8 @@ describe("Antwort auf eine Mail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Als Entwurf ins Postfach legen" }));
     expect(await within(dialog).findByText(/Entwurf im Ordner „Drafts“ abgelegt/)).toBeInTheDocument();
     const [request] = requests("POST", `${replyPath}/save-draft`);
-    expect(request.body).toEqual({ recipient_email: "kundin@example.org", subject: "Re: Ihre Anfrage", body: "Geprüfte Antwort" });
+    expect(request.body).toEqual({ recipient_email: "kundin@example.org", subject: "Re: Ihre Anfrage", body: "Geprüfte Antwort",
+                                generated_by: mailFx.replyDraft().generated_by });
     expect(requests("POST", `${replyPath}/send`)).toHaveLength(0);
   });
 

@@ -141,3 +141,13 @@ export function OutgoingError({ failure, error }: { failure: unknown; error: str
     </Alert>
   );
 }
+
+/** Kennzeichnung eines Entwurfs aus dem Sprachmodell, bis ein Mensch ihn bearbeitet oder freigibt (Art. 50 KI-Verordnung). */
+export function AiDraftBadge({ generatedBy, edited, sent }: { generatedBy: string; edited: boolean; sent: boolean }) {
+  if (generatedBy === "vorlage" || edited || sent) return null;
+  return (
+    <span className="badge te" title={`Vom Sprachmodell (${generatedBy}) vorgeschlagen. Bitte prüfen; beim Versand wird die Mail maschinenlesbar als KI-unterstützt gekennzeichnet.`}>
+      KI-Entwurf
+    </span>
+  );
+}

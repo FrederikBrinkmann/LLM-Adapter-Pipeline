@@ -81,4 +81,48 @@ describe("Einstellungen", () => {
       url_allowlist: ["kunde-ag.example", "formulare.example"],
     });
   });
+
+  it("gibt externe Modelle einzeln und erst nach Bestätigung des Hinweistexts frei", async () => {
+    const models = [
+      ...fx.models().map((m) => ({ ...m, external: false, allowed: true })),
+      { model_id: "deepseek-flash", display_name: "DeepSeek", provider: "openai_compatible", experimental: true, is_default: false,
+        data_location: "cn" as const, third_country: true, allowed: false, external: true, test_data_only: true,
+        location_note: "China, kein Angemessenheitsbeschluss: nur Test- und Beispieldaten",
+        opt_in_text: "Nur für Test- und Beispieldaten. Keine echten personenbezogenen Daten: Übermittlung nach China ohne Angemessenheitsbeschluss, kein wirksamer Schutz möglich." },
+    ];
+    const { user } = renderApp("/settings", { routes: routes({ "GET /models": models, "POST /tenant/model-opt-ins/:id": fx.tenants()[0] }) });
+    const card = await screen.findByRole("region", { name: "Ort der Verarbeitung und KI-Kennzeichnung" });
+    const list = await within(card).findByRole("list", { name: "Externe Sprachmodelle" });
+    expect(within(list).getByText("nur Testdaten")).toBeInTheDocument();
+    await user.click(within(list).getByRole("button", { name: "Freigeben …" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Übermittlung nach China ohne Angemessenheitsbeschluss/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Bestätigen und freigeben" }));
+    await waitFor(() => expect(requests("POST", "/tenant/model-opt-ins/deepseek-flash")).toHaveLength(1));
+    expect(requests("POST", "/tenant/model-opt-ins/deepseek-flash")[0].body).toEqual({ acknowledged: true });
+  });
+
+  it("stellt Berufsgeheimnisträger und KI-Kennzeichnung ein", async () => {
+    const { user } = renderApp("/settings", { routes: routes() });
+    const card = await screen.findByRole("region", { name: "Ort der Verarbeitung und KI-Kennzeichnung" });
+    expect(within(card).getByLabelText(/KI-Entwürfe beim Versand maschinenlesbar kennzeichnen/)).toBeChecked();
+    await user.click(within(card).getByLabelText(/Sichtbare Zeile/));
+    await waitFor(() => expect(requests("PATCH", "/tenant/settings")).toHaveLength(1));
+    expect(requests("PATCH", "/tenant/settings")[0].body).toEqual({ ai_footer: true });
+    await user.click(within(card).getByLabelText(/Berufsgeheimnisträger/));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Einstellen" }));
+    await waitFor(() => expect(requests("PATCH", "/tenant/settings")).toHaveLength(2));
+    expect(requests("PATCH", "/tenant/settings")[1].body).toEqual({ professional_secrecy: true });
+  });
+
+  it("löscht alle Daten eines Absenders nach Bestätigung", async () => {
+    const { user } = renderApp("/settings", { routes: routes({ "POST /jobs/delete-by-sender": { deleted: 3 } }) });
+    const card = await screen.findByRole("form", { name: "Daten eines Absenders löschen" });
+    await user.type(within(card).getByLabelText("E-Mail-Adresse oder Domain"), "Kim@Example.org");
+    await user.click(within(card).getByRole("button", { name: "Löschen …" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Endgültig löschen" }));
+    await waitFor(() => expect(requests("POST", "/jobs/delete-by-sender")).toHaveLength(1));
+    expect(requests("POST", "/jobs/delete-by-sender")[0].body).toEqual({ sender: "kim@example.org", confirm: true });
+    expect(await screen.findByText("3 Vorgänge gelöscht.")).toBeInTheDocument();
+  });
 });

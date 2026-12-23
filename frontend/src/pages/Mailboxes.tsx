@@ -77,11 +77,18 @@ export default function Mailboxes() {
     if (result) setTesting({ mailbox: m, result });
   };
   const remove = async (m: Mailbox) => {
+    let withJobs = false;
     if (!(await confirm({
-      title: `Postfach „${m.name}“ löschen?`, message: "Die Vorgänge daraus bleiben erhalten; im Postfach selbst ändert sich nichts.",
+      title: `Postfach „${m.name}“ löschen?`,
+      message: (
+        <div className="stack tight">
+          <p>Im Postfach selbst ändert sich nichts. Die Vorgänge daraus bleiben erhalten, bis ihre Frist abläuft – außer du löschst sie mit.</p>
+          <label className="check"><input type="checkbox" onChange={(e) => { withJobs = e.target.checked; }} /> Vorgänge aus diesem Postfach ebenfalls löschen</label>
+        </div>
+      ),
       confirmLabel: "Löschen", danger: true,
     }))) return;
-    if ((await action.run(() => del(`/mailboxes/${m.id}`))) !== undefined) load.reload();
+    if ((await action.run(() => del(`/mailboxes/${m.id}${withJobs ? "?delete_jobs=true" : ""}`))) !== undefined) load.reload();
   };
 
   return (
@@ -476,8 +483,8 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
           <select value={form.modelId} onChange={(e) => set({ modelId: e.target.value })}>
             <option value="">Standard des Anwendungsfalls</option>
             {models.map((m) => (
-              <option key={m.model_id} value={m.model_id}>
-                {m.display_name} – {locationLabel(m)}{m.experimental ? " (experimentell)" : ""}
+              <option key={m.model_id} value={m.model_id} disabled={m.allowed === false}>
+                {m.display_name} – {locationLabel(m)}{m.experimental ? " (experimentell)" : ""}{m.allowed === false ? " (nicht freigegeben)" : ""}
               </option>
             ))}
           </select>

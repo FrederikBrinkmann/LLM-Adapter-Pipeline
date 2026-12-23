@@ -1,10 +1,10 @@
 // Ein Vorgang als Durchlauf: in der Prüfung bearbeitbar, sonst mit Zustellverlauf.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { BANK_RISKS, SECOND_CHANNEL_HINT, formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type ReplyDraft, type ReplyOptions, type UseCase } from "../api";
+import { BANK_RISKS, SECOND_CHANNEL_HINT, del, formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type ReplyDraft, type ReplyOptions, type UseCase } from "../api";
 import { Flow, fieldDefs } from "../components/Flow";
 import ReplyDialog from "../components/ReplyDialog";
-import { InjectionWarning, OutgoingError, RiskNotice, SanitizeNote, SpamNotice, TrustBadge, TrustPanel } from "../components/Security";
+import { AiDraftBadge, InjectionWarning, OutgoingError, RiskNotice, SanitizeNote, SpamNotice, TrustBadge, TrustPanel } from "../components/Security";
 import { useOptionalAuth } from "../auth";
 import { Alert, Json, Loading, Modal, PageHead, StatusBadge, useAction, useConfirm, useLoad } from "../components/ui";
 
@@ -27,10 +27,13 @@ export default function CaseDetail() {
   const [rejecting, setRejecting] = useState<string | null>(null);
   const action = useAction();
   const confirm = useConfirm();
-  const me = useOptionalAuth()?.me ?? null;
+  const auth = useOptionalAuth();
+  const me = auth?.me ?? null;
+  const isAdmin = auth?.can("admin") ?? false;
   const [bankVerified, setBankVerified] = useState(false);
   const [verificationNote, setVerificationNote] = useState("");
   const [pending, setPending] = useState<string | null>(null);
+  const [draftEdited, setDraftEdited] = useState(false);
 
   useEffect(() => {
     setEdits({}); setDraft(null); setReply(null); setRejecting(null);
@@ -102,11 +105,29 @@ export default function CaseDetail() {
   };
   const makeDraft = async () => {
     const d = await action.run(() => post<Draft>(`/jobs/${job.id}/followup/draft`));
-    if (d) { setDraft(d); setSent(false); }
+    if (d) { setDraft(d); setSent(false); setDraftEdited(false); }
   };
   const sendDraft = async () => {
     if (!draft) return;
-    if (await action.run(() => post(`/jobs/${job.id}/followup/send`, { recipient_email: draft.recipient_email, subject: draft.subject, body: draft.body }))) setSent(true);
+    if (!(await confirm({
+      title: "Nachfrage jetzt senden?",
+      message: `Die Mail geht an ${draft.recipient_email}. Das lässt sich nicht rückgängig machen.`,
+      confirmLabel: "Jetzt senden",
+    }))) return;
+    const body = { recipient_email: draft.recipient_email, subject: draft.subject, body: draft.body,
+                   generated_by: draft.generated_by, confirm: true };
+    if (await action.run(() => post(`/jobs/${job.id}/followup/send`, body))) setSent(true);
+  };
+  const removeJob = async () => {
+    if (!(await confirm({
+      title: "Vorgang löschen?",
+      message: "Mail-Text, Ergebnis, Prüfungen, Korrekturen und Zustellungen werden sofort gelöscht. Das Protokoll hält nur fest, dass gelöscht wurde.",
+      confirmLabel: "Endgültig löschen", danger: true,
+    }))) return;
+    if (await action.run(() => del(`/jobs/${job.id}`))) {
+      window.dispatchEvent(new Event("jobs-changed"));
+      navigate("/inbox");
+    }
   };
   const makeReply = async () => {
     const d = await action.run(() => post<ReplyDraft>(`/jobs/${job.id}/reply/draft`));
@@ -120,6 +141,7 @@ export default function CaseDetail() {
         <StatusBadge status={job.status} />
         <TrustBadge trust={job.sender_trust} />
         {["failed", "rejected"].includes(job.status) && <button className="btn ghost" disabled={action.busy} onClick={() => void retry(`/jobs/${job.id}/retry`)}>Neu verarbeiten</button>}
+        {isAdmin && <button className="btn ghost danger" disabled={action.busy} onClick={() => void removeJob()}>Vorgang löschen</button>}
       </PageHead>
       <div className="stack">
         <Alert>{action.error}</Alert>
@@ -246,10 +268,10 @@ export default function CaseDetail() {
       )}
       {draft && (
         <Modal title="Nachfrage an den Absender" onClose={() => setDraft(null)} wide>
-          <p className="small muted">Entwurf aus {draft.generated_by === "vorlage" ? "der Vorlage" : "dem Sprachmodell"}. Die Mail geht erst raus, wenn du auf „Senden“ klickst.</p>
+          <p className="small muted"><AiDraftBadge generatedBy={draft.generated_by} edited={draftEdited} sent={sent} />{" "}Entwurf aus {draft.generated_by === "vorlage" ? "der Vorlage" : "dem Sprachmodell"}. Die Mail geht erst raus, wenn du das Senden bestätigst.</p>
           <label className="field">An (Absender des Vorgangs)<input value={draft.recipient_email ?? "keine Absenderadresse"} readOnly /></label>
-          <label className="field">Betreff<input value={draft.subject} maxLength={200} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>
-          <label className="field">Text<textarea rows={12} value={draft.body} maxLength={20000} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
+          <label className="field">Betreff<input value={draft.subject} maxLength={200} onChange={(e) => { setDraftEdited(true); setDraft({ ...draft, subject: e.target.value }); }} /></label>
+          <label className="field">Text<textarea rows={12} value={draft.body} maxLength={20000} onChange={(e) => { setDraftEdited(true); setDraft({ ...draft, body: e.target.value }); }} /></label>
           <OutgoingError failure={action.failure} error={action.error} />
           {sent ? <Alert kind="ok">Gesendet.</Alert> : <div className="row end"><button className="btn" onClick={() => void sendDraft()} disabled={action.busy || !draft.recipient_email}>Senden</button></div>}
         </Modal>

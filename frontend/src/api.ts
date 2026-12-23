@@ -25,6 +25,12 @@ export interface Tenant {
   id: number; name: string; slug: string; active: boolean;
   settings: {
     sender_name?: string; signature?: string; spam_filter?: SpamFilterSettings; url_allowlist?: string[];
+    /** Freigegebene externe Modelle: wer, wann, welcher Hinweistext (Weisung des Mandanten) */
+    model_opt_ins?: Record<string, { by_user_id: number | null; at: string; location: string | null; text: string }>;
+    /** Berufsgeheimnisträger (§ 203 StGB): nur lokale Modelle */
+    professional_secrecy?: boolean;
+    /** KI-Kennzeichnung beim Versand: Header (Standard an), sichtbare Zeile (Standard aus) */
+    ai_header?: boolean; ai_footer?: boolean;
     [k: string]: unknown;
   };
   created_at: string; is_sandbox?: boolean;
@@ -212,6 +218,8 @@ export type DataLocation = "local" | "eu" | "us" | "cn";
 export interface ModelInfo {
   model_id: string; display_name: string; provider: string; experimental: boolean; is_default: boolean;
   data_location: DataLocation | null; third_country: boolean;
+  /** Darf der aktuelle Mandant das Modell nutzen? Externe Modelle nur mit Freigabe je Modell */
+  allowed?: boolean; external?: boolean; location_note?: string; opt_in_text?: string | null; test_data_only?: boolean;
 }
 export interface JobPage { items: JobSummary[]; has_more: boolean }
 export interface UseCaseStats {
@@ -328,6 +336,7 @@ export const REASON_LABEL: Record<string, string> = {
   manual_approval: "Manuelle Freigabe",
   no_connector: "Kein Zielsystem",
   mapping_error: "Mapping-Fehler",
+  value_truncated: "Wert zu lang, fürs Zielsystem gekürzt",
   injection_suspected: "Verdacht auf Manipulation",
   spam_suspect: "Spam-Verdacht",
   sender_caution: "Absender prüfen",

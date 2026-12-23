@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, get, patch, type Health, type Limits, type ModelInfo, type Tenant } from "../api";
+import { api, del, formatDate, get, patch, post, type Health, type Limits, type ModelInfo, type Tenant } from "../api";
 import { useAuth } from "../auth";
 import { Alert, Empty, Field, Loading, PageHead, useAction, useConfirm, useLoad, useToast } from "../components/ui";
 
@@ -23,6 +23,8 @@ export default function Settings() {
         <div className="grid2">
           <SenderCard key={`sender-${tenant.id}`} tenant={tenant} />
           <SpamCard key={`spam-${tenant.id}`} tenant={tenant} />
+          <ModelLocationCard key={`ort-${tenant.id}`} tenant={tenant} />
+          <SenderDeletionCard key={`rechte-${tenant.id}`} />
           <LimitsCard key={`limits-${tenant.id}`} />
           <TenantCard tenant={tenant} />
           <SystemCard />
@@ -134,6 +136,127 @@ function SpamCard({ tenant }: { tenant: Tenant }) {
   );
 }
 
+/** Ort der Verarbeitung: externe Sprachmodelle nur nach Freigabe je Modell, Berufsgeheimnisträger nur lokal. */
+function ModelLocationCard({ tenant }: { tenant: Tenant }) {
+  const { reload } = useAuth();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const { busy, error, run } = useAction();
+  const { data: models } = useLoad(() => get<ModelInfo[]>("/models"), [tenant.id]);
+  const optIns = tenant.settings.model_opt_ins ?? {};
+  const secrecy = tenant.settings.professional_secrecy === true;
+  const external = (models ?? []).filter((m) => m.external);
+
+  const optIn = async (m: ModelInfo) => {
+    if (!(await confirm({
+      title: `${m.display_name} freigeben?`,
+      message: <><p>{m.opt_in_text}</p><p className="small muted">Die Freigabe wird mit deinem Namen, dem Zeitpunkt und diesem Text im Protokoll festgehalten.</p></>,
+      confirmLabel: "Bestätigen und freigeben", danger: true,
+    }))) return;
+    if (await run(async () => { await post(`/tenant/model-opt-ins/${encodeURIComponent(m.model_id)}`, { acknowledged: true }); await reload(); return true; })) {
+      toast(`${m.display_name} freigegeben.`);
+    }
+  };
+  const withdraw = async (m: ModelInfo) => {
+    if (await run(async () => { await del(`/tenant/model-opt-ins/${encodeURIComponent(m.model_id)}`); await reload(); return true; })) {
+      toast(`Freigabe für ${m.display_name} zurückgenommen.`);
+    }
+  };
+  const setFlag = async (key: "professional_secrecy" | "ai_header" | "ai_footer", value: boolean) => {
+    if (key === "professional_secrecy" && value && !(await confirm({
+      title: "Als Berufsgeheimnisträger einstellen?",
+      message: "Dann nutzt Inbound Lab nur Sprachmodelle auf dem eigenen Server. Freigaben externer Modelle ruhen, solange die Einstellung gilt.",
+      confirmLabel: "Einstellen",
+    }))) return;
+    if (await run(async () => { await patch("/tenant/settings", { [key]: value }); await reload(); return true; })) toast("Gespeichert.");
+  };
+
+  return (
+    <section className="card stack" aria-labelledby="ort-title">
+      <div>
+        <h2 id="ort-title">Ort der Verarbeitung und KI-Kennzeichnung</h2>
+        <p className="muted small" style={{ marginTop: 4 }}>
+          Standard: nur Sprachmodelle auf dem eigenen Server. Externe Modelle (auch in der EU) erst nach Freigabe je Modell.
+        </p>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={secrecy} disabled={busy} onChange={(e) => void setFlag("professional_secrecy", e.target.checked)} />
+        <span>Berufsgeheimnisträger (§ 203 StGB) <span className="small muted">– nur lokale Modelle, keine Freigaben möglich</span></span>
+      </label>
+      {external.length > 0 && (
+        <ul className="plain stack tight" aria-label="Externe Sprachmodelle">
+          {external.map((m) => {
+            const granted = optIns[m.model_id];
+            return (
+              <li key={m.model_id} className="row between">
+                <span>
+                  {m.display_name} <span className="small muted">({m.location_note})</span>
+                  {m.test_data_only && <span className="badge warn">nur Testdaten</span>}
+                  {granted && <span className="badge ok">freigegeben {formatDate(granted.at)}</span>}
+                </span>
+                {granted
+                  ? <button className="btn ghost small" onClick={() => void withdraw(m)} disabled={busy}>Freigabe zurücknehmen</button>
+                  : <button className="btn small" onClick={() => void optIn(m)} disabled={busy || secrecy}>Freigeben …</button>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <label className="check">
+        <input type="checkbox" checked={tenant.settings.ai_header !== false} disabled={busy} onChange={(e) => void setFlag("ai_header", e.target.checked)} />
+        <span>KI-Entwürfe beim Versand maschinenlesbar kennzeichnen <span className="small muted">(Header, empfohlen)</span></span>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={tenant.settings.ai_footer === true} disabled={busy} onChange={(e) => void setFlag("ai_footer", e.target.checked)} />
+        <span>Sichtbare Zeile „Mit KI-Unterstützung erstellt“ unter KI-Entwürfen</span>
+      </label>
+      <Alert>{error}</Alert>
+    </section>
+  );
+}
+
+/** Betroffenenrechte: alle Vorgänge eines Absenders oder einer Domain löschen (POST /jobs/delete-by-sender). */
+function SenderDeletionCard() {
+  const confirm = useConfirm();
+  const toast = useToast();
+  const { busy, error, setError, run } = useAction();
+  const [sender, setSender] = useState("");
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const value = sender.trim().toLowerCase();
+    if (!/^(@?[a-z0-9.-]+\.[a-z]{2,}|[^@\s]+@[a-z0-9.-]+\.[a-z]{2,})$/.test(value)) {
+      setError("Bitte eine E-Mail-Adresse oder Domain angeben, z. B. kim@example.org oder @example.org.");
+      return;
+    }
+    if (!(await confirm({
+      title: `Alle Daten von „${value}“ löschen?`,
+      message: "Alle Vorgänge dieses Absenders (bei einer Domain: aller Absender der Domain) werden mit Mail-Text, Ergebnissen und Prüfungen sofort gelöscht. Das Protokoll hält nur Anzahl und Zeitpunkt fest.",
+      confirmLabel: "Endgültig löschen", danger: true,
+    }))) return;
+    const result = await run(() => post<{ deleted: number }>("/jobs/delete-by-sender", { sender: value, confirm: true }));
+    if (result) {
+      toast(result.deleted === 1 ? "1 Vorgang gelöscht." : `${result.deleted} Vorgänge gelöscht.`);
+      setSender("");
+      window.dispatchEvent(new Event("jobs-changed"));
+    }
+  };
+
+  return (
+    <form className="card stack" aria-labelledby="rechte-title" onSubmit={(e) => void submit(e)}>
+      <div>
+        <h2 id="rechte-title">Daten eines Absenders löschen</h2>
+        <p className="muted small" style={{ marginTop: 4 }}>Für Löschanfragen nach Art. 17 DSGVO: entfernt alle Vorgänge einer Adresse oder Domain aus diesem Mandanten.</p>
+      </div>
+      <Field label="E-Mail-Adresse oder Domain">
+        <input value={sender} placeholder="kim@example.org oder @example.org" onChange={(e) => setSender(e.target.value)} />
+      </Field>
+      <Alert>{error}</Alert>
+      <div className="row end"><button className="btn danger" type="submit" disabled={busy || !sender.trim()}>Löschen …</button></div>
+    </form>
+  );
+}
+
 /** Grenzen des Mandanten (GET /tenant/limits): was schon belegt ist. */
 function LimitsCard() {
   const { data, error } = useLoad(() => get<Limits>("/tenant/limits"), []);
@@ -207,6 +330,7 @@ function SystemCard() {
                   {m.display_name} <span className="faint small">({m.provider})</span>
                   {m.is_default && <span className="badge te">Standard</span>}
                   {m.experimental && <span className="badge warn">experimentell</span>}
+                  {m.allowed === false && <span className="badge">nicht freigegeben</span>}
                 </li>
               ))}
             </ul>

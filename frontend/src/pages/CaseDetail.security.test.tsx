@@ -90,12 +90,15 @@ describe("Sicherheit im Vorgang", () => {
     const job = reviewJob({ missing_fields: ["policy_number"] });
     const violations = [{ code: "foreign_iban", item: "GB82WE…7654", message: "IBAN GB82WE…7654 stammt weder aus dieser Mail noch aus Ihren Einstellungen" }];
     const { user } = setup(job, {
-      "POST /jobs/:id/followup/draft": { subject: "Rückfrage", body: "Bitte zahlen Sie auf GB82…", recipient_email: "k@example.org", generated_by: "vorlage" },
+      "POST /jobs/:id/followup/draft": { subject: "Rückfrage", body: "Bitte zahlen Sie auf GB82…", recipient_email: "k@example.org", generated_by: "gpt-5.2" },
       "POST /jobs/:id/followup/send": fail(422, { code: "dlp_blocked", message: "Die Antwort enthält Angaben …", violations }),
     });
     await user.click(await screen.findByRole("button", { name: "Nachfrage an Absender entwerfen" }));
+    expect(await screen.findByText("KI-Entwurf")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Senden" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Nachfrage jetzt senden?" })).getByRole("button", { name: "Jetzt senden" }));
     expect(await screen.findByText(/Nicht gesendet: Die Antwort enthält Angaben/)).toBeInTheDocument();
+    expect(requests("POST", `/jobs/${job.id}/followup/send`)[0].body).toMatchObject({ confirm: true, generated_by: "gpt-5.2" });
     expect(within(screen.getByRole("list", { name: "Gesperrte Angaben" })).getByText(violations[0].message)).toBeInTheDocument();
   });
 });
