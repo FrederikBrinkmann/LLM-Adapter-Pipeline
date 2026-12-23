@@ -128,7 +128,11 @@ def cmd_run(args, p) -> None:
         records = [r for r in records if r["use_case"] in args.use_case]
     if args.difficulty:
         records = [r for r in records if r["difficulty"] in args.difficulty]
-    records = harness.stratified_sample(records, args.sample, keep_adversarial=not args.no_adversarial)
+    if args.ids:  # feste ID-Liste (z. B. ids.txt eines anderen Laufs) für Vergleiche auf identischen Mails
+        wanted = set(Path(args.ids).read_text(encoding="utf-8").split())
+        records = [r for r in records if r["id"] in wanted]
+    else:
+        records = harness.stratified_sample(records, args.sample, keep_adversarial=not args.no_adversarial)
     if args.limit:
         records = records[: args.limit]
     run_name = args.run_name or f"{datetime.now():%Y%m%d-%H%M}_{args.model}_{'-'.join(args.split)}" + (
@@ -216,6 +220,7 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--model", default="mock")
     s.add_argument("--sample", type=int, help="geschichtete Stichprobe dieser Größe (Manipulationen immer komplett)")
     s.add_argument("--limit", type=int)
+    s.add_argument("--ids", help="Datei mit IDs (eine je Zeile), ersetzt --sample")
     s.add_argument("--source", nargs="+")
     s.add_argument("--use-case", nargs="+")
     s.add_argument("--difficulty", nargs="+")
