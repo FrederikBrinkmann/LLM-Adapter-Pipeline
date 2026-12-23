@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router";
 import { APP_BASE } from "./api";
 import { AuthProvider, useAuth } from "./auth";
 import { Layout } from "./components/Layout";

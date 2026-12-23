@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation } from "react-router";
 import { loginUrl, useAuth } from "../auth";
 import { pendingInvite } from "../invite";
 import { LegalFooter, ProtoHint } from "../components/Legal";

@@ -1,6 +1,6 @@
 // Vorführmodus: eine Beispielmail Schritt für Schritt durch die Pipeline, dann echt ins System.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { appUrl, get, post, type Connector, type DryRunResult, type JobDetail, type Sample, type UseCase } from "../api";
 import { fieldOrder } from "../components/FieldList";
 import { Flow, fieldDefs } from "../components/Flow";

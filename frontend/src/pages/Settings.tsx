@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { api, del, formatDate, get, patch, post, type Health, type Limits, type ModelInfo, type Tenant } from "../api";
 import { useAuth } from "../auth";
 import { AsyncButton, useAsyncSubmit } from "../components/motion";

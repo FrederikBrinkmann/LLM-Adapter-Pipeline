@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import type { AccessMode, ReplyOptions } from "../api";
 import { fail, mockApi, requests, type Routes as ApiRoutes } from "../test/api-mock";

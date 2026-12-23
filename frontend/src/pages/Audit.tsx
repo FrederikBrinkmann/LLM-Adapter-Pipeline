@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { formatDate, get, type AuditEntry } from "../api";
 import { useAuth } from "../auth";
 import { SkeletonTable } from "../components/motion";

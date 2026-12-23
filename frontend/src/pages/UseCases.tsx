@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { formatDate, get, post, type UseCase, type UseCaseConfig } from "../api";
 import { useAuth } from "../auth";
 import { SkeletonTable } from "../components/motion";

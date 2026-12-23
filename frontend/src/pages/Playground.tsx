@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { get, post, type DryRunResult, type ModelInfo, type Sample, type UseCase, type UseCaseConfig } from "../api";
 import { useAuth } from "../auth";
 import { Flow, fieldDefs } from "../components/Flow";

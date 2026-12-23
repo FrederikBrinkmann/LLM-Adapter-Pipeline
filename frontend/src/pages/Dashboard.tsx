@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { get, formatPercent, session, type ApiKey, type Mailbox, type UseCase, type UseCaseStats as Stats } from "../api";
 import { useAuth } from "../auth";
 import { Bone, LoadRegion, SkeletonTable } from "../components/motion";

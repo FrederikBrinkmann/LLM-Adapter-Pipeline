@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router";
 import {
   appUrl, formatDate, get, patch, post, put, PRIORITY_LABEL,
   type Category, type Connector, type FieldDef, type Mailbox, type ModelInfo, type Priority, type UseCase, type UseCaseConfig, type UseCaseVersion,

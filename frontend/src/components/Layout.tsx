@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { get, ROLE_LABEL } from "../api";
 import { useAuth } from "../auth";
 import { LegalFooter, ProtoHint } from "./Legal";

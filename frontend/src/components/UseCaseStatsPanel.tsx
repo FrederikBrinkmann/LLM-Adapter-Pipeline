@@ -1,5 +1,5 @@
 // Auswertung eines Anwendungsfalls: Status, Automatisierung und wie oft Felder korrigiert wurden.
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { STATUS_LABEL, formatPercent, get, type UseCaseConfig, type UseCaseStats } from "../api";
 import { SkeletonCards } from "./motion";
 import { Alert, Empty, Loading, useLoad } from "./ui";

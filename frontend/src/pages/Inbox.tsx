@@ -1,6 +1,6 @@
 // Posteingang: offene Prüfungen, alle Vorgänge und Fehlgeschlagenes in einer Liste.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { REASON_LABEL, STATUS_LABEL, formatDate, formatPercent, get, post, type JobPage, type JobSummary, type UseCase } from "../api";
 import { useAuth } from "../auth";
 import { AsyncButton, SkeletonTable } from "../components/motion";

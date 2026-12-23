@@ -1,6 +1,6 @@
 // Ein Vorgang als Durchlauf: in der Prüfung bearbeitbar, sonst mit Zustellverlauf.
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router";
 import { BANK_RISKS, SECOND_CHANNEL_HINT, del, formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type ReplyDraft, type ReplyOptions, type UseCase } from "../api";
 import { Flow, fieldDefs } from "../components/Flow";
 import ReplyDialog from "../components/ReplyDialog";
