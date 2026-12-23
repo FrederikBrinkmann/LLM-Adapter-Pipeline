@@ -171,7 +171,8 @@ def lookalike_of(domain: str, references: set[str]) -> tuple[str, str] | None:
 _TAG = re.compile(r"\b(dkim|spf|dmarc)\s*=\s*([a-z]+)", re.I)
 
 
-_MAILFROM = re.compile(r"\bsmtp\.mailfrom\s*=\s*\"?[^@\s;\"]*@?([a-z0-9.-]+)", re.I)
+# smtp.mailfrom ist eine Adresse (local@domain) oder nur die Domain (RFC 8601)
+_MAILFROM = re.compile(r"\bsmtp\.mailfrom\s*=\s*\"?(?:[^@\s;\"]*@)?([a-z0-9.-]+)", re.I)
 
 
 def _authserv(text: str) -> str:

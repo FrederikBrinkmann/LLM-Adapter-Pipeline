@@ -182,6 +182,16 @@ def test_first_contact_is_noted_but_not_suspicious():
     assert "first_contact" in codes(report) and report.level == "normal"
 
 
+@pytest.mark.parametrize("mailfrom", ["kunde.de", "rechnung@kunde.de", '"rechnung@kunde.de"'])
+def test_reported_spf_domain_with_and_without_local_part(mailfrom):
+    """smtp.mailfrom darf eine Adresse oder nur eine Domain sein (RFC 8601)."""
+    extra = f"Authentication-Results: mx.inbound.test; spf=pass smtp.mailfrom={mailfrom}; dkim=none\r\n"
+    raw = raw_mail(received_line="from [10.0.0.5] by mx.inbound.test with LMTP", extra=extra)
+    result = sender_trust.assess(raw, resolver=StaticResolver(), trusted_authserv_ids={"mx.inbound.test"})
+    assert result.checks["reported"]["spf_domain"] == "kunde.de"
+    assert result.checks["spf"]["aligned"] is True
+
+
 def test_authentication_results_count_only_from_trusted_server():
     extra = ("Authentication-Results: mx.inbound.test; dkim=pass header.d=kunde.de; spf=pass; dmarc=pass\r\n"
              "Received-SPF: pass (gefälscht)\r\n")
