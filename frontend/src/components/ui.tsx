@@ -34,19 +34,23 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Der Fehler selbst (z. B. ApiError mit Code), für ausführlichere Erklärungen */
+  const [failure, setFailure] = useState<unknown>(null);
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
     setBusy(true);
     setError(null);
+    setFailure(null);
     try {
       return await fn();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      setFailure(e);
       return undefined;
     } finally {
       setBusy(false);
     }
   }, []);
-  return { busy, error, setError, run };
+  return { busy, error, setError, failure, run };
 }
 
 const APP_TITLE = "Inbound Lab";
@@ -88,7 +92,7 @@ export function Empty({ children, title, action }: { children?: ReactNode; title
 
 const STATUS_KIND: Record<string, string> = {
   queued: "", processing: "te", needs_review: "warn", ready: "te", delivering: "te",
-  delivered: "ok", rejected: "", failed: "err", pending: "",
+  delivered: "ok", rejected: "", failed: "err", pending: "", spam: "err",
 };
 export function StatusBadge({ status }: { status: JobStatus | DeliveryStatus | string }) {
   return <span className={`badge ${STATUS_KIND[status] ?? ""}`}><span className="dot" />{STATUS_LABEL[status] ?? status}</span>;

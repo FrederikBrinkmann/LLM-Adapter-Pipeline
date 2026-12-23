@@ -12,6 +12,7 @@ const ERRORS: Record<string, string> = {
   abgelaufen: "Die Anmeldung hat zu lange gedauert oder wurde in einem anderen Fenster begonnen. Bitte versuche es noch einmal.",
   "nicht-verfuegbar": "Die Anmeldung ist gerade nicht erreichbar. Bitte versuche es später noch einmal.",
   anmeldung: "Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.",
+  google: "Die Anmeldung mit Google ist für Inbound Lab nicht möglich. Bitte registrieren Sie sich mit E-Mail und Passwort oder nutzen Sie Ihr RAUM5-Konto.",
 };
 
 /** Ziel nach der Anmeldung: die aufgerufene Seite, außer der Anmeldeseite selbst. */

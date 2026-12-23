@@ -101,6 +101,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Wie useAuth, aber null außerhalb des Providers (für Seiten, die auch einzeln getestet werden). */
+export function useOptionalAuth(): AuthState | null {
+  return useContext(AuthContext);
+}
+
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth außerhalb von AuthProvider");

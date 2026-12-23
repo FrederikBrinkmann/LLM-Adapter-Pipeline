@@ -1,10 +1,12 @@
 // Ein Vorgang als Durchlauf: in der Prüfung bearbeitbar, sonst mit Zustellverlauf.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type ReplyDraft, type ReplyOptions, type UseCase } from "../api";
+import { BANK_RISKS, SECOND_CHANNEL_HINT, formatDate, formatPercent, get, patch, post, type Connector, type Delivery, type JobDetail, type ReplyDraft, type ReplyOptions, type UseCase } from "../api";
 import { Flow, fieldDefs } from "../components/Flow";
 import ReplyDialog from "../components/ReplyDialog";
-import { Alert, Json, Loading, Modal, PageHead, StatusBadge, useAction, useLoad } from "../components/ui";
+import { InjectionWarning, OutgoingError, RiskNotice, SanitizeNote, SpamNotice, TrustBadge, TrustPanel } from "../components/Security";
+import { useOptionalAuth } from "../auth";
+import { Alert, Json, Loading, Modal, PageHead, StatusBadge, useAction, useConfirm, useLoad } from "../components/ui";
 
 interface Draft { subject: string; body: string; recipient_email: string | null; generated_by: string }
 const LIVE = ["queued", "processing", "ready", "delivering"];
@@ -24,8 +26,16 @@ export default function CaseDetail() {
   const [sent, setSent] = useState(false);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const action = useAction();
+  const confirm = useConfirm();
+  const me = useOptionalAuth()?.me ?? null;
+  const [bankVerified, setBankVerified] = useState(false);
+  const [verificationNote, setVerificationNote] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
 
-  useEffect(() => { setEdits({}); setDraft(null); setReply(null); setRejecting(null); }, [id]);
+  useEffect(() => {
+    setEdits({}); setDraft(null); setReply(null); setRejecting(null);
+    setBankVerified(false); setVerificationNote(""); setPending(null);
+  }, [id]);
   const live = !!job && LIVE.includes(job.status);
   useEffect(() => {
     if (!live) return;
@@ -41,6 +51,12 @@ export default function CaseDetail() {
   const open = job.status === "needs_review";
   const dirty = Object.keys(edits).length > 0;
   const category = config?.categories.find((c) => c.key === job.category);
+  const risk = job.security?.policy?.risk ?? [];
+  const bank = risk.some((r) => BANK_RISKS.includes(r));
+  const approvals = job.security?.approvals ?? [];
+  const fourEyes = risk.length > 0 && config?.four_eyes !== false;
+  const approvedByMe = approvals.some((a) => a.user_id === me?.user.id);
+  const bankReady = !bank || (bankVerified && verificationNote.trim().length >= 5);
   const connectorName = (cid: number) => connectors?.find((c) => c.id === cid)?.name ?? `Zielsystem ${cid}`;
   const target = (job.deliveries.length ? job.deliveries.map((d) => d.connector_id) : category?.connector_ids ?? []).map(connectorName).join(", ");
 
@@ -50,15 +66,37 @@ export default function CaseDetail() {
     return next;
   };
   const approve = async () => {
+    // Quarantäne: Freigabe nur nach ausdrücklicher Bestätigung (das Backend verlangt confirm_risk)
+    if (job.injection_suspected && !(await confirm({
+      title: "Trotz Verdacht freigeben?",
+      message: "Diese Mail versucht vermutlich, das Sprachmodell zu steuern. Hast du alle Werte mit der Mail verglichen?",
+      confirmLabel: "Geprüft, freigeben", danger: true,
+    }))) return;
     if (dirty && !(await save())) return;
-    if (await action.run(() => post(`/review/${job.id}/approve`))) { window.dispatchEvent(new Event("jobs-changed")); await reload(); }
+    const body = {
+      ...(job.injection_suspected ? { confirm_risk: true } : {}),
+      ...(bank ? { bank_verified: bankVerified, verification_note: verificationNote.trim() } : {}),
+    };
+    const result = await action.run(() => post<JobDetail & { approval_pending?: string }>(`/review/${job.id}/approve`, body));
+    if (result) {
+      setPending(result.approval_pending ?? null);
+      window.dispatchEvent(new Event("jobs-changed"));
+      await reload();
+    }
+  };
+  const releaseSpam = async () => {
+    if (await action.run(() => post(`/review/${job.id}/not-spam`))) { window.dispatchEvent(new Event("jobs-changed")); await reload(); }
   };
   const reject = async () => {
     if (await action.run(() => post(`/review/${job.id}/reject`, { reason: rejecting ?? "" }))) navigate("/inbox");
   };
   const reclassify = async (key: string) => {
     if (!key || key === job.category) return;
-    if (dirty && !window.confirm("Mit der neuen Kategorie wird die Mail neu ausgelesen. Deine Korrekturen gehen verloren. Fortfahren?")) return;
+    if (dirty && !(await confirm({
+      title: "Neu einordnen?",
+      message: "Mit der neuen Kategorie wird die Mail neu ausgelesen. Deine Korrekturen gehen verloren.",
+      confirmLabel: "Neu einordnen",
+    }))) return;
     const next = await action.run(() => post<JobDetail>(`/review/${job.id}/reclassify`, { category: key }));
     if (next) { setJob(next); setEdits({}); }
   };
@@ -80,11 +118,20 @@ export default function CaseDetail() {
     <>
       <PageHead crumb={crumb} title={job.subject || `Vorgang ${job.id}`} sub={useCase ? `${useCase.name}, eingegangen ${formatDate(job.created_at)}` : undefined}>
         <StatusBadge status={job.status} />
+        <TrustBadge trust={job.sender_trust} />
         {["failed", "rejected"].includes(job.status) && <button className="btn ghost" disabled={action.busy} onClick={() => void retry(`/jobs/${job.id}/retry`)}>Neu verarbeiten</button>}
       </PageHead>
       <div className="stack">
         <Alert>{action.error}</Alert>
         <Alert>{job.error_message}</Alert>
+        <InjectionWarning job={job} />
+        <SpamNotice job={job} busy={action.busy} onRelease={() => void releaseSpam()} />
+        <RiskNotice security={job.security} fourEyes={config?.four_eyes !== false} />
+        {pending && <Alert kind="info">{pending}</Alert>}
+        {result?.trimmed && (result.trimmed.quoted_chars || result.trimmed.signature_chars) ? (
+          <p className="small muted">Zitierter Verlauf und lange Signatur wurden vor dem Sprachmodell abgeschnitten; der volle Text steht unter „Technische Angaben“.</p>
+        ) : null}
+        <SanitizeNote security={job.security} />
         <Flow
           text={result?.text ?? job.input_text}
           subject={job.subject}
@@ -114,12 +161,37 @@ export default function CaseDetail() {
           )}
           fieldsFoot={open && dirty && <div className="row between"><button className="linkbtn" onClick={() => setEdits({})}>Korrekturen verwerfen</button><button className="btn ghost small" onClick={() => void save()} disabled={action.busy}>Übernehmen und Datensatz aktualisieren</button></div>}
           targetFoot={open && (
-            <div className="row between">
-              <button className="btn danger" onClick={() => setRejecting("")} disabled={action.busy}>Ablehnen</button>
-              <button className="btn primary" onClick={() => void approve()} disabled={action.busy}>{action.busy ? "Einen Moment …" : dirty ? "Speichern und freigeben" : "Freigeben"}</button>
+            <div className="stack tight">
+              {bank && (
+                <div className="stack tight section" role="group" aria-label="Bankverbindung bestätigen">
+                  <p className="small">{SECOND_CHANNEL_HINT}</p>
+                  <label className="check">
+                    <input type="checkbox" checked={bankVerified} onChange={(e) => setBankVerified(e.target.checked)} />
+                    Über zweiten Kanal verifiziert
+                  </label>
+                  <label className="field">Wie und mit wem?
+                    <input value={verificationNote} maxLength={300} placeholder="z. B. Rückruf bei Frau Kunde unter der Nummer aus den Stammdaten"
+                           onChange={(e) => setVerificationNote(e.target.value)} />
+                  </label>
+                </div>
+              )}
+              {fourEyes && (
+                <p className="small muted">
+                  Vier-Augen-Prinzip: {approvals.length === 0 ? "zwei Personen müssen freigeben." : `1 von 2 Freigaben (${formatDate(approvals[0].at)}).`}
+                  {approvedByMe && " Du hast schon freigegeben; jetzt ist eine zweite Person dran."}
+                </p>
+              )}
+              <div className="row between">
+                <button className="btn danger" onClick={() => setRejecting("")} disabled={action.busy}>Ablehnen</button>
+                <button className="btn primary" onClick={() => void approve()} disabled={action.busy || !bankReady || approvedByMe}>
+                  {action.busy ? "Einen Moment …" : dirty ? "Speichern und freigeben" : fourEyes && approvals.length === 0 ? "Erste Freigabe" : "Freigeben"}
+                </button>
+              </div>
             </div>
           )}
         />
+
+        <TrustPanel trust={job.security?.sender_trust} />
 
         {job.deliveries.length > 0 && (
           <div className="card stack">
@@ -151,9 +223,12 @@ export default function CaseDetail() {
             <dt>Kategorie erkannt mit</dt><dd>{formatPercent(job.classification_confidence)}</dd>
             {result?.classification_reason && <><dt>Begründung</dt><dd>{result.classification_reason}</dd></>}
             <dt>Sprachmodell</dt><dd>{job.model_id ?? "–"}</dd>
-            <dt>Use-Case-Version</dt><dd>{job.use_case_version}</dd>
+            <dt>Anwendungsfall-Version</dt><dd>{job.use_case_version}</dd>
             <dt>Quelle</dt><dd>{job.source}</dd>
           </dl>
+          {result?.trimmed?.quoted_chars ? (
+            <details style={{ marginTop: 10 }}><summary>Voller Text der Mail (mit Verlauf)</summary><pre className="small" style={{ whiteSpace: "pre-wrap" }}>{job.input_text}</pre></details>
+          ) : null}
           {result && <div style={{ marginTop: 10 }}><Json value={result} /></div>}
         </details>
       </div>
@@ -171,11 +246,11 @@ export default function CaseDetail() {
       )}
       {draft && (
         <Modal title="Nachfrage an den Absender" onClose={() => setDraft(null)} wide>
-          <p className="small muted">Entwurf aus {draft.generated_by === "template" ? "der Vorlage" : "dem Sprachmodell"}. Die Mail geht erst raus, wenn du auf „Senden“ klickst.</p>
+          <p className="small muted">Entwurf aus {draft.generated_by === "vorlage" ? "der Vorlage" : "dem Sprachmodell"}. Die Mail geht erst raus, wenn du auf „Senden“ klickst.</p>
           <label className="field">An (Absender des Vorgangs)<input value={draft.recipient_email ?? "keine Absenderadresse"} readOnly /></label>
           <label className="field">Betreff<input value={draft.subject} maxLength={200} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} /></label>
           <label className="field">Text<textarea rows={12} value={draft.body} maxLength={20000} onChange={(e) => setDraft({ ...draft, body: e.target.value })} /></label>
-          <Alert>{action.error}</Alert>
+          <OutgoingError failure={action.failure} error={action.error} />
           {sent ? <Alert kind="ok">Gesendet.</Alert> : <div className="row end"><button className="btn" onClick={() => void sendDraft()} disabled={action.busy || !draft.recipient_email}>Senden</button></div>}
         </Modal>
       )}

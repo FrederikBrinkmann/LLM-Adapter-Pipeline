@@ -10,6 +10,7 @@
     "error_message": null,
     "id": 1,
     "in_reply_to": null,
+    "injection_suspected": false,
     "input_text": "Hallo, das ist Anfrage Nummer 1. Bitte um Rückruf.",
     "llm_usage": {
       "classify": {
@@ -50,6 +51,7 @@
           "error": null,
           "evidence": null,
           "evidence_found": false,
+          "flags": [],
           "required": false,
           "span": null,
           "valid": true,
@@ -62,6 +64,7 @@
           "error": null,
           "evidence": null,
           "evidence_found": false,
+          "flags": [],
           "required": false,
           "span": null,
           "valid": true,
@@ -74,6 +77,7 @@
           "error": null,
           "evidence": null,
           "evidence_found": false,
+          "flags": [],
           "required": false,
           "span": null,
           "valid": true,
@@ -86,6 +90,7 @@
           "error": null,
           "evidence": null,
           "evidence_found": false,
+          "flags": [],
           "required": true,
           "span": null,
           "valid": true,
@@ -98,6 +103,7 @@
           "error": null,
           "evidence": null,
           "evidence_found": false,
+          "flags": [],
           "required": true,
           "span": null,
           "valid": true,
@@ -105,6 +111,7 @@
         }
       },
       "invalid_fields": [],
+      "llm_injection": false,
       "mapping_error": null,
       "missing_fields": [
         "customer_number",
@@ -116,7 +123,8 @@
         "missing_required"
       ],
       "summary": "Hallo, das ist Anfrage Nummer 1. Bitte um Rückruf.",
-      "text": "Betreff: Anfrage 1\nVon: Kunde 1 <kundin@example.org>\n\nHallo, das ist Anfrage Nummer 1. Bitte um Rückruf."
+      "text": "Betreff: Anfrage 1\nVon: Kunde 1 <kundin@example.org>\n\nHallo, das ist Anfrage Nummer 1. Bitte um Rückruf.",
+      "trimmed": {}
     },
     "review_reasons": [
       "low_confidence",
@@ -124,9 +132,120 @@
     ],
     "reviewed_at": null,
     "reviewed_by": null,
+    "security": {
+      "injection": {
+        "reasons": [],
+        "score": 0.0,
+        "suspected": false,
+        "threshold": 0.5
+      },
+      "policy": {
+        "checks": {},
+        "llm_reported": false,
+        "quarantine": false,
+        "risk": []
+      },
+      "sanitize": {},
+      "sender_trust": {
+        "checks": {
+          "addresses": {
+            "connecting_ip": null,
+            "from_domain": "example.org",
+            "reply_to_domain": null,
+            "return_path_domain": null
+          },
+          "dkim": {
+            "present": false,
+            "signatures": []
+          },
+          "dmarc": {
+            "alignment": {
+              "dkim": null,
+              "spf": null
+            },
+            "policy": null,
+            "result": "temperror"
+          },
+          "lookalike": null,
+          "posture": {
+            "bimi": null,
+            "dmarc": null,
+            "dnssec": "unbekannt",
+            "mta_sts": null,
+            "spf": null,
+            "tls_rpt": null
+          },
+          "reported": null,
+          "reported_untrusted": [],
+          "smime": {
+            "chain_trusted": null,
+            "error": null,
+            "kind": null,
+            "matches_from": null,
+            "not_after": null,
+            "signed": false,
+            "signer_email": null,
+            "signer_org": null,
+            "valid": null
+          },
+          "spf": {
+            "aligned": true,
+            "domain": "example.org",
+            "estimate": {
+              "ip": null,
+              "result": "temperror"
+            },
+            "policy": null,
+            "result": "not_checked",
+            "source": null
+          },
+          "tls": {
+            "external_hops": 0,
+            "first_hop": null,
+            "mta_sts": null,
+            "weakest": null
+          }
+        },
+        "from_domain": "example.org",
+        "label": "unauffällig",
+        "level": "normal",
+        "reasons": [
+          {
+            "code": "first_contact",
+            "text": "Erster Kontakt von dieser Domain",
+            "weight": -5
+          }
+        ],
+        "review_required": false,
+        "score": 45
+      },
+      "spam": {
+        "checks": {
+          "feeds": [],
+          "link_domains": [],
+          "listed_links": [],
+          "urls": 0
+        },
+        "enabled": true,
+        "score": 0,
+        "signals": [],
+        "verdict": "clean"
+      },
+      "version": 1
+    },
     "sender_email": "kundin@example.org",
     "sender_name": "Kunde 1",
+    "sender_trust": {
+      "label": "unauffällig",
+      "level": "normal",
+      "score": 45
+    },
     "source": "mail",
+    "spam": {
+      "reasons": [],
+      "score": 0,
+      "verdict": "clean"
+    },
     "status": "needs_review",
     "subject": "Anfrage 1",
     "summary": "Hallo, das ist Anfrage Nummer 1. Bitte um Rückruf.",
@@ -151,6 +270,7 @@
     {
       "access_mode": "read_only",
       "active": true,
+      "auth_failures": 0,
       "created_at": "2026-12-20T09:30:00+00:00",
       "drafts_folder": null,
       "folder": "INBOX",
@@ -166,6 +286,7 @@
       "model_id": null,
       "name": "Posteo read_only",
       "password_set": true,
+      "paused_for_auth": false,
       "poll_interval_seconds": 60,
       "port": 993,
       "protocol": "imap",
@@ -176,13 +297,17 @@
       "smtp_tls_mode": "ssl",
       "smtp_username": null,
       "synced": false,
+      "tls_info": {},
+      "tls_min_version": "1.2",
       "tls_mode": "ssl",
+      "trusted_authserv_ids": [],
       "use_case_id": 3,
       "username": "ich@posteo.de"
     },
     {
       "access_mode": "send_with_approval",
       "active": true,
+      "auth_failures": 0,
       "created_at": "2026-12-20T09:30:00+00:00",
       "drafts_folder": null,
       "folder": "INBOX",
@@ -198,6 +323,7 @@
       "model_id": null,
       "name": "Posteo send_with_approval",
       "password_set": true,
+      "paused_for_auth": false,
       "poll_interval_seconds": 60,
       "port": 993,
       "protocol": "imap",
@@ -208,7 +334,10 @@
       "smtp_tls_mode": "ssl",
       "smtp_username": null,
       "synced": true,
+      "tls_info": {},
+      "tls_min_version": "1.2",
       "tls_mode": "ssl",
+      "trusted_authserv_ids": [],
       "use_case_id": 3,
       "username": "ich@posteo.de"
     }
@@ -218,7 +347,9 @@
       "read_only",
       "drafts",
       "send_with_approval"
-    ]
+    ],
+    "enabled": true,
+    "message": null
   },
   "GET /models": [
     {
@@ -556,6 +687,8 @@
       "default_model": "mock",
       "domain": "Großhandel, Auftragserfassung",
       "fallback_category": null,
+      "four_eyes": true,
+      "injection_threshold": null,
       "language": "de",
       "priority_rules": [],
       "prompt_hints": "Kundennummern haben das Format K-12345. Artikelnummern sind alphanumerisch, z. B. AX-200.",
@@ -599,8 +732,10 @@
     "ok": true,
     "sent_folder": "Sent",
     "smtp": {
-      "ok": true
-    }
+      "ok": true,
+      "tls": null
+    },
+    "tls": null
   },
   "POST /mailboxes/{id}/test (Fehler)": {
     "error": "Verbindung oder Anmeldung am IMAP-Server fehlgeschlagen",

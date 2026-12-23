@@ -185,4 +185,41 @@ describe("Postfächer", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(requests("DELETE", "/mailboxes/1")).toHaveLength(1);
   });
+
+  it("zeigt Freischaltung, ausgehandeltes TLS und ein pausiertes Postfach", async () => {
+    const boxes = mailFx.mailboxes();
+    boxes[0] = { ...boxes[0], tls_info: { inbound: { version: "TLSv1.2", cipher: "ECDHE-RSA-AES256-GCM-SHA384" } },
+                 paused_for_auth: true, auth_failures: 3, active: false,
+                 last_error: "Postfach pausiert: Die Anmeldung ist 3-mal in Folge fehlgeschlagen. Bitte das Passwort neu eingeben, danach wird wieder abgerufen." };
+    boxes[1] = { ...boxes[1], tls_info: { inbound: { version: "TLSv1.3", cipher: "TLS_AES_256_GCM_SHA384" } } };
+    const { user } = setup({ "GET /mailboxes": boxes });
+    const rows = await screen.findAllByRole("row");
+    expect(within(rows[1]).getByText(/TLS 1\.2 · ECDHE-RSA-AES256-GCM-SHA384 \(TLS 1\.2: zulässig bis Ende 2031/)).toBeInTheDocument();
+    expect(within(rows[2]).getByText("TLS 1.3 · TLS_AES_256_GCM_SHA384")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Pausiert")).toBeInTheDocument();
+    await user.click(within(rows[1]).getByRole("button", { name: "Passwort neu eingeben" }));
+    expect(within(dialog()).getByText(/3-mal in Folge fehlgeschlagen/)).toBeInTheDocument();
+  });
+
+  it("sperrt das Anlegen, solange Postfächer nicht freigeschaltet sind", async () => {
+    setup({ "GET /mailboxes": [], "GET /mailboxes/options": { access_modes: ["read_only"], enabled: false,
+            message: "Postfächer sind für diesen Mandanten noch nicht freigeschaltet." } });
+    expect(await screen.findByText("Postfächer sind für diesen Mandanten noch nicht freigeschaltet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Neues Postfach" })).toBeDisabled();
+  });
+
+  it("schickt „nur TLS 1.3“ und die vertrauenswürdige Mailserver-Kennung mit", async () => {
+    const { user } = setup({ "POST /mailboxes": { ...mailFx.mailboxes()[0], id: 9 } });
+    await openNew(user);
+    await user.type(field("Name"), "Eingang");
+    await user.type(field("Server"), "imap.example.org");
+    await user.type(field("Benutzername"), "ich@example.org");
+    await user.type(field(/^Passwort/), "geheim-123");
+    await user.click(field(/Nur TLS 1\.3/));
+    await user.type(field(/Mailserver-Kennung/), "mx.example.org");
+    await user.click(within(dialog()).getByRole("button", { name: "Speichern" }));
+    expect(requests("POST", "/mailboxes")[0].body).toMatchObject({
+      tls_min_version: "1.3", trusted_authserv_ids: ["mx.example.org"],
+    });
+  });
 });

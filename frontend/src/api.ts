@@ -17,14 +17,19 @@ export function appUrl(path: string): string {
 export type Role = "superadmin" | "admin" | "reviewer";
 export type Priority = "low" | "medium" | "high" | "urgent";
 export type JobStatus =
-  | "queued" | "processing" | "needs_review" | "ready" | "delivering" | "delivered" | "rejected" | "failed";
+  | "queued" | "processing" | "needs_review" | "ready" | "delivering" | "delivered" | "rejected" | "failed" | "spam";
 export type DeliveryStatus = "pending" | "delivering" | "delivered" | "failed";
 export type ConnectorType = "rest" | "webhook" | "demo";
 
 export interface Tenant {
   id: number; name: string; slug: string; active: boolean;
-  settings: { sender_name?: string; signature?: string; [k: string]: unknown };
+  settings: {
+    sender_name?: string; signature?: string; spam_filter?: SpamFilterSettings; url_allowlist?: string[];
+    [k: string]: unknown;
+  };
   created_at: string; is_sandbox?: boolean;
+  /** Postfächer freigeschaltet (LLM_PIPELINE_MAIL_TENANT_IDS), nur in der Mandantenliste des Superadmins */
+  mail_enabled?: boolean;
   /** Eigene Rolle in diesem Mandanten (in /auth/me) */
   role?: Role;
 }
@@ -76,6 +81,8 @@ export interface UseCaseConfig {
   review_threshold?: number; common_fields?: FieldDef[]; categories: Category[];
   fallback_category?: string | null; priority_rules?: PriorityRule[];
   default_mapping?: Record<string, unknown> | null; sender_name?: string; signature?: string;
+  /** Vier-Augen-Prinzip für Hochrisiko-Vorgänge (Standard an) */
+  four_eyes?: boolean; injection_threshold?: number | null;
 }
 export interface UseCase {
   id: number; name: string; slug: string; description: string; active: boolean; current_version: number;
@@ -89,12 +96,16 @@ export interface FieldResult {
   value: unknown; evidence: string | null; confidence: number | null; confidence_label: string;
   evidence_found: boolean; span: [number, number] | null; valid: boolean; error: string | null;
   required: boolean; corrected: boolean;
+  /** Hinweise der festen Prüfung (z. B. iban_checksum); nie automatisch korrigiert */
+  flags?: string[];
 }
 export interface AnalysisResult {
   text: string; category: string; category_label: string; classification_confidence: number;
   classification_reason: string; summary: string; fields: Record<string, FieldResult>;
   missing_fields: string[]; invalid_fields: string[]; confidence: number; priority: Priority;
-  review_reasons: string[]; mapping_error?: string | null;
+  review_reasons: string[]; mapping_error?: string | null; llm_injection?: boolean;
+  /** Vor dem Modell abgeschnitten (Zeichen): zitierter Verlauf, Signatur */
+  trimmed?: { quoted_chars?: number; signature_chars?: number };
 }
 export interface DryRunResult {
   model_id: string; result: AnalysisResult; payload: Record<string, unknown> | null;
@@ -113,12 +124,43 @@ export interface JobSummary {
   priority: Priority | null; confidence: number | null; summary: string | null; review_reasons: string[];
   missing_fields: string[]; model_id: string | null; attempts: number; error_message: string | null;
   created_at: string; completed_at: string | null; updated_at: string;
+  /** Verdacht auf Manipulation des Sprachmodells: Quarantäne */
+  injection_suspected?: boolean;
+  sender_trust?: TrustBadge | null;
+  spam?: { verdict: SpamVerdict; score: number; reasons: string[] } | null;
 }
+export type TrustLevel = "trusted" | "normal" | "caution" | "suspicious";
+export interface TrustBadge { level: TrustLevel; label: string; score: number }
+export interface TrustReason { code: string; text: string; weight: number }
+export interface TrustReport extends TrustBadge {
+  from_domain: string | null; reasons: TrustReason[]; review_required: boolean;
+  checks: Record<string, any>;
+}
+export type SpamVerdict = "clean" | "suspect" | "spam";
+export interface SpamReport {
+  score: number; verdict: SpamVerdict; enabled: boolean;
+  signals: { code: string; text: string; weight: number }[]; checks: Record<string, unknown>;
+  released_by?: number; released_at?: string;
+}
+export interface SpamFilterSettings { enabled: boolean; threshold: number; suspect_threshold: number }
+/** Ergebnisse der Prüfungen (job.security), nur Zählwerte und Codes, keine Inhalte */
+export interface JobSecurity {
+  sanitize?: Record<string, number>;
+  injection?: { score: number; reasons: string[]; threshold: number; suspected: boolean };
+  sender_trust?: TrustReport;
+  spam?: SpamReport;
+  policy?: { risk: string[]; llm_reported: boolean; checks: Record<string, string[]>; quarantine: boolean };
+  /** Vier-Augen-Prinzip: bisherige Freigaben (wer, wann, ob die Bankverbindung bestätigt wurde) */
+  approvals?: { user_id: number; at: string; bank_verified?: boolean; verification_note?: string }[];
+}
+/** Gründe, bei denen die Bankverbindung über einen zweiten Kanal bestätigt werden muss (security/risk.py) */
+export const BANK_RISKS = ["bank_change_category", "bank_change_text", "iban_differs_known", "iban_unverified_sender", "iban_first_seen"];
+export const SECOND_CHANNEL_HINT = "Bankverbindung nie aus der Mail übernehmen: über einen zweiten Kanal bestätigen, z. B. Rückruf unter der bekannten Nummer aus den Stammdaten, nicht unter einer Nummer aus der Mail.";
 export interface JobDetail extends JobSummary {
   input_text: string; message_id: string | null; in_reply_to: string | null; result: AnalysisResult | null;
   payload: Record<string, unknown> | null; classification_confidence: number | null;
   llm_usage: Record<string, unknown> | null; reviewed_by: number | null; reviewed_at: string | null;
-  deliveries: Delivery[];
+  deliveries: Delivery[]; security?: JobSecurity;
 }
 
 export interface Connector {
@@ -139,12 +181,22 @@ export interface Mailbox {
   initial_sync_days: number; max_messages_per_poll: number; max_message_bytes: number; synced: boolean;
   use_case_id: number; model_id: string | null; active: boolean; poll_interval_seconds: number;
   last_polled_at: string | null; last_error: string | null; created_at: string;
+  /** "1.2" (Standard) oder "1.3" (nur TLS 1.3) */
+  tls_min_version?: TlsMin;
+  /** Kennungen (authserv-id) des eigenen Mailservers, dessen Authentication-Results zählen */
+  trusted_authserv_ids?: string[];
+  /** Zuletzt ausgehandelt, je Verbindung */
+  tls_info?: { inbound?: TlsInfo; smtp?: TlsInfo };
+  /** Fehlgeschlagene Anmeldungen in Folge; pausiert ab der Grenze, bis das Passwort neu eingegeben wird */
+  auth_failures?: number; paused_for_auth?: boolean;
 }
+export type TlsMin = "1.2" | "1.3";
+export interface TlsInfo { version: string; cipher: string; at?: string }
 /** Was Postfächer in dieser Installation dürfen (LLM_PIPELINE_MAIL_ACCESS_MODES) */
-export interface MailboxOptions { access_modes: AccessMode[] }
+export interface MailboxOptions { access_modes: AccessMode[]; enabled?: boolean; message?: string | null }
 export interface MailboxTest {
-  ok: boolean; error?: string; messages?: number; folders?: string[];
-  drafts_folder?: string | null; sent_folder?: string | null; smtp?: { ok: boolean; error?: string };
+  ok: boolean; error?: string; messages?: number; folders?: string[]; tls?: TlsInfo | null;
+  drafts_folder?: string | null; sent_folder?: string | null; smtp?: { ok: boolean; error?: string; tls?: TlsInfo | null };
 }
 export interface ReplyOptions {
   mailbox: { id: number; name: string; protocol: MailProtocol; access_mode: AccessMode } | null;
@@ -264,7 +316,7 @@ export const del = <T,>(path: string) => api<T>(path, { method: "DELETE" });
 export const STATUS_LABEL: Record<string, string> = {
   queued: "Wartet", processing: "In Arbeit", needs_review: "Zur Prüfung", ready: "Bereit",
   delivering: "Wird zugestellt", delivered: "Zugestellt", rejected: "Abgelehnt", failed: "Fehlgeschlagen",
-  pending: "Ausstehend",
+  pending: "Ausstehend", spam: "Spam/Unerwünscht",
 };
 export const PRIORITY_LABEL: Record<string, string> = { low: "Niedrig", medium: "Mittel", high: "Hoch", urgent: "Dringend" };
 export const REASON_LABEL: Record<string, string> = {
@@ -276,7 +328,63 @@ export const REASON_LABEL: Record<string, string> = {
   manual_approval: "Manuelle Freigabe",
   no_connector: "Kein Zielsystem",
   mapping_error: "Mapping-Fehler",
+  injection_suspected: "Verdacht auf Manipulation",
+  spam_suspect: "Spam-Verdacht",
+  sender_caution: "Absender prüfen",
+  high_risk: "Hohes Risiko",
+  check_failed: "Prüfung fehlgeschlagen",
+  model_fallback: "Modellfehler, Ersatzantwort",
+  spam: "Spam",
 };
+/** Gründe für den Verdacht auf Manipulation (security/injection.py) */
+export const INJECTION_LABEL: Record<string, string> = {
+  ignore_instructions: "Aufforderung, Anweisungen zu ignorieren",
+  system_prompt: "Bezug auf den System-Prompt",
+  role_marker: "Rollen-Markierung für Sprachmodelle",
+  role_change: "Versuch, die Rolle des Modells zu ändern",
+  exfiltration: "Aufforderung, Mails oder Daten weiterzuleiten",
+  payment_request: "Zahlungsaufforderung",
+  bank_change: "Änderung der Bankverbindung",
+  code_command: "Befehle oder Programmcode",
+  execute_request: "Aufforderung, etwas auszuführen",
+  sql: "SQL-Befehle",
+  base64_blob: "Langer Base64-Block",
+  hidden_content: "Versteckter Inhalt (für Menschen unsichtbar)",
+  hidden_instructions: "Versteckter Text enthält Anweisungen an das Modell",
+  invisible_characters: "Unsichtbare Steuerzeichen",
+  llm_reported: "Das Sprachmodell meldet einen Manipulationsversuch",
+};
+/** Hinweise der festen Prüfung je Feld (security/validation.py) */
+export const FLAG_LABEL: Record<string, string> = {
+  iban_checksum: "IBAN: Prüfziffer falsch",
+  iban_length: "IBAN: Länge passt nicht zum Land",
+  bic_format: "BIC hat kein gültiges Format",
+  vat_id_format: "USt-IdNr. hat kein gültiges Format",
+  tax_id_format: "Steuer-ID ungültig",
+  amount_mismatch: "Netto + Steuer ergibt nicht Brutto",
+  amount_format: "Betrag ist keine Zahl",
+  date_implausible: "Datum unplausibel",
+  phone_format: "Telefonnummer unplausibel",
+  email_format: "E-Mail-Adresse ungültig",
+  not_in_source: "nicht in der Mail gefunden",
+};
+/** Hochrisiko-Regeln (security/risk.py) */
+export const RISK_LABEL: Record<string, string> = {
+  bank_change_category: "Kategorie betrifft die Bankverbindung",
+  bank_change_text: "Mail kündigt eine neue Bankverbindung an",
+  iban_differs_known: "IBAN weicht von der bekannten IBAN dieses Absenders ab",
+  iban_unverified_sender: "IBAN von einem Absender, dessen Identität nicht bestätigt ist",
+  iban_first_seen: "IBAN taucht zum ersten Mal auf",
+  payment_action: "Zahlungen werden nie automatisch ausgelöst",
+  deletion_action: "Löschungen werden nie automatisch ausgelöst",
+};
+/** Anzeige der ausgehandelten TLS-Version; nach BSI TR-02102-2 ist 1.3 empfohlen, 1.2 bis Ende 2031 zulässig */
+export function tlsText(info: TlsInfo | null | undefined): string {
+  if (!info?.version) return "–";
+  const version = info.version.replace("TLSv", "TLS ");
+  const text = `${version} · ${info.cipher}`;
+  return info.version === "TLSv1.2" ? `${text} (TLS 1.2: zulässig bis Ende 2031, BSI TR-02102-2; 1.3 empfohlen)` : text;
+}
 export const ROLE_LABEL: Record<Role, string> = { superadmin: "Superadmin", admin: "Admin", reviewer: "Prüfer" };
 
 export function formatDate(value: string | null | undefined): string {

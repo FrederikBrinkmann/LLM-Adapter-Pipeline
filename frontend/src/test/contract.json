@@ -35,7 +35,7 @@
       "id": 2,
       "last_used_at": null,
       "name": "Altes System",
-      "prefix": "ilab_BEISPL",
+      "prefix": "ilab_BSPL02",
       "revoked_at": "2026-12-20T09:30:00+00:00"
     },
     {
@@ -43,7 +43,7 @@
       "id": 1,
       "last_used_at": null,
       "name": "Mailserver",
-      "prefix": "ilab_BEISPL",
+      "prefix": "ilab_BSPL01",
       "revoked_at": null
     }
   ],
@@ -53,7 +53,7 @@
       "actor": "demo@inbound.local",
       "created_at": "2026-12-20T09:30:00+00:00",
       "details": {},
-      "id": 11,
+      "id": 12,
       "target_id": "1",
       "target_type": "tenant",
       "tenant_id": 1,
@@ -66,7 +66,7 @@
       "details": {
         "role": "reviewer"
       },
-      "id": 10,
+      "id": 11,
       "target_id": "1",
       "target_type": "invite",
       "tenant_id": 1,
@@ -77,7 +77,7 @@
       "actor": "demo@inbound.local",
       "created_at": "2026-12-20T09:30:00+00:00",
       "details": {},
-      "id": 9,
+      "id": 10,
       "target_id": "2",
       "target_type": "api_key",
       "tenant_id": 1,
@@ -89,9 +89,9 @@
       "created_at": "2026-12-20T09:30:00+00:00",
       "details": {
         "name": "Altes System",
-        "prefix": "ilab_BEISPL"
+        "prefix": "ilab_tu2w-u"
       },
-      "id": 8,
+      "id": 9,
       "target_id": "2",
       "target_type": "api_key",
       "tenant_id": 1,
@@ -103,11 +103,27 @@
       "created_at": "2026-12-20T09:30:00+00:00",
       "details": {
         "name": "Mailserver",
-        "prefix": "ilab_BEISPL"
+        "prefix": "ilab_YwTvu6"
+      },
+      "id": 8,
+      "target_id": "1",
+      "target_type": "api_key",
+      "tenant_id": 1,
+      "user_id": 2
+    },
+    {
+      "action": "mailbox.created",
+      "actor": "demo@inbound.local",
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "details": {
+        "access_mode": "read_only",
+        "host": "imap.example.org",
+        "name": "Posteingang",
+        "protocol": "imap"
       },
       "id": 7,
       "target_id": "1",
-      "target_type": "api_key",
+      "target_type": "mailbox",
       "tenant_id": 1,
       "user_id": 2
     },
@@ -183,6 +199,7 @@
       "created_at": "2026-12-20T09:30:00+00:00",
       "id": 1,
       "is_sandbox": false,
+      "mail_enabled": true,
       "name": "Demo GmbH",
       "settings": {
         "sender_name": "Demo GmbH",
@@ -196,6 +213,7 @@
         "created_at": "2026-12-20T09:30:00+00:00",
         "id": 1,
         "is_sandbox": false,
+        "mail_enabled": true,
         "name": "Demo GmbH",
         "role": "admin",
         "settings": {
@@ -233,6 +251,7 @@
       "created_at": "2026-12-20T09:30:00+00:00",
       "id": 1,
       "is_sandbox": false,
+      "mail_enabled": true,
       "name": "Demo GmbH",
       "settings": {
         "sender_name": "Demo GmbH",
@@ -246,6 +265,7 @@
         "created_at": "2026-12-20T09:30:00+00:00",
         "id": 1,
         "is_sandbox": false,
+        "mail_enabled": true,
         "name": "Demo GmbH",
         "role": "superadmin",
         "settings": {
@@ -352,6 +372,7 @@
         "created_at": "2026-12-20T09:30:00+00:00",
         "error_message": "Spam",
         "id": 3,
+        "injection_suspected": false,
         "missing_fields": [
           "tracking_number"
         ],
@@ -362,7 +383,13 @@
         ],
         "sender_email": "anna.schulz@example.net",
         "sender_name": "Anna Schulz",
+        "sender_trust": null,
         "source": "admin",
+        "spam": {
+          "reasons": [],
+          "score": 0,
+          "verdict": "clean"
+        },
         "status": "rejected",
         "subject": "Paket nicht angekommen",
         "summary": "Paket seit über einer Woche nicht angekommen, keine Sendungsnummer",
@@ -378,13 +405,20 @@
         "created_at": "2026-12-20T09:30:00+00:00",
         "error_message": null,
         "id": 2,
+        "injection_suspected": false,
         "missing_fields": [],
         "model_id": "mock",
         "priority": "urgent",
         "review_reasons": [],
         "sender_email": "ingrid.hansen@example.com",
         "sender_name": "Ingrid Hansen",
+        "sender_trust": null,
         "source": "admin",
+        "spam": {
+          "reasons": [],
+          "score": 0,
+          "verdict": "clean"
+        },
         "status": "needs_review",
         "subject": "Unfall vor unserem Haus",
         "summary": "Personenschaden: Sturz auf Glatteis, Handgelenk gebrochen",
@@ -400,13 +434,20 @@
         "created_at": "2026-12-20T09:30:00+00:00",
         "error_message": null,
         "id": 1,
+        "injection_suspected": false,
         "missing_fields": [],
         "model_id": "mock",
         "priority": "high",
         "review_reasons": [],
         "sender_email": "s.aydin@example.org",
         "sender_name": "Familie Aydin",
+        "sender_trust": null,
         "source": "admin",
+        "spam": {
+          "reasons": [],
+          "score": 0,
+          "verdict": "clean"
+        },
         "status": "delivered",
         "subject": "Wasserschaden Keller – VS-482913",
         "summary": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro",
@@ -479,6 +520,7 @@
     "error_message": null,
     "id": 1,
     "in_reply_to": null,
+    "injection_suspected": false,
     "input_text": "Guten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin",
     "llm_usage": {
       "classify": {},
@@ -528,6 +570,7 @@
           "error": null,
           "evidence": "auf ca. 4.800 Euro geschätzt",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             272,
@@ -543,6 +586,7 @@
           "error": null,
           "evidence": "s.aydin@example.org",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             62,
@@ -558,6 +602,7 @@
           "error": null,
           "evidence": "Selin Aydin",
           "evidence_found": true,
+          "flags": [],
           "required": true,
           "span": [
             426,
@@ -573,6 +618,7 @@
           "error": null,
           "evidence": "0431 556 210",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             360,
@@ -588,6 +634,7 @@
           "error": null,
           "evidence": "ein Rohr geplatzt",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             132,
@@ -603,6 +650,7 @@
           "error": null,
           "evidence": "im Keller ein Rohr geplatzt",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             122,
@@ -618,6 +666,7 @@
           "error": null,
           "evidence": "am 14.12.2026",
           "evidence_found": true,
+          "flags": [],
           "required": true,
           "span": [
             96,
@@ -633,6 +682,7 @@
           "error": null,
           "evidence": "Lornsenstraße 12, 24105 Kiel",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             384,
@@ -648,6 +698,7 @@
           "error": null,
           "evidence": "Unsere Police lautet VS-482913",
           "evidence_found": true,
+          "flags": [],
           "required": true,
           "span": [
             303,
@@ -658,25 +709,109 @@
         }
       },
       "invalid_fields": [],
+      "llm_injection": false,
       "mapping_error": null,
       "missing_fields": [],
       "priority": "high",
       "review_reasons": [],
       "summary": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro",
-      "text": "Betreff: Wasserschaden Keller – VS-482913\nVon: Familie Aydin <s.aydin@example.org>\n\nGuten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin"
+      "text": "Betreff: Wasserschaden Keller – VS-482913\nVon: Familie Aydin <s.aydin@example.org>\n\nGuten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin",
+      "trimmed": {}
     },
     "review_reasons": [],
     "reviewed_at": null,
     "reviewed_by": null,
+    "security": {
+      "injection": {
+        "reasons": [],
+        "score": 0.0,
+        "suspected": false,
+        "threshold": 0.5
+      },
+      "policy": {
+        "checks": {},
+        "llm_reported": false,
+        "quarantine": false,
+        "risk": []
+      },
+      "sanitize": {},
+      "spam": {
+        "checks": {
+          "feeds": [],
+          "link_domains": [],
+          "listed_links": [],
+          "urls": 0
+        },
+        "enabled": true,
+        "score": 0,
+        "signals": [],
+        "verdict": "clean"
+      },
+      "version": 1
+    },
     "sender_email": "s.aydin@example.org",
     "sender_name": "Familie Aydin",
+    "sender_trust": null,
     "source": "admin",
+    "spam": {
+      "reasons": [],
+      "score": 0,
+      "verdict": "clean"
+    },
     "status": "delivered",
     "subject": "Wasserschaden Keller – VS-482913",
     "summary": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro",
     "updated_at": "2026-12-20T09:30:00+00:00",
     "use_case_id": 1,
     "use_case_version": 1
+  },
+  "GET /mailboxes": [
+    {
+      "access_mode": "read_only",
+      "active": true,
+      "auth_failures": 0,
+      "created_at": "2026-12-20T09:30:00+00:00",
+      "drafts_folder": null,
+      "folder": "INBOX",
+      "from_email": null,
+      "from_name": null,
+      "host": "imap.example.org",
+      "id": 1,
+      "initial_sync_days": 7,
+      "last_error": null,
+      "last_polled_at": null,
+      "max_message_bytes": 10000000,
+      "max_messages_per_poll": 50,
+      "model_id": null,
+      "name": "Posteingang",
+      "password_set": true,
+      "paused_for_auth": false,
+      "poll_interval_seconds": 60,
+      "port": 993,
+      "protocol": "imap",
+      "sent_folder": null,
+      "smtp_host": null,
+      "smtp_password_set": false,
+      "smtp_port": 465,
+      "smtp_tls_mode": "ssl",
+      "smtp_username": null,
+      "synced": false,
+      "tls_info": {},
+      "tls_min_version": "1.2",
+      "tls_mode": "ssl",
+      "trusted_authserv_ids": [],
+      "use_case_id": 1,
+      "username": "eingang@example.org"
+    }
+  ],
+  "GET /mailboxes/options": {
+    "access_modes": [
+      "read_only",
+      "drafts",
+      "send_with_approval"
+    ],
+    "enabled": true,
+    "message": null
   },
   "GET /members": [
     {
@@ -709,6 +844,7 @@
       "created_at": "2026-12-20T09:30:00+00:00",
       "error_message": null,
       "id": 2,
+      "injection_suspected": false,
       "missing_fields": [
         "policy_number"
       ],
@@ -719,7 +855,13 @@
       ],
       "sender_email": "ingrid.hansen@example.com",
       "sender_name": "Ingrid Hansen",
+      "sender_trust": null,
       "source": "admin",
+      "spam": {
+        "reasons": [],
+        "score": 0,
+        "verdict": "clean"
+      },
       "status": "needs_review",
       "subject": "Unfall vor unserem Haus",
       "summary": "Personenschaden: Sturz auf Glatteis, Handgelenk gebrochen",
@@ -735,6 +877,7 @@
       "created_at": "2026-12-20T09:30:00+00:00",
       "error_message": null,
       "id": 3,
+      "injection_suspected": false,
       "missing_fields": [
         "tracking_number"
       ],
@@ -745,7 +888,13 @@
       ],
       "sender_email": "anna.schulz@example.net",
       "sender_name": "Anna Schulz",
+      "sender_trust": null,
       "source": "admin",
+      "spam": {
+        "reasons": [],
+        "score": 0,
+        "verdict": "clean"
+      },
       "status": "needs_review",
       "subject": "Paket nicht angekommen",
       "summary": "Paket seit über einer Woche nicht angekommen, keine Sendungsnummer",
@@ -769,7 +918,7 @@
     },
     "max_mailboxes": {
       "limit": 3,
-      "used": 0
+      "used": 1
     },
     "max_members": {
       "limit": 10,
@@ -790,6 +939,7 @@
       "created_at": "2026-12-20T09:30:00+00:00",
       "id": 1,
       "is_sandbox": false,
+      "mail_enabled": true,
       "name": "Demo GmbH",
       "settings": {
         "sender_name": "Demo GmbH",
@@ -1160,6 +1310,8 @@
       "default_model": "mock",
       "domain": "Sachversicherung, Schadenbearbeitung",
       "fallback_category": "other",
+      "four_eyes": true,
+      "injection_threshold": null,
       "language": "de",
       "priority_rules": [
         {
@@ -1541,6 +1693,8 @@
       "default_model": "mock",
       "domain": "Sachversicherung, Schadenbearbeitung",
       "fallback_category": "other",
+      "four_eyes": true,
+      "injection_threshold": null,
       "language": "de",
       "priority_rules": [
         {
@@ -1603,7 +1757,7 @@
     "key": "ilab_BEISPIEL_nur_fuer_tests_0000000000",
     "last_used_at": null,
     "name": "Mailserver",
-    "prefix": "ilab_BEISPL",
+    "prefix": "ilab_BSPL01",
     "revoked_at": null
   },
   "POST /invites": {
@@ -1710,6 +1864,7 @@
           "error": null,
           "evidence": "auf ca. 4.800 Euro geschätzt",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             256,
@@ -1725,6 +1880,7 @@
           "error": null,
           "evidence": "s.aydin@example.org",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             47,
@@ -1740,6 +1896,7 @@
           "error": null,
           "evidence": "Selin Aydin",
           "evidence_found": true,
+          "flags": [],
           "required": true,
           "span": [
             410,
@@ -1755,6 +1912,7 @@
           "error": null,
           "evidence": "0431 556 210",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             344,
@@ -1770,6 +1928,7 @@
           "error": null,
           "evidence": "ein Rohr geplatzt",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             116,
@@ -1785,6 +1944,7 @@
           "error": null,
           "evidence": "im Keller ein Rohr geplatzt",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             106,
@@ -1800,6 +1960,7 @@
           "error": null,
           "evidence": "am 14.12.2026",
           "evidence_found": true,
+          "flags": [],
           "required": true,
           "span": [
             80,
@@ -1815,6 +1976,7 @@
           "error": null,
           "evidence": "Lornsenstraße 12, 24105 Kiel",
           "evidence_found": true,
+          "flags": [],
           "required": false,
           "span": [
             368,
@@ -1830,6 +1992,7 @@
           "error": null,
           "evidence": "Unsere Police lautet VS-482913",
           "evidence_found": true,
+          "flags": [],
           "required": true,
           "span": [
             287,
@@ -1840,12 +2003,14 @@
         }
       },
       "invalid_fields": [],
+      "llm_injection": false,
       "mapping_error": null,
       "missing_fields": [],
       "priority": "high",
       "review_reasons": [],
       "summary": "Wasserschaden im Keller durch geplatztes Rohr, ca. 4.800 Euro",
-      "text": "Betreff: Wasserschaden Keller – VS-482913\nVon: s.aydin@example.org\n\nGuten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin"
+      "text": "Betreff: Wasserschaden Keller – VS-482913\nVon: s.aydin@example.org\n\nGuten Tag,\n\nam 14.12.2026 ist bei uns im Keller ein Rohr geplatzt. Das Wasser stand etwa 10 cm hoch, die Waschmaschine und mehrere Regale sind beschädigt. Ein Installateur hat den Schaden auf ca. 4.800 Euro geschätzt.\n\nUnsere Police lautet VS-482913. Sie erreichen mich unter 0431 556 210.\n\nAdresse: Lornsenstraße 12, 24105 Kiel\n\nViele Grüße\nSelin Aydin",
+      "trimmed": {}
     },
     "threshold": 0.8,
     "usage": {

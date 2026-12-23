@@ -72,4 +72,21 @@ describe("Posteingang", () => {
     await screen.findByRole("table");
     await expectNoA11yViolations();
   });
+
+  it("zeigt Spam getrennt mit Gründen und gibt mit „Kein Spam“ frei", async () => {
+    const spam: JobSummary = { ...fx.jobs().items[0], id: 21, status: "spam", subject: "Gewinnspiel", summary: null,
+      spam: { verdict: "spam", score: 90, reasons: ["Sperrliste", "Inhalt für Erwachsene"] },
+      sender_trust: { level: "suspicious", label: "verdächtig", score: 5 }, injection_suspected: false };
+    const { user } = renderApp("/inbox?view=spam", { routes: routes({
+      "GET /jobs": ({ query }: { query: URLSearchParams }) => ({ items: query.get("status") === "spam" ? [spam] : [], has_more: false }),
+      "POST /review/:id/not-spam": { ...spam, status: "queued" },
+    }) });
+    const table = await screen.findByRole("table", { name: "Als Spam aussortierte Vorgänge" });
+    const row = within(table).getByRole("link", { name: "Gewinnspiel" }).closest("tr")!;
+    expect(row).toHaveTextContent("Sperrliste, Inhalt für Erwachsene");
+    expect(within(row).getByText("Absender: verdächtig")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Vorgang 21 ist kein Spam" }));
+    await waitFor(() => expect(requests("POST", "/review/21/not-spam")).toHaveLength(1));
+    expect(await screen.findByText("Vorgang 21 wird normal verarbeitet.")).toBeInTheDocument();
+  });
 });

@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { REASON_LABEL, STATUS_LABEL, formatDate, formatPercent, get, post, type JobPage, type JobSummary, type UseCase } from "../api";
 import { useAuth } from "../auth";
+import { TrustBadge } from "../components/Security";
 import { Alert, Empty, LoadMore, Loading, PageHead, PriorityBadge, StatusBadge, Tabs, useAction, useLoad, useToast } from "../components/ui";
 
-type View = "review" | "all" | "failed";
+type View = "review" | "all" | "failed" | "spam";
 const PAGE_SIZE = 50;
 const REFRESH_MS = 5000;
 const STATUSES = ["queued", "processing", "needs_review", "ready", "delivering", "delivered", "rejected", "failed"];
@@ -15,8 +16,8 @@ export default function Inbox() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const raw = params.get("view");
-  const view: View = raw === "all" || raw === "failed" ? raw : "review";
-  const status = view === "failed" ? "failed" : view === "all" ? params.get("status") ?? "" : "";
+  const view: View = raw === "all" || raw === "failed" || raw === "spam" ? raw : "review";
+  const status = view === "failed" || view === "spam" ? view : view === "all" ? params.get("status") ?? "" : "";
   const useCaseId = params.get("usecase") ?? "";
   const q = view === "review" ? "" : params.get("q") ?? "";
   const [search, setSearch] = useState(q);
@@ -81,6 +82,14 @@ export default function Inbox() {
   };
   const onSearch = (e: FormEvent) => { e.preventDefault(); update({ q: search.trim() }); };
   const resetFilters = () => { setSearch(""); setParams({ view }, { replace: true }); };
+  const release = async (job: JobSummary) => {
+    const done = await retryAction.run(() => post(`/review/${job.id}/not-spam`));
+    if (!done) return;
+    toast(`Vorgang ${job.id} wird normal verarbeitet.`);
+    window.dispatchEvent(new Event("jobs-changed"));
+    await load();
+    void reloadOverview();
+  };
   const retry = async (job: JobSummary) => {
     const done = await retryAction.run(() => post(`/jobs/${job.id}/retry`));
     if (!done) return;
@@ -100,7 +109,9 @@ export default function Inbox() {
         { key: "review", label: <>Zu prüfen <span className={`count ${by.needs_review ? "" : "zero"}`}>{by.needs_review ?? 0}</span></> },
         { key: "all", label: "Alle Vorgänge" },
         { key: "failed", label: <>Fehlgeschlagen {by.failed ? <span className="count">{by.failed}</span> : null}</> },
+        { key: "spam", label: <>Spam {by.spam ? <span className="count">{by.spam}</span> : null}</> },
       ]} />
+      {view === "spam" && <p className="small muted">Vor dem Sprachmodell aussortiert: nicht zugestellt, nicht beantwortet, im Postfach unverändert. Mit „Kein Spam“ geht ein Vorgang in die normale Verarbeitung.</p>}
       <div className="row" style={{ marginBottom: 14 }}>
         <select aria-label="Anwendungsfall" style={{ width: "auto", maxWidth: "100%" }} value={useCaseId} onChange={(e) => update({ usecase: e.target.value })}>
           <option value="">Alle Anwendungsfälle</option>
@@ -127,11 +138,12 @@ export default function Inbox() {
           filtered ? <Empty title="Keine Treffer">Ändere den Filter oder die Suche.</Empty>
             : view === "review" ? <Empty title="Nichts zu prüfen" action={<Link className="btn ghost" to="/demo">Beispielmail einliefern</Link>}>Alles, was sicher erkannt wurde, ist schon im Zielsystem.</Empty>
             : view === "failed" ? <Empty title="Keine Fehler">Alle Vorgänge wurden verarbeitet.</Empty>
+            : view === "spam" ? <Empty title="Kein Spam">Der Filter hat nichts aussortiert.</Empty>
             : <Empty title="Noch keine Vorgänge" action={<Link className="btn ghost" to="/demo">Beispielmail einliefern</Link>}>Sobald Mails eingehen, stehen sie hier.</Empty>
         ) : (
           <table>
-            <caption className="sr-only">{view === "review" ? "Vorgänge zur Prüfung, dringende zuerst" : view === "failed" ? "Fehlgeschlagene Vorgänge" : "Alle Vorgänge, neueste zuerst"}</caption>
-            <thead><tr><th>Vorgang</th><th>Anwendungsfall</th><th>{view === "review" ? "Warum prüfen?" : "Status"}</th><th>Priorität</th><th>Sicherheit</th><th>Eingang</th>{view === "failed" && <th><span className="sr-only">Aktionen</span></th>}</tr></thead>
+            <caption className="sr-only">{view === "review" ? "Vorgänge zur Prüfung, dringende zuerst" : view === "failed" ? "Fehlgeschlagene Vorgänge" : view === "spam" ? "Als Spam aussortierte Vorgänge" : "Alle Vorgänge, neueste zuerst"}</caption>
+            <thead><tr><th>Vorgang</th><th>Anwendungsfall</th><th>{view === "review" ? "Warum prüfen?" : view === "spam" ? "Gründe" : "Status"}</th><th>Priorität</th><th>Sicherheit</th><th>Eingang</th>{(view === "failed" || view === "spam") && <th><span className="sr-only">Aktionen</span></th>}</tr></thead>
             <tbody>
               {jobs.map((job) => (
                 <tr key={job.id} className={`click inbox-row ${job.priority ?? ""}`} onClick={() => navigate(`/inbox/${job.id}`)}>
@@ -140,12 +152,20 @@ export default function Inbox() {
                       {job.summary || job.subject || `Vorgang ${job.id}`}
                     </Link>
                     <div className="small muted">{job.sender_name || job.sender_email || "Unbekannter Absender"}</div>
+                    {(job.injection_suspected || (job.sender_trust && job.sender_trust.level !== "normal")) && (
+                      <div className="row" style={{ gap: 4, marginTop: 2 }}>
+                        {job.injection_suspected && <span className="badge err">Quarantäne</span>}
+                        {job.sender_trust && job.sender_trust.level !== "normal" && <TrustBadge trust={job.sender_trust} />}
+                      </div>
+                    )}
                   </td>
                   <td className="small">{name(job.use_case_id)}</td>
                   <td>
                     {view === "review"
                       ? <span className="small">{job.review_reasons.map((r) => REASON_LABEL[r] ?? r).join(", ") || "Freigabe nötig"}</span>
-                      : <StatusBadge status={job.status} />}
+                      : view === "spam"
+                        ? <span className="small">{job.spam?.reasons.join(", ") || "Spam"}</span>
+                        : <StatusBadge status={job.status} />}
                   </td>
                   <td><PriorityBadge priority={job.priority} /></td>
                   <td className="num">{formatPercent(job.confidence)}</td>
@@ -153,6 +173,11 @@ export default function Inbox() {
                   {view === "failed" && (
                     <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
                       <button className="btn ghost small" disabled={retryAction.busy} aria-label={`Vorgang ${job.id} neu verarbeiten`} onClick={() => void retry(job)}>Neu verarbeiten</button>
+                    </td>
+                  )}
+                  {view === "spam" && (
+                    <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
+                      <button className="btn ghost small" disabled={retryAction.busy} aria-label={`Vorgang ${job.id} ist kein Spam`} onClick={() => void release(job)}>Kein Spam</button>
                     </td>
                   )}
                 </tr>

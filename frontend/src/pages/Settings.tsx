@@ -22,6 +22,7 @@ export default function Settings() {
       {!tenant ? <div className="card"><Empty>Kein Mandant gewählt.</Empty></div> : (
         <div className="grid2">
           <SenderCard key={`sender-${tenant.id}`} tenant={tenant} />
+          <SpamCard key={`spam-${tenant.id}`} tenant={tenant} />
           <LimitsCard key={`limits-${tenant.id}`} />
           <TenantCard tenant={tenant} />
           <SystemCard />
@@ -62,6 +63,68 @@ function SenderCard({ tenant }: { tenant: Tenant }) {
       </Field>
       <Field label="Signatur">
         <textarea rows={5} value={signature} maxLength={2000} onChange={(e) => setSignature(e.target.value)} />
+      </Field>
+      <Alert>{error}</Alert>
+      <div className="row end">
+        <button className="btn" type="submit" disabled={busy}>{busy ? "Speichere …" : "Speichern"}</button>
+      </div>
+    </form>
+  );
+}
+
+/** Spamfilter und erlaubte Link-Domains für ausgehende Antworten (nur Admins können speichern). */
+function SpamCard({ tenant }: { tenant: Tenant }) {
+  const { reload } = useAuth();
+  const toast = useToast();
+  const current = tenant.settings.spam_filter;
+  const [enabled, setEnabled] = useState(current?.enabled ?? true);
+  const [threshold, setThreshold] = useState(String(current?.threshold ?? 70));
+  const [suspect, setSuspect] = useState(String(current?.suspect_threshold ?? 40));
+  const [allowlist, setAllowlist] = useState((tenant.settings.url_allowlist ?? []).join("\n"));
+  const { busy, error, setError, run } = useAction();
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const spam = Number(threshold);
+    const maybe = Number(suspect);
+    if (!Number.isInteger(spam) || !Number.isInteger(maybe) || spam < 10 || spam > 100 || maybe < 5 || maybe > 100) {
+      setError("Spam-Schwelle 10 bis 100, Verdachts-Schwelle 5 bis 100 (ganze Zahlen).");
+      return;
+    }
+    if (maybe > spam) { setError("Die Verdachts-Schwelle muss unter der Spam-Schwelle liegen."); return; }
+    const done = await run(async () => {
+      await patch("/tenant/settings", {
+        spam_filter: { enabled, threshold: spam, suspect_threshold: maybe },
+        url_allowlist: allowlist.split(/[\n,]/).map((s) => s.trim()).filter(Boolean),
+      });
+      await reload();
+      return true;
+    });
+    if (done) toast("Spamfilter gespeichert.");
+  };
+
+  return (
+    <form className="card stack" aria-labelledby="spam-title" onSubmit={(e) => void submit(e)}>
+      <div>
+        <h2 id="spam-title">Spamfilter und Links</h2>
+        <p className="muted small" style={{ marginTop: 4 }}>
+          Spam wird vor dem Sprachmodell aussortiert und landet unter Posteingang → Spam. Im Postfach selbst wird nichts verschoben oder gelöscht.
+        </p>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        Spamfilter aktiv
+      </label>
+      <div className="grid2">
+        <Field label="Spam ab Punkten" hint="Standard 70">
+          <input type="number" min={10} max={100} value={threshold} disabled={!enabled} onChange={(e) => setThreshold(e.target.value)} />
+        </Field>
+        <Field label="Verdacht ab Punkten" hint="Standard 40: wird verarbeitet, aber zur Prüfung vorgelegt">
+          <input type="number" min={5} max={100} value={suspect} disabled={!enabled} onChange={(e) => setSuspect(e.target.value)} />
+        </Field>
+      </div>
+      <Field label="Erlaubte Link-Domains in Antworten" hint="Eine Domain je Zeile, z. B. kunde-ag.example. Andere Links in ausgehenden Mails werden gesperrt.">
+        <textarea rows={3} value={allowlist} onChange={(e) => setAllowlist(e.target.value)} />
       </Field>
       <Alert>{error}</Alert>
       <div className="row end">

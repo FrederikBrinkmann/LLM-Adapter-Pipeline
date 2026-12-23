@@ -24,6 +24,22 @@ describe("Anmeldung und Zugang", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Einstellungen" })).toBeInTheDocument();
   });
 
+  it("erklärt, warum die Anmeldung mit Google nicht geht", async () => {
+    renderApp("/login?fehler=google", {
+      me: null,
+      routes: {
+        "GET /auth/me": () => fail(401, { code: "not_authenticated", message: "Nicht angemeldet" }),
+        "GET /auth/config": { ...fx.authConfig(), mode: "oidc", providers: ["kunden", "staff"], google: false },
+      },
+    });
+    expect(await screen.findByText(
+      "Die Anmeldung mit Google ist für Inbound Lab nicht möglich. Bitte registrieren Sie sich mit E-Mail und Passwort oder nutzen Sie Ihr RAUM5-Konto.",
+    )).toBeInTheDocument();
+    // Solange Google gesperrt ist, gibt es auch keinen Google-Knopf
+    expect(screen.queryByRole("link", { name: "Mit Google anmelden" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mit RAUM5-Konto anmelden" })).toBeInTheDocument();
+  });
+
   it("verlangt erst die Nutzungsbedingungen", async () => {
     const me = fx.meAdmin();
     me.terms = { ...me.terms, required: true, accepted_version: null };

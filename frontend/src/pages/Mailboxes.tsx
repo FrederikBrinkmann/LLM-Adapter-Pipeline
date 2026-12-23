@@ -1,9 +1,9 @@
 import { cloneElement, useId, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import {
-  del, formatDate, get, patch, post,
+  del, formatDate, get, patch, post, tlsText,
   type AccessMode, type Mailbox, type MailboxOptions, type MailboxTest, type MailProtocol, type ModelInfo, type UseCase,
 } from "../api";
-import { Alert, Empty, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
+import { Alert, Empty, Loading, Modal, PageHead, useAction, useConfirm, useLoad } from "../components/ui";
 import {
   ACCESS_MODE_LABEL, ACCESS_MODES, PRESETS, PROTOCOL_LABEL, TLS_LABEL,
   locationLabel, locationWarning, validateMailbox,
@@ -37,6 +37,8 @@ function formFrom(m: Mailbox | null, useCases: UseCase[]): MailboxForm {
     host: m?.host ?? "",
     port: String(m?.port ?? 993),
     tlsMode: m?.tls_mode ?? "ssl",
+    tls13Only: m?.tls_min_version === "1.3",
+    trustedAuthserv: (m?.trusted_authserv_ids ?? []).join(", "),
     username: m?.username ?? "",
     password: "", // nie vorbelegt: das Backend liefert kein Passwort
     folder: m?.folder ?? "INBOX",
@@ -64,6 +66,7 @@ function formFrom(m: Mailbox | null, useCases: UseCase[]): MailboxForm {
 export default function Mailboxes() {
   const load = useLoad(loadAll, []);
   const action = useAction();
+  const confirm = useConfirm();
   const [editing, setEditing] = useState<Mailbox | "new" | null>(null);
   const [testing, setTesting] = useState<{ mailbox: Mailbox; result: MailboxTest } | null>(null);
 
@@ -74,7 +77,10 @@ export default function Mailboxes() {
     if (result) setTesting({ mailbox: m, result });
   };
   const remove = async (m: Mailbox) => {
-    if (!window.confirm(`Postfach „${m.name}“ löschen? Die Vorgänge daraus bleiben erhalten; im Postfach selbst ändert sich nichts.`)) return;
+    if (!(await confirm({
+      title: `Postfach „${m.name}“ löschen?`, message: "Die Vorgänge daraus bleiben erhalten; im Postfach selbst ändert sich nichts.",
+      confirmLabel: "Löschen", danger: true,
+    }))) return;
     if ((await action.run(() => del(`/mailboxes/${m.id}`))) !== undefined) load.reload();
   };
 
@@ -82,11 +88,12 @@ export default function Mailboxes() {
     <>
       <PageHead
         title="Postfächer"
-        sub="Mail-Konten (IMAP oder POP3), aus denen neue Mails abgeholt werden. Jedes Postfach gehört zu einem Use-Case."
+        sub="Mail-Konten (IMAP oder POP3), aus denen neue Mails abgeholt werden. Jedes Postfach gehört zu einem Anwendungsfall."
       >
-        <button className="btn" disabled={!load.data} onClick={() => setEditing("new")}>Neues Postfach</button>
+        <button className="btn" disabled={!load.data || load.data.options.enabled === false} onClick={() => setEditing("new")}>Neues Postfach</button>
       </PageHead>
 
+      {load.data?.options.enabled === false && <Alert kind="info">{load.data.options.message ?? "Postfächer sind für diesen Mandanten nicht freigeschaltet."}</Alert>}
       <Alert>{load.error}</Alert>
       <Alert>{action.error}</Alert>
       {load.loading && !load.data && <Loading />}
@@ -101,7 +108,7 @@ export default function Mailboxes() {
                 <th>Server</th>
                 <th>Benutzer</th>
                 <th>Zugriff</th>
-                <th>Use-Case</th>
+                <th>Anwendungsfall</th>
                 <th>Zuletzt abgerufen</th>
                 <th>Status</th>
                 <th>Aktiv</th>
@@ -112,13 +119,18 @@ export default function Mailboxes() {
               {load.data.mailboxes.map((m) => (
                 <tr key={m.id}>
                   <td><b>{m.name}</b></td>
-                  <td className="small">{PROTOCOL_LABEL[m.protocol]} {m.host}:{m.port}{m.protocol === "imap" ? `, ${m.folder}` : ""}</td>
+                  <td className="small">
+                    {PROTOCOL_LABEL[m.protocol]} {m.host}:{m.port}{m.protocol === "imap" ? `, ${m.folder}` : ""}
+                    {m.tls_info?.inbound && <div className="muted" title="Zuletzt ausgehandelte Verschlüsselung">{tlsText(m.tls_info.inbound)}</div>}
+                  </td>
                   <td className="small">{m.username}</td>
                   <td><span className={`badge ${m.access_mode === "read_only" ? "" : m.access_mode === "drafts" ? "te" : "warn"}`}>{ACCESS_MODE_LABEL[m.access_mode]}</span></td>
                   <td className="small">{useCaseName(m.use_case_id)}</td>
                   <td className="small">{formatDate(m.last_polled_at)}</td>
                   <td>
-                    {m.last_error ? (
+                    {m.paused_for_auth ? (
+                      <span className="badge err" title={m.last_error ?? ""}><span className="dot" />Pausiert</span>
+                    ) : m.last_error ? (
                       <span className="badge err" title={m.last_error}><span className="dot" />Fehler</span>
                     ) : m.last_polled_at ? (
                       <span className="badge ok"><span className="dot" />ok</span>
@@ -126,6 +138,7 @@ export default function Mailboxes() {
                       <span className="faint">–</span>
                     )}
                     {m.last_error && <div className="small muted">{m.last_error}</div>}
+                    {m.paused_for_auth && <button className="linkbtn small" onClick={() => setEditing(m)}>Passwort neu eingeben</button>}
                   </td>
                   <td><span className={`badge ${m.active ? "ok" : ""}`}>{m.active ? "Ja" : "Nein"}</span></td>
                   <td>
@@ -175,6 +188,7 @@ function TestResult({ mailbox, result }: { mailbox: Mailbox; result: MailboxTest
       <Alert kind="ok">
         {`Anmeldung erfolgreich, nur lesend geprüft. ${imap ? `Der Ordner „${mailbox.folder}“` : "Das Postfach"} enthält ${result.messages ?? 0} Nachrichten.`}
       </Alert>
+      {result.tls && <p className="small muted">Verschlüsselung: {tlsText(result.tls)}</p>}
       {imap && (
         <dl className="kv small">
           <dt>Entwurfsordner</dt><dd>{result.drafts_folder ?? "nicht gefunden"}</dd>
@@ -185,7 +199,7 @@ function TestResult({ mailbox, result }: { mailbox: Mailbox; result: MailboxTest
         <Alert kind="warn">Kein Entwurfsordner erkannt. Trage den Namen unter „Ordner für Entwürfe“ ein.</Alert>
       )}
       {result.smtp && (result.smtp.ok
-        ? <Alert kind="ok">SMTP-Anmeldung erfolgreich (nichts gesendet).</Alert>
+        ? <Alert kind="ok">SMTP-Anmeldung erfolgreich (nichts gesendet).{result.smtp.tls ? ` ${tlsText(result.smtp.tls)}` : ""}</Alert>
         : <Alert>{`SMTP: ${result.smtp.error ?? "fehlgeschlagen"}`}</Alert>)}
       {!!result.folders?.length && (
         <details className="small">
@@ -254,6 +268,8 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
       host: form.host.trim(),
       port: Number(form.port),
       tls_mode: form.tlsMode,
+      tls_min_version: form.tls13Only ? "1.3" : "1.2",
+      trusted_authserv_ids: form.trustedAuthserv.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean),
       username: form.username.trim(),
       folder: form.protocol === "imap" ? form.folder.trim() : "INBOX",
       access_mode: form.accessMode,
@@ -291,6 +307,7 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
 
   return (
     <form className="stack" onSubmit={submit} noValidate>
+      {mailbox?.paused_for_auth && <Alert kind="warn">{mailbox.last_error ?? "Postfach pausiert: bitte das Passwort neu eingeben."}</Alert>}
       <div className="grid2">
         <Field label="Name" error={errors.name}>
           <input value={form.name} onChange={(e) => set({ name: e.target.value })} />
@@ -342,6 +359,15 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
           />
         </Field>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={form.tls13Only} onChange={(e) => set({ tls13Only: e.target.checked })} />
+        <span>Nur TLS 1.3 <span className="small muted">(Standard: TLS 1.2 oder neuer; ältere Server lehnen dann ab)</span></span>
+      </label>
+      {mailbox?.tls_info?.inbound && <p className="small muted">Zuletzt ausgehandelt: {tlsText(mailbox.tls_info.inbound)}</p>}
+      <Field label="Vertrauenswürdige Mailserver-Kennung (authserv-id, optional)"
+             hint="Nur wenn der eigene Mailserver Authentication-Results setzt, z. B. mx.posteo.de. Leer: nur eigene DKIM-Prüfung; SPF gilt dann als nicht prüfbar.">
+        <input value={form.trustedAuthserv} placeholder="mx.example.org" onChange={(e) => set({ trustedAuthserv: e.target.value })} />
+      </Field>
       {imap && (
         <Field label="Ordner" error={errors.folder}>
           <input value={form.folder} placeholder="INBOX" onChange={(e) => set({ folder: e.target.value })} />
@@ -439,7 +465,7 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
       </div>
 
       <div className="grid2">
-        <Field label="Use-Case" error={errors.useCaseId}>
+        <Field label="Anwendungsfall" error={errors.useCaseId}>
           <select value={form.useCaseId} onChange={(e) => set({ useCaseId: e.target.value })}>
             {useCases.map((u) => (
               <option key={u.id} value={u.id}>{u.name}{u.active ? "" : " (inaktiv)"}</option>
@@ -448,7 +474,7 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
         </Field>
         <Field label="Modell">
           <select value={form.modelId} onChange={(e) => set({ modelId: e.target.value })}>
-            <option value="">Standard des Use-Cases</option>
+            <option value="">Standard des Anwendungsfalls</option>
             {models.map((m) => (
               <option key={m.model_id} value={m.model_id}>
                 {m.display_name} – {locationLabel(m)}{m.experimental ? " (experimentell)" : ""}

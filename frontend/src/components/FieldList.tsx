@@ -1,6 +1,6 @@
 // Erkannte Felder mit Wert, Beleg und Sicherheit; in der Prüfung bearbeitbar.
 import type { FieldDef, FieldResult } from "../api";
-import { formatValue } from "../api";
+import { FLAG_LABEL, formatValue } from "../api";
 import { ConfidenceBar } from "./ui";
 
 interface Props {
@@ -66,6 +66,7 @@ export function FieldList({ fields, defs = [], active, onSelect, onHover, edits,
         const linked = Boolean(field.span && field.evidence_found);
         const hidden = revealed && !revealed.includes(name);
         const isNew = revealed && revealed[revealed.length - 1] === name;
+        const flags = field.flags ?? [];
         const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
         return (
           <div
@@ -100,10 +101,11 @@ export function FieldList({ fields, defs = [], active, onSelect, onHover, edits,
               <div className={`val ${isEmpty ? "empty-val" : ""}`}>{isEmpty ? "nicht gefunden" : <Value value={value} />}</div>
             )}
             <ConfidenceBar value={edited ? 1 : field.confidence} />
-            {(missing || !field.valid || field.corrected || edited || (field.evidence && !field.evidence_found && field.value != null)) && (
+            {(missing || !field.valid || field.corrected || edited || flags.length > 0 || (field.evidence && !field.evidence_found && field.value != null)) && (
               <div className="meta">
                 {missing && <span className="badge co">Pflichtfeld fehlt</span>}
                 {!field.valid && <span className="badge err">{field.error ?? "ungültig"}</span>}
+                {!edited && flags.map((f) => <span key={f} className="badge err" title="Feste Prüfung, nicht automatisch korrigiert">{FLAG_LABEL[f] ?? f}</span>)}
                 {(field.corrected || edited) && <span className="badge vi">korrigiert</span>}
                 {field.evidence && !field.evidence_found && field.value != null && <span className="badge warn">Beleg nicht in der Mail</span>}
               </div>

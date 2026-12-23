@@ -62,7 +62,9 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 
 /* ---------- Gerüst ---------- */
-.shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100%; }
+.shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+/* Hintergrund der Seitenleiste über die ganze Höhe, auch wenn der Inhalt länger ist als das Fenster */
+.shell::before { content: ""; position: fixed; inset: 0 auto 0 0; width: 236px; background: var(--sf); border-right: 1px solid var(--line); z-index: -1; }
 .side { background: var(--sf); border-right: 1px solid var(--line); padding: 18px 14px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-stretch: 112%; font-size: 18px; letter-spacing: -0.01em; padding: 2px 8px; color: var(--ink); text-decoration: none; }
 .logo i { width: 22px; height: 22px; border-radius: 6px; background: var(--te); position: relative; display: inline-block; flex: none; }
@@ -96,6 +98,7 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 .topbar { display: none; }
 @media (max-width: 860px) {
   .shell { grid-template-columns: 1fr; }
+  .shell::before { display: none; }
   .side { position: fixed; inset: 0 auto 0 0; width: 260px; z-index: 40; transform: translateX(-100%); transition: transform 0.2s; box-shadow: var(--shadow); }
   .shell.nav-open .side { transform: none; }
   .topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--sf); position: sticky; top: 0; z-index: 30; }

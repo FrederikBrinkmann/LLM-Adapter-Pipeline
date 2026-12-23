@@ -66,4 +66,19 @@ describe("Einstellungen", () => {
     await screen.findByRole("meter", { name: "Anwendungsfälle" });
     await expectNoA11yViolations();
   });
+
+  it("speichert Spamfilter und erlaubte Link-Domains", async () => {
+    const { user } = renderApp("/settings", { routes: routes() });
+    const card = await screen.findByRole("form", { name: "Spamfilter und Links" });
+    const threshold = within(card).getByLabelText("Spam ab Punkten");
+    await user.clear(threshold);
+    await user.type(threshold, "80");
+    await user.type(within(card).getByLabelText("Erlaubte Link-Domains in Antworten"), "kunde-ag.example\nformulare.example");
+    await user.click(within(card).getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(requests("PATCH", "/tenant/settings")).toHaveLength(1));
+    expect(requests("PATCH", "/tenant/settings")[0].body).toEqual({
+      spam_filter: { enabled: true, threshold: 80, suspect_threshold: 40 },
+      url_allowlist: ["kunde-ag.example", "formulare.example"],
+    });
+  });
 });

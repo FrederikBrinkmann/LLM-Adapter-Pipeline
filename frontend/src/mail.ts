@@ -70,7 +70,8 @@ export function locationWarning(model: ModelInfo | undefined): string | null {
 }
 
 export interface MailboxForm {
-  name: string; protocol: MailProtocol; host: string; port: string; tlsMode: TlsMode;
+  name: string; protocol: MailProtocol; host: string; port: string; tlsMode: TlsMode; tls13Only: boolean;
+  trustedAuthserv: string;
   username: string; password: string; folder: string; accessMode: AccessMode;
   draftsFolder: string; sentFolder: string;
   smtpHost: string; smtpPort: string; smtpTlsMode: TlsMode; smtpSameLogin: boolean;
@@ -111,6 +112,6 @@ export function validateMailbox(f: MailboxForm, existing?: { password_set: boole
   if (!inRange(f.maxMessages, 1, 500)) e.maxMessages = "1 bis 500";
   if (!inRange(f.maxMegabytes, 1, 25)) e.maxMegabytes = "1 bis 25 MB";
   if (!inRange(f.pollInterval, 15, 3600)) e.pollInterval = "15 bis 3600 Sekunden";
-  if (!f.useCaseId) e.useCaseId = "Use-Case wählen";
+  if (!f.useCaseId) e.useCaseId = "Anwendungsfall wählen";
   return e;
 }

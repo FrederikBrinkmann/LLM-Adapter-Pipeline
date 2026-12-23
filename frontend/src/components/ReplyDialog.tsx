@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { post, type ReplyDraft, type ReplyOptions } from "../api";
 import { ACCESS_MODE_LABEL } from "../mail";
+import { OutgoingError } from "./Security";
 import { Alert, Modal, useAction } from "./ui";
 
 interface SendResult { ok: boolean; message_id: string; sent_copy_folder: string | null; warning: string | null }
@@ -65,7 +66,7 @@ export default function ReplyDialog({ jobId, options, initial, onClose }: {
         <Alert kind="info">Dieses Postfach ist nur lesend verbunden: Inbound Lab legt nichts ab und sendet nichts. Kopiere den Text in dein Mailprogramm.</Alert>
       )}
       {options.reason && mode !== "read_only" && <Alert kind="info">{options.reason}</Alert>}
-      <Alert>{action.error}</Alert>
+      <OutgoingError failure={action.failure} error={action.error} />
       {done && <Alert kind="ok">{done}</Alert>}
       {warning && <Alert kind="warn">{warning}</Alert>}
 

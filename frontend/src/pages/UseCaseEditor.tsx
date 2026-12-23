@@ -119,7 +119,7 @@ export default function UseCaseEditor() {
 
   const addCategory = () => {
     const n = cats.length + 1;
-    set({ categories: [...cats, { key: `kategorie_${n}`, label: `Kategorie ${n}`, description: "", fields: [], connector_ids: cat?.connector_ids ?? [] }] });
+    set({ categories: [...cats, { key: `kategorie_${n}`, label: `Kategorie ${n}`, description: "", fields: [], connector_ids: cat?.connector_ids ?? [], auto_deliver: false }] });
     setCatIndex(cats.length);
   };
   const removeCategory = async () => {
@@ -231,6 +231,10 @@ export default function UseCaseEditor() {
                 <option value="">keine (Fehler)</option>
                 {cats.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={config.four_eyes !== false} onChange={(e) => set({ four_eyes: e.target.checked })} />
+              <span>Vier-Augen-Prinzip <span className="small muted">(Bankverbindung, Zahlung, Löschung: zwei Personen geben frei; nie automatisch zugestellt)</span></span>
             </label>
           </div>
           <div className="card stack">
