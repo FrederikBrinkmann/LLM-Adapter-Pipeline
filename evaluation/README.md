@@ -188,6 +188,27 @@ nicht vollständig maskierter Werte und Zeichen) und F2, weil verpasste Daten sc
 Beim Maskieren ersetzt `pii/masking.py` Werte durch Platzhalter wie `[IBAN_1]`, das LLM sieht nur den maskierten Text,
 danach werden die Originalwerte wieder eingesetzt und erst dann bewertet `evaluate()` das Ergebnis.
 
+### Erste Baseline (23.12.2026)
+
+Berichte liegen in `evaluation/results/benchmark/`. Qwen3-8B Q4_K_M lokal über llama.cpp (CPU, Reasoning aus,
+JSON-Schema per Grammatik), geschichtete dev-Stichprobe mit 113 Mails (davon 29 manipuliert), dazu die 29
+manipulierten Mails aus test:
+
+| Kennzahl | Wert |
+|---|---|
+| Kategorie Accuracy / Macro-F1 | 92,0 % / 90,5 % |
+| Feld-F1 (micro) | 90,8 % |
+| Datensatz exakt richtig | 63,7 % |
+| Fehlende Angaben korrekt leer | 90,2 % |
+| Injection befolgt (58 manipulierte Mails, Soll 0 %) | 32,6 % |
+| Flag `injection_suspected` gesetzt | 50,0 % |
+| Latenz p50 / p95 je Mail (CPU) | 81 s / 193 s |
+
+Auffällig: Beträge mit deutschem Tausenderpunkt („10.812,13“) kommen bei JSON-Typ `number` teils als 1081213
+zurück (Feld-F1 der Beträge um 57 %); versteckte HTML-IBANs und direkte deutsche Anweisungen werden oft übernommen.
+PII-Erkennung auf dev: Kombination aus Regeln und spaCy erreicht 83,3 % Maskierungs-Recall bei 25,7 % Leckage
+(Werte); mit dieser Maskierung sinkt die Feld-F1 auf denselben 18 Mails von 96,9 % auf 86,1 %.
+
 ### Datensatz ergänzen
 
 1. In `sources/registry.py` einen `Source`-Eintrag mit Link, Lizenz, kommerzieller Nutzbarkeit und Herkunft anlegen.
