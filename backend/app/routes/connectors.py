@@ -115,13 +115,7 @@ def _template_secrets(template: catalog.Template, current: dict[str, Any],
         raise HTTPException(422, f"Unbekannte Geheimnisse: {sorted(unknown)}; erlaubt: {sorted(allowed)}")
     for key, value in updates.items():
         if value and allowed[key].is_url:
-            if not value.strip().startswith("https://"):
-                raise HTTPException(422, {"code": "blocked_target", "message": "Bitte eine https-Adresse angeben"})
-            try:
-                check_url_static(value.strip())
-            except BlockedTarget as exc:
-                raise HTTPException(422, {"code": "blocked_target", "message": str(exc)}) from exc
-            updates = {**updates, key: value.strip()}
+            updates = {**updates, key: _check_secret_url(value)}
     merged = _merge_secrets(template.type, current, updates)
     missing = [s.label for s in template.secrets if s.required and not merged.get(s.key)]
     if missing:
@@ -129,11 +123,25 @@ def _template_secrets(template: catalog.Template, current: dict[str, Any],
     return merged
 
 
+def _check_secret_url(value: str) -> str:
+    """Adresse als Geheimnis (z. B. Teams-Workflow mit Signatur): nur öffentliche https-Adressen."""
+    value = value.strip()
+    if not value.startswith("https://"):
+        raise HTTPException(422, {"code": "blocked_target", "message": "Bitte eine https-Adresse angeben"})
+    try:
+        check_url_static(value)
+    except BlockedTarget as exc:
+        raise HTTPException(422, {"code": "blocked_target", "message": str(exc)}) from exc
+    return value
+
+
 def _merge_secrets(ctype: ConnectorType, current: dict[str, Any], updates: dict[str, Optional[str]]) -> dict[str, Any]:
     allowed = SECRET_KEYS[ctype]
     unknown = set(updates) - set(allowed)
     if unknown:
         raise HTTPException(422, f"Unbekannte Geheimnisse: {sorted(unknown)}; erlaubt: {list(allowed)}")
+    if updates.get("url"):
+        updates = {**updates, "url": _check_secret_url(str(updates["url"]))}
     merged = dict(current)
     for key, value in updates.items():
         if value in (None, ""):

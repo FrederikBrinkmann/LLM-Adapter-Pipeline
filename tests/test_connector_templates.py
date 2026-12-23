@@ -302,10 +302,14 @@ def test_teams_check_sends_a_test_card(client, admin_headers):
 
 def test_teams_url_must_be_public_https(client, admin_headers, monkeypatch):
     monkeypatch.setattr(settings, "allow_private_targets", False)
+    connector = _teams(client, admin_headers)
     for url in ("http://prod-01.westeurope.logic.azure.com/x", "https://127.0.0.1/x", "kein-url"):
         response = client.post("/connectors/from-template", headers=admin_headers, json={
             "template": "teams", "name": "Teams", "values": {}, "secrets": {"url": url}})
         assert response.status_code == 422, url
+        # auch über die allgemeine API nicht
+        generic = client.patch(f"/connectors/{connector['id']}", headers=admin_headers, json={"secrets": {"url": url}})
+        assert generic.status_code == 422, url
 
 
 # n8n und Make ------------------------------------------------------------------------------
