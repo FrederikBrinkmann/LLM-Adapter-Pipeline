@@ -743,18 +743,26 @@ def validate_values(template: Template, values: dict[str, Any]) -> BaseModel:
     return template.values_model.model_validate(values)
 
 
+def _dump(values: BaseModel) -> dict[str, Any]:
+    """Angaben zum Speichern; Basisadressen ohne Schrägstrich am Ende, wie eingegeben."""
+    data = values.model_dump(mode="json")
+    if isinstance(data.get("base_url"), str):
+        data["base_url"] = data["base_url"].rstrip("/")
+    return data
+
+
 def validate_template_ref(ctype: ConnectorType, ref: dict[str, Any]) -> dict[str, Any]:
     """Konfiguration mit Vorlage: Vorlage muss zum Typ passen, Angaben müssen gültig sein."""
     template = get_template(str(ref.get("id")))
     if template.type != ctype:
         raise TemplateError(f"Vorlage {template.id} gehört zum Typ {template.type.value}")
     values = validate_values(template, ref.get("values") or {})
-    return {"id": template.id, "values": values.model_dump(mode="json")}
+    return {"id": template.id, "values": _dump(values)}
 
 
 def config_from_template(template: Template, values: dict[str, Any]) -> dict[str, Any]:
     parsed = validate_values(template, values)
-    return {**template.make_config(parsed), "template": {"id": template.id, "values": parsed.model_dump(mode="json")}}
+    return {**template.make_config(parsed), "template": {"id": template.id, "values": _dump(parsed)}}
 
 
 def template_of(connector) -> Template | None:
