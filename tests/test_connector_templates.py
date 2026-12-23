@@ -74,6 +74,12 @@ def test_catalog_lists_templates_with_help(client, admin_headers):
     zammad = templates["zammad"]
     assert zammad["type"] == "rest" and zammad["check"] == "GET /api/v1/users/me"
     assert all(f["help"] for f in zammad["fields"]) and zammad["secrets"][0]["key"] == "api_key"
+    assert sorted(templates) == ["jira", "lexware", "make", "n8n", "sevdesk", "teams", "zammad"]
+    for template in templates.values():
+        assert all(f["help"] and f["label"] for f in template["fields"]), template["id"]
+        assert template["secrets"] and all(s["help"] for s in template["secrets"]), template["id"]
+        assert template["check"] and template["auth"] and template["sends"], template["id"]
+    assert [t["id"] for t in templates.values() if t["four_eyes"]] == ["lexware", "sevdesk"]
 
 
 def test_template_needs_https_and_its_secrets(client, admin_headers):
@@ -466,6 +472,64 @@ def test_accounting_target_forces_four_eyes_even_if_the_use_case_does_not(client
     assert _delivery(job_id).status == DeliveryStatus.PENDING  # jetzt erst übergeben
 
 
+# Jira Cloud --------------------------------------------------------------------------------
+JIRA_TOKEN = "jira-api-token-ATATT3x"
+JIRA = {"base_url": "https://firma.atlassian.example", "email": "bot@firma.example", "project_key": "SUP",
+        "issue_type": "Task", "extra_labels": "inbound lab", "set_priority": True}
+
+
+@respx.mock
+def test_jira_issue_with_adf_description_and_basic_auth(client, admin_headers):
+    import base64
+
+    connector = _create(client, admin_headers, "jira", JIRA, {"password": JIRA_TOKEN}, "Jira")
+    assert connector["config"]["auth"]["type"] == "basic" and connector["config"]["auth"]["username"] == "bot@firma.example"
+    route = respx.post("https://firma.atlassian.example/rest/api/3/issue").mock(
+        return_value=httpx.Response(201, json={"id": "10001", "key": "SUP-42", "self": "https://x/rest/api/3/issue/1"}))
+    job_id = _job(connector_id=connector["id"])
+    delivery = _deliver_once()
+    assert delivery.status == DeliveryStatus.DELIVERED and delivery.external_reference == "SUP-42"
+    request = route.calls.last.request
+    expected = base64.b64encode(f"bot@firma.example:{JIRA_TOKEN}".encode()).decode()
+    assert request.headers["Authorization"] == f"Basic {expected}"
+    fields = json.loads(request.content)["fields"]
+    assert fields["project"] == {"key": "SUP"} and fields["issuetype"] == {"name": "Task"}
+    assert fields["summary"] == "Lieferung fehlt" and fields["priority"] == {"name": "High"}
+    assert fields["labels"] == ["complaint", "prio-high", "inbound-lab"]
+    doc = fields["description"]
+    assert doc["type"] == "doc" and doc["version"] == 1
+    assert doc["content"][0] == {"type": "paragraph",
+                                 "content": [{"type": "text", "text": "Kundin meldet fehlende Lieferung."}]}
+    assert doc["content"][1]["type"] == "bulletList"
+    link = doc["content"][2]["content"][1]
+    assert link["marks"] == [{"type": "link", "attrs": {"href": f"{settings.public_base}/inbox/{job_id}"}}]
+
+    def no_empty_text(node):
+        if isinstance(node, dict):
+            assert node.get("type") != "text" or node["text"], node
+            for child in node.get("content", []):
+                no_empty_text(child)
+    no_empty_text(doc)
+
+
+@respx.mock
+def test_jira_connection_check(client, admin_headers):
+    connector = _create(client, admin_headers, "jira", JIRA, {"password": JIRA_TOKEN}, "Jira")
+    route = respx.get("https://firma.atlassian.example/rest/api/3/myself").mock(
+        return_value=httpx.Response(200, json={"accountId": "abc", "emailAddress": "bot@firma.example"}))
+    result = client.post(f"/connectors/{connector['id']}/check", headers=admin_headers).json()
+    assert result["ok"] and result["mode"] == "check" and "accountId" not in json.dumps(result)
+    assert route.calls.last.request.headers["Authorization"].startswith("Basic ")
+
+
+def test_jira_values_are_checked(client, admin_headers):
+    for bad in ({**JIRA, "project_key": "sup"}, {**JIRA, "email": "kein-konto"},
+                {**JIRA, "base_url": "http://firma.atlassian.example"}):
+        response = client.post("/connectors/from-template", headers=admin_headers, json={
+            "template": "jira", "name": "Jira", "values": bad, "secrets": {"password": JIRA_TOKEN}})
+        assert response.status_code == 422, bad
+
+
 # Fehlerfälle je Vorlage: 401 endgültig, 429 mit Retry-After, 5xx mit Wiederholung ------------------
 ERROR_CASES = {
     "teams": ({"show_subject": True}, {"url": TEAMS_URL}, TEAMS_URL, TEAMS_SIG),
@@ -475,6 +539,7 @@ ERROR_CASES = {
              "https://hook.eu1.make.example/f", SIGNING),
     "lexware": ({}, {"token": LEX_TOKEN}, "https://api.lexware.io/v1/vouchers", LEX_TOKEN),
     "sevdesk": ({}, {"api_key": SEV_TOKEN}, "https://my.sevdesk.de/api/v1/Voucher/Factory/saveVoucher", SEV_TOKEN),
+    "jira": (JIRA, {"password": JIRA_TOKEN}, "https://firma.atlassian.example/rest/api/3/issue", JIRA_TOKEN),
 }
 
 

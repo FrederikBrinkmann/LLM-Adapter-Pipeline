@@ -637,7 +637,94 @@ SEVDESK = Template(
 )
 
 
-CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD, TEAMS, N8N, MAKE, LEXWARE, SEVDESK)}
+# Jira Cloud --------------------------------------------------------------------------------
+class JiraValues(_HttpsBase):
+    email: str = Field(min_length=3, max_length=200, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    project_key: str = Field(pattern=r"^[A-Z][A-Z0-9_]{1,9}$")
+    issue_type: str = Field(default="Task", min_length=1, max_length=60)
+    extra_labels: str = Field(default="inbound-lab", max_length=300)
+    set_priority: bool = False
+
+
+JIRA_PRIORITY = {"low": "Low", "medium": "Medium", "high": "High", "urgent": "Highest"}
+
+
+def _jira_config(v: JiraValues) -> dict[str, Any]:
+    base = _base(v)
+    return {"url": f"{base}/rest/api/3/issue", "method": "POST", "check_url": f"{base}/rest/api/3/myself",
+            "auth": {"type": "basic", "username": v.email}, "success_codes": [200, 201], "reference_path": "key",
+            "send_idempotency_key": False}
+
+
+def _adf_text(text: str, href: str | None = None) -> dict[str, Any]:
+    node: dict[str, Any] = {"type": "text", "text": text}
+    if href:
+        node["marks"] = [{"type": "link", "attrs": {"href": href}}]
+    return node
+
+
+def _adf_paragraph(*nodes: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "paragraph", "content": list(nodes)}
+
+
+def adf_description(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Beschreibung im Atlassian Document Format: Zusammenfassung, Felder als Liste, Link zum Vorgang."""
+    content: list[dict[str, Any]] = []
+    if ctx.get("summary"):
+        content.append(_adf_paragraph(_adf_text(clip(ctx["summary"], 2000))))
+    lines = _field_lines(ctx)
+    if lines:
+        content.append({"type": "bulletList", "content": [
+            {"type": "listItem", "content": [_adf_paragraph(_adf_text(line))]} for line in lines]})
+    content.append(_adf_paragraph(_adf_text("Vorgang in Inbound Lab: "), _adf_text(f"#{ctx['job_id']}", ctx["link"])))
+    return {"type": "doc", "version": 1, "content": content}
+
+
+def _jira_build(ctx: dict[str, Any], v: JiraValues) -> dict[str, Any]:
+    labels = [tag(ctx.get("category")), tag(f"prio-{ctx.get('priority')}"), *(tag(x) for x in v.extra_labels.split(","))]
+    fields: dict[str, Any] = {
+        "project": {"key": v.project_key},
+        "issuetype": {"name": v.issue_type},
+        "summary": clip(ctx.get("subject") or ctx.get("summary") or f"Vorgang {ctx['job_id']}", 250),
+        "description": adf_description(ctx),
+        "labels": list(dict.fromkeys(label for label in labels if label)),
+    }
+    if v.set_priority:
+        fields["priority"] = {"name": JIRA_PRIORITY.get(ctx.get("priority") or "", "Medium")}
+    return {"fields": fields}
+
+
+JIRA = Template(
+    id="jira",
+    name="Jira Cloud",
+    group="Projektmanagement",
+    summary="Legt je Vorgang ein Issue an. Beschreibung im Atlassian-Format, Labels aus Kategorie und Priorität.",
+    type=ConnectorType.REST,
+    values_model=JiraValues,
+    make_config=_jira_config,
+    build=_jira_build,
+    fields=(
+        FormField("base_url", "Jira-Adresse", "Ihre Cloud-Instanz ohne Pfad.", "url", required=True,
+                  placeholder="https://firma.atlassian.net"),
+        FormField("email", "E-Mail des Jira-Kontos", "Zu diesem Konto gehört das API-Token. Am besten ein eigenes "
+                  "Konto nur für Inbound Lab mit Rechten im Projekt.", "email", required=True),
+        FormField("project_key", "Projektschlüssel", "Großbuchstaben, z. B. SUP.", required=True, placeholder="SUP"),
+        FormField("issue_type", "Vorgangstyp", "Name wie in Jira, z. B. Task, Bug oder Aufgabe.", default="Task",
+                  required=True),
+        FormField("extra_labels", "Weitere Labels", "Kommagetrennt, zusätzlich zu Kategorie und Priorität.",
+                  default="inbound-lab"),
+        FormField("set_priority", "Priorität setzen", "Nur einschalten, wenn das Feld Priorität im Projekt beim "
+                  "Anlegen erlaubt ist.", "bool", default=False),
+    ),
+    secrets=(SecretField("password", "API-Token", "Unter id.atlassian.com > Sicherheit > API-Token erstellen."),),
+    auth="Basic mit E-Mail und API-Token",
+    check="GET /rest/api/3/myself",
+    sends=("Betreff als Zusammenfassung", "Zusammenfassung und Felder als Beschreibung", "Labels",
+           "Link zum Vorgang"),
+)
+
+
+CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD, TEAMS, N8N, MAKE, LEXWARE, SEVDESK, JIRA)}
 
 
 # Zugriff -----------------------------------------------------------------------------------

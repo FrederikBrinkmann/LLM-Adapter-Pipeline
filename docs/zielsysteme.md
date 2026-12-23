@@ -180,3 +180,19 @@ Feste Regeln, unabhängig von Use-Case und Mandant:
 In sevDesk verlangt die neuere Buchhaltungsversion ein Buchungskonto (`accountDatev`) und eine Steuerregel
 (`taxRule`); beide IDs lassen sich in der Vorlage eintragen. In Lexware Office ordnen Sie den Beleg ohne
 eingetragene Buchungskategorie selbst zu.
+
+## Jira Cloud
+
+| | |
+|---|---|
+| Anfrage | `POST {Adresse}/rest/api/3/issue` |
+| Anmeldung | Basic mit E-Mail des Kontos und API-Token (id.atlassian.com > Sicherheit) |
+| Verbindungstest | `GET {Adresse}/rest/api/3/myself` |
+| Referenz | Issue-Schlüssel (`key`, z. B. `SUP-42`) |
+
+Projekt und Vorgangstyp sind einstellbar. Zusammenfassung ist der Betreff; die Beschreibung ist im Atlassian
+Document Format (ADF): Zusammenfassung als Absatz, ausgelesene Felder als Liste, Link zum Vorgang. Labels:
+Kategorie, `prio-<priorität>` und die weiteren Labels (Leerzeichen werden zu Bindestrichen). Die Priorität
+setzt die Vorlage nur, wenn eingeschaltet (niedrig → Low, normal → Medium, hoch → High, dringend → Highest),
+weil viele Projekte das Feld beim Anlegen nicht erlauben. Am besten ein eigenes Jira-Konto nur für Inbound Lab
+mit Rechten im Zielprojekt verwenden.
