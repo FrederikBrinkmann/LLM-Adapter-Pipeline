@@ -26,7 +26,7 @@ RUN BASE_PATH="$BASE_PATH" npm run build
 
 # Läuft ohne root (uid 101) und lauscht auf einem unprivilegierten Port.
 # stable-alpine: aktuelle stabile nginx-Version (derzeit 1.30) mit Sicherheitsupdates; beim Bauen neu ziehen.
-FROM nginxinc/nginx-unprivileged:stable-alpine
+FROM nginx/nginx-unprivileged:stable-alpine
 ARG BASE_PATH
 # Adresse oder Netz (CIDR) des vorgeschalteten Reverse-Proxys; nur ihm wird X-Forwarded-* geglaubt
 ENV TRUSTED_PROXY=127.0.0.1/32

@@ -70,7 +70,7 @@ CORS-Freigaben sind nicht nötig, weil Oberfläche und API denselben Ursprung ha
   `assets/` (Hash im Namen) ein Jahr `immutable`.
 - **Weitergeleitete Header:** An das Backend gehen nur die geprüfte Client-IP und das Protokoll;
   `X-Forwarded-Host`, `X-Forwarded-Port`, `X-Forwarded-Prefix`, `Forwarded` und `X-Real-IP` werden geleert.
-- **Image:** `nginxinc/nginx-unprivileged:stable-alpine` (uid 101, Port 5173). Für Sicherheitsupdates
+- **Image:** `nginx/nginx-unprivileged:stable-alpine` (uid 101; das alte `nginxinc/…` wird nicht mehr gepflegt, Port 5173). Für Sicherheitsupdates
   regelmäßig mit `docker compose build --pull frontend` neu bauen.
 
 Der Port lässt sich mit `ADMIN_PORT` in der `.env` ändern.
