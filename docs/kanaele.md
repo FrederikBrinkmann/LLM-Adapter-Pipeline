@@ -27,7 +27,12 @@ der Pipeline. Die Pipeline selbst kennt keine Protokolle; sie bekommt Rohnachric
 ## Sicherheit der Verbindungen
 
 - Nur TLS: `ssl` (implizit) oder `starttls` (Pflicht, sonst Abbruch). Klartext gibt es nicht.
-- Zertifikate werden immer geprüft (`ssl.create_default_context()`, mindestens TLS 1.2), Zeitlimit 30 s.
+- Zertifikate werden immer geprüft (`ssl.create_default_context()`, mindestens TLS 1.2, je Postfach
+  `tls_min_version: "1.3"` für „nur TLS 1.3“), Zeitlimit 30 s. Ausgehandelte Version und Cipher speichert
+  das Postfach je Verbindung (`tls_info.inbound`, `tls_info.smtp`); Einordnung nach BSI TR-02102-2 in
+  [sicherheit.md](sicherheit.md#transportverschlüsselung-zu-postfächern).
+- Wiederholt abgelehnte Anmeldung pausiert das Postfach (`paused_for_auth`), Fehlversuche je Host und Tag
+  sind begrenzt.
 - Der Hostname wird über `net_guard` aufgelöst; private und interne Adressen nur mit
   `LLM_PIPELINE_ALLOW_PRIVATE_TARGETS`. Verbunden wird mit der geprüften Adresse, SNI und Zertifikat
   gelten weiter für den Hostnamen (kein DNS-Rebinding).
@@ -67,3 +72,12 @@ Matrix würde als Paar aus `Source` und `Sender` dazukommen, ohne die Pipeline z
    Homeserver und Räume dazu, oder eine eigene Tabelle „Kanal“, wenn weitere Dienste folgen.
 6. Ende-zu-Ende-verschlüsselte Räume bräuchten eine Bibliothek mit Olm/Megolm und Schlüsselablage;
    das wäre eine eigene Entscheidung (und Datenschutzprüfung).
+
+## Was nach dem Abruf geschieht
+
+Jede abgerufene Nachricht durchläuft die Schutzschichten aus [sicherheit.md](sicherheit.md), bevor das
+Sprachmodell sie sieht: Bereinigung, Absender-Prüfung (mit `trusted_authserv_ids` des Postfachs für
+`Authentication-Results`), Spamfilter und Erkennung von Anweisungsversuchen. Eine Nachricht, die sich
+nicht lesen lässt, wird übersprungen; das Protokoll hält `mail.unreadable` fest und das Postfach zeigt
+einen Hinweis. Ein neuer Kanal muss nur Rohnachrichten (RFC 5322) liefern, um alle Schichten zu bekommen;
+Kanäle ohne Mail-Kopfzeilen (z. B. Matrix) bekommen kein Absender-Vertrauen und gelten als „nicht prüfbar“.

@@ -247,10 +247,46 @@ Was für echte Postfächer (siehe README im Hauptordner, „Mail-Konten“) dazu
    `LLM_PIPELINE_LLM_MODEL_IDS`; Compose reicht die Overrides nicht automatisch durch, weil ein leerer Wert
    den Start verhindert. Auf dem Server deshalb in `x-app-env` ergänzen. DeepSeek bräuchte
    `DEEPSEEK_API_KEY` (in Compose durchgereicht) und Ausgang zu `api.deepseek.com:443`; nur mit Testdaten.
-5. Der Sammler des Monitorings muss `"v":2` für `mail_poll` und `mail_out` annehmen
+5. Der Sammler des Monitorings muss `"v":2` für `mail_poll` und `mail_out` und `"v":3` für `guard`,
+   `dlp_blocked` und `feed_update` annehmen
    ([MONITORING_EVENTS.md](../MONITORING_EVENTS.md)).
 6. Rechtstexte anpassen (Datenschutzhinweise, Nutzungsbedingungen), bevor Postfächer für Mandanten
    freigeschaltet werden.
+
+### Sicherheit der Eingänge
+
+Details: [docs/sicherheit.md](../docs/sicherheit.md). Für den Betrieb wichtig:
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `LLM_PIPELINE_MAIL_TENANT_IDS` | leer | Mandanten-IDs mit Postfächern; `["*"]` = alle (dann greifen die Schutzregeln unten) |
+| `LLM_PIPELINE_MAIL_REQUIRE_VERIFIED_EMAIL` | `true` | neue Postfächer nur mit bestätigter E-Mail-Adresse (OIDC-Konten) |
+| `LLM_PIPELINE_MAIL_AUTH_FAILURES_BEFORE_PAUSE` | `3` | falsche Passwörter, bis ein Postfach pausiert |
+| `LLM_PIPELINE_MAIL_AUTH_FAILURES_PER_HOST_PER_DAY` | `10` | Fehlversuche je Mail-Server und Tag über alle Mandanten |
+| `LLM_PIPELINE_TRUSTED_AUTHSERV_IDS` | leer | `authserv-id` des eigenen Mailservers für alle Postfächer (sonst je Postfach) |
+| `LLM_PIPELINE_DNS_ENABLED` | `true` | DNS für DKIM, DMARC, BIMI … (Ausgang UDP/TCP 53 zum Resolver nötig) |
+| `LLM_PIPELINE_DNS_RESOLVER` | leer | eigene Resolver, sonst der des Systems |
+| `LLM_PIPELINE_SPAM_FEEDS_DIR` | `data/feeds` | Ablage der Sperrlisten (Volume, vom Feed-Job beschrieben) |
+| `LLM_PIPELINE_DNSBL_ENABLED` | `false` | DNS-Sperrlisten (Spamhaus …) nur mit kommerzieller Lizenz einschalten |
+| `LLM_PIPELINE_INJECTION_THRESHOLD` | `0.5` | Schwelle für Quarantäne bei Anweisungsversuchen |
+| `LLM_PIPELINE_PSEUDONYMIZE_MODELS` | `external` | Pseudonymisierung vor allen nicht lokalen Modellen |
+| `LLM_PIPELINE_MAPPING_MAX_MODEL_CHARS` | `2000` | Höchstlänge von Modelltexten im Mapping |
+| `LLM_PIPELINE_FOUR_EYES_SANDBOX_EXCEPTION` | `false` | Vier-Augen-Prinzip auch in Sandboxen (Ausnahme nur für Vorführungen) |
+| `LLM_PIPELINE_WORKER_STUCK_MINUTES` | `15` | ab dann gelten Vorgänge „in Arbeit“ als hängend und werden zurückgesetzt |
+| `LLM_PIPELINE_OIDC_KUNDEN_BLOCKED_IDPS` | `["google"]` | gesperrte Anmeldewege im Realm `kunden` |
+| `LLM_PIPELINE_LLM_DEFAULT_MODEL` | `mock` | Standardmodell; externe Modelle braucht eine Freigabe je Mandant |
+
+Im Betrieb (`LLM_PIPELINE_ENVIRONMENT=production`) verweigert der Start `LLM_PIPELINE_LLM_RECORD_DIR` und
+`LLM_PIPELINE_LLM_FALLBACK_TO_MOCK`.
+
+Sperrlisten täglich aktualisieren, z. B. als systemd-Timer oder Compose-Job mit demselben Image:
+
+```bash
+docker compose run --rm worker python -m backend.app.security.feeds update
+```
+
+Ausgang dafür: HTTPS zu `dsi.ut-capitole.fr` und `raw.githubusercontent.com`. Der Job schreibt
+`feed_update` ins Monitoring (`"v":3`).
 
 ### Monitoring
 

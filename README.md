@@ -139,8 +139,10 @@ curl -X POST http://localhost:5173/api/ingest \
   -d '{"use_case": "kundenservice", "subject": "Wo bleibt mein Paket?", "sender_email": "kunde@example.org", "text": "..."}'
 ```
 
-Die Antwort ist `202` mit `job_id`. Den Status gibt es unter `GET /api/jobs/{job_id}`. Liefert jemand
-dieselbe `message_id` zweimal, antwortet die API mit `409`, es entsteht also nichts doppelt.
+Die Antwort ist `202` mit `job_id`. Den Status gibt es unter `GET /api/jobs/{job_id}`. Doppelt wird
+nichts: Mit dem Kopf `Idempotency-Key` (oder derselben `message_id`) antwortet ein zweites Einliefern mit
+`200`, dem bestehenden Vorgang und `"duplicate": true`. Modelle, die der Mandant nicht freigegeben hat,
+lehnt die API mit `403` und `model_not_allowed` ab.
 
 ## Mail-Konten
 
@@ -151,12 +153,19 @@ eingestellten Abstand ab; jede neue Mail wird ein Vorgang. Einrichten unter „P
 
 1. „Neues Postfach“, Vorlage wählen (z. B. Posteo) oder Server selbst eintragen.
 2. Protokoll: **IMAP** (empfohlen, liest einen Ordner) oder **POP3** (nur Posteingang).
-3. Verschlüsselung: SSL/TLS oder STARTTLS. Unverschlüsselt geht nicht; Zertifikate werden immer geprüft.
+3. Verschlüsselung: SSL/TLS oder STARTTLS. Unverschlüsselt geht nicht; Zertifikate werden immer geprüft,
+   mindestens TLS 1.2, wahlweise „nur TLS 1.3“. Die ausgehandelte Version und der Cipher stehen in der Liste.
 4. Benutzername und Passwort. Das Passwort wird verschlüsselt gespeichert (`LLM_PIPELINE_ENCRYPTION_KEY`),
    nie wieder angezeigt und nie protokolliert. Leer lassen beim Bearbeiten behält es.
 5. Zugriff wählen (siehe unten), Use-Case und optional ein Modell.
 6. „Verbindung testen“: meldet sich an, zählt die Nachrichten und listet die Ordner, nur lesend.
    Im Modus „Senden nach Freigabe“ meldet es sich zusätzlich beim SMTP-Server an, ohne etwas zu senden.
+7. Optional die Kennung des eigenen Mailservers (`authserv-id` in `Authentication-Results`), damit dessen
+   SPF-, DKIM- und DMARC-Ergebnisse zählen (siehe [docs/sicherheit.md](docs/sicherheit.md)).
+
+Neue Postfächer brauchen eine bestätigte E-Mail-Adresse (`LLM_PIPELINE_MAIL_REQUIRE_VERIFIED_EMAIL`,
+Standard an) und einen freigeschalteten Mandanten (`LLM_PIPELINE_MAIL_TENANT_IDS`). Nach drei falschen
+Passwörtern pausiert ein Postfach, bis jemand das Passwort neu eingibt.
 
 **Zugriff**
 
@@ -202,11 +211,15 @@ lokalen Modell, Stufe 2 „Entwürfe ablegen“, Stufe 3 „Senden nach Freigabe
 
 **Datenschutz**
 
-- Mails enthalten personenbezogene Daten Dritter. Mit einem externen Modell gehen Text und Betreff an
-  dessen Anbieter. Die Modellauswahl zeigt den Datenort; Modelle mit Drittland (USA, China) sind markiert.
+- Mails enthalten personenbezogene Daten Dritter. Mit einem externen Modell gehen Text und Betreff
+  (pseudonymisiert) an dessen Anbieter. Externe Modelle, auch in der EU, nutzt ein Mandant erst, nachdem
+  ein Admin sie unter Einstellungen → „Ort der Verarbeitung“ freigegeben hat (mit Protokoll).
 - Für echte Mails ein lokales Modell (z. B. llama.cpp, siehe [Sprachmodelle](#sprachmodelle)) oder ein
-  Anbieter in der EU mit Auftragsverarbeitungsvertrag. DeepSeek nur mit Testdaten.
+  Anbieter in der EU mit Auftragsverarbeitungsvertrag. DeepSeek nur mit Testdaten, nie als Standardmodell.
+  Berufsgeheimnisträger stellen den Mandanten auf „nur lokale Modelle“.
 - Vorgänge werden nach `LLM_PIPELINE_RETENTION_JOB_DAYS` gelöscht; im Postfach selbst bleibt alles, wie es war.
+  Admins löschen einzelne Vorgänge, alle Vorgänge eines Absenders oder einer Domain (Einstellungen) oder
+  beim Entfernen eines Postfachs dessen Vorgänge.
 - Die Rechtstexte unter `frontend/public/` beschreiben den Betrieb auf raum5.tech. Wer dort Postfächer
   freischaltet, passt sie an (siehe Hinweise in `datenschutz.html`).
 
@@ -268,6 +281,13 @@ Einrichtung der Keycloak-Clients und alle Variablen für raum5.tech: [docker/REA
    - das Mapping schlägt fehl
 5. Korrekturen in der Prüfung werden gespeichert. Die Statistik des Use-Cases zeigt pro Feld, wie oft korrigiert wurde.
 
+Davor und daneben laufen feste Schutzschichten: Bereinigung versteckter Inhalte, Absender-Prüfung (DKIM,
+DMARC, SPF des eigenen Mailservers, S/MIME, ähnliche Domains, TLS), Spamfilter, Quarantäne bei
+Anweisungsversuchen, Pseudonymisierung, Werte- und Belegprüfung, Hochrisiko-Regeln mit Vier-Augen-Prinzip
+und zweitem Kanal für Bankdaten, Prüfung ausgehender Antworten. Das Modell hat keine Werkzeuge; Code
+entscheidet, Menschen bestätigen. Alles dazu: [docs/sicherheit.md](docs/sicherheit.md), Einordnung nach
+KI-Verordnung: [docs/ki-verordnung.md](docs/ki-verordnung.md).
+
 ## Sprachmodelle
 
 | ID | Anbieter | Hinweis |
@@ -282,8 +302,11 @@ Einrichtung der Keycloak-Clients und alle Variablen für raum5.tech: [docker/REA
 - Freigegeben werden die Modelle über `LLM_PIPELINE_LLM_MODEL_IDS`.
 - Jeder Use-Case und jedes Postfach kann ein eigenes Modell wählen.
 - Weitere OpenAI-kompatible Endpunkte gehen über `LLM_PIPELINE_LLM_MODEL_OVERRIDES` (siehe `backend/app/llm/model_config.py`).
-- Jedes Modell hat einen Datenort (`local`, `eu`, `us`, `cn`); `/models` liefert ihn mit, die Oberfläche
-  warnt bei Drittland. Für eigene Einträge `"data_location"` in den Overrides setzen.
+- Jedes Modell hat einen Datenort (`local`, `eu`, `us`, `cn`); `/models` liefert ihn mit, dazu, ob der
+  Mandant es freigegeben hat. Für eigene Einträge `"data_location"` und bei `us` die Grundlage der
+  Übermittlung (`"transfer_basis"`, z. B. „Standardvertragsklauseln“) in den Overrides setzen.
+- Standardmodell ist `mock` (`LLM_PIPELINE_LLM_DEFAULT_MODEL`). Lokale Modelle sind immer erlaubt, externe
+  erst nach Freigabe je Mandant (siehe [docs/sicherheit.md](docs/sicherheit.md#ort-der-verarbeitung-und-freigabe-externer-modelle)).
 - Lokaler llama.cpp-Server (OpenAI-kompatibel, ohne Schlüssel) für Postfächer, z. B.:
 
   ```bash
@@ -295,7 +318,8 @@ Einrichtung der Keycloak-Clients und alle Variablen für raum5.tech: [docker/REA
 
   Ohne `api_key_env` wird kein Schlüssel geschickt. Liegt der Server im eigenen Netz, braucht es
   `LLM_PIPELINE_ALLOW_PRIVATE_TARGETS=true` nicht: das gilt nur für Zielsysteme und Postfächer.
-- `LLM_PIPELINE_LLM_RECORD_DIR` speichert echte Antworten als neue Aufnahmen für den Mock.
+- `LLM_PIPELINE_LLM_RECORD_DIR` speichert echte Antworten als neue Aufnahmen für den Mock (nur Entwicklung;
+  im Betrieb verweigert der Start, ebenso `LLM_PIPELINE_LLM_FALLBACK_TO_MOCK`).
 
 ## Entwicklung
 
@@ -337,7 +361,14 @@ npx playwright install chromium        # einmalig
 npm run e2e                            # Desktop und Tablet-Breite (820 px)
 E2E_PYTHON=/pfad/zu/python npm run e2e # falls das Backend nicht in .venv liegt
 SCREENSHOTS_DIR=/tmp/bilder npm run e2e -- screens   # Bildschirmfotos der Hauptseiten
+SCREENSHOTS_DIR=/tmp/bilder npx playwright test screens-security --project=desktop   # Sicherheitsfunktionen
 ```
+
+Das E2E-Backend lädt zusätzlich `scripts/seed_security_demo.py`: zwei Postfächer über einen lokalen
+IMAP-Testserver (TLS 1.3 und 1.2), eine echte Rechnung mit DKIM, eine gefälschte Bankdaten-Änderung von
+einer ähnlichen Domain, eine Mail mit verstecktem Anweisungsversuch, Spam und eine S/MIME-signierte Mail.
+DNS, Vertrauensanker und Modellantworten sind dabei nachgebildet. `e2e/security.spec.ts` prüft damit
+Quarantäne, „Kein Spam“, Vier-Augen-Freigabe, KI-Entwurf und TLS-Anzeige.
 
 ```bash
 python -m evaluation.runner --use-case all --models gpt-5.2 --limit 20
@@ -361,7 +392,9 @@ cd backend && python -m alembic -c alembic.ini revision --autogenerate -m "besch
 | Ordner | Inhalt |
 |---|---|
 | `backend/app/usecases/` | Use-Case-Profil, Schema-Erzeugung, Regeln, Mapping |
-| `backend/app/pipeline/` | Klassifizieren, Auslesen, Belegprüfung, Bewertung |
+| `backend/app/pipeline/` | Klassifizieren, Auslesen, Belegprüfung, Bewertung, Verlauf abschneiden |
+| `backend/app/security/` | Schutzschichten ([docs/sicherheit.md](docs/sicherheit.md)) |
+| `backend/app/privacy/` | Erkennen und Pseudonymisieren personenbezogener Angaben |
 | `backend/app/connectors/` | REST, Webhook, Demo |
 | `backend/app/services/` | Jobs, Zustellung, Mail-Ingest, Antworten |
 | `backend/app/channels/` | IMAP, POP3, SMTP mit Befehlssperre ([docs/kanaele.md](docs/kanaele.md)) |
