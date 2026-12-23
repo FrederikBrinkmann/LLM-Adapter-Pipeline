@@ -1256,7 +1256,7 @@
     "tags": [
      "admin"
     ],
-    "summary": "Einstellungen des eigenen Mandanten (Absendername, Signatur)",
+    "summary": "Einstellungen des eigenen Mandanten (Absendername, Signatur, Spamfilter)",
     "operationId": "update_own_settings_tenant_settings_patch",
     "parameters": [
      {
@@ -1329,6 +1329,198 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Update Own Settings Tenant Settings Patch"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tenant/model-opt-ins/{model_id}": {
+   "post": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Externes Sprachmodell für den Mandanten freigeben",
+    "operationId": "opt_in_model_tenant_model_opt_ins__model_id__post",
+    "parameters": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ModelOptIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Opt In Model Tenant Model Opt Ins  Model Id  Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "admin"
+    ],
+    "summary": "Freigabe eines externen Sprachmodells zurücknehmen",
+    "operationId": "withdraw_model_tenant_model_opt_ins__model_id__delete",
+    "parameters": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Withdraw Model Tenant Model Opt Ins  Model Id  Delete"
         }
        }
       }
@@ -3926,6 +4118,287 @@
     }
    }
   },
+  "/connectors/templates": {
+   "get": {
+    "tags": [
+     "connectors"
+    ],
+    "summary": "Vorlagen für verbreitete Zielsysteme",
+    "operationId": "connector_templates_connectors_templates_get",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": true
+         },
+         "title": "Response Connector Templates Connectors Templates Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connectors/from-template": {
+   "post": {
+    "tags": [
+     "connectors"
+    ],
+    "summary": "Zielsystem aus einer Vorlage anlegen",
+    "operationId": "create_from_template_connectors_from_template_post",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TemplateCreate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Create From Template Connectors From Template Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connectors/{connector_id}/template": {
+   "patch": {
+    "tags": [
+     "connectors"
+    ],
+    "summary": "Zielsystem aus einer Vorlage ändern",
+    "operationId": "update_from_template_connectors__connector_id__template_patch",
+    "parameters": [
+     {
+      "name": "connector_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Connector Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TemplateUpdate"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Update From Template Connectors  Connector Id  Template Patch"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/connectors/{connector_id}": {
    "patch": {
     "tags": [
@@ -4113,6 +4586,99 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Test Connector Connectors  Connector Id  Test Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/connectors/{connector_id}/check": {
+   "post": {
+    "tags": [
+     "connectors"
+    ],
+    "summary": "Verbindung testen",
+    "description": "Mit Prüfadresse (z. B. Zammad /api/v1/users/me): nur Anmeldung prüfen, nichts anlegen. Ohne Prüfadresse\n(Teams, n8n, Make): einen Testvorgang senden. Antworten des Zielsystems werden nicht zurückgegeben.",
+    "operationId": "check_connector_connectors__connector_id__check_post",
+    "parameters": [
+     {
+      "name": "connector_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Connector Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Check Connector Connectors  Connector Id  Check Post"
         }
        }
       }
@@ -4598,6 +5164,18 @@
       }
      },
      {
+      "name": "delete_jobs",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Vorgänge aus diesem Postfach mitlöschen",
+       "default": false,
+       "title": "Delete Jobs"
+      },
+      "description": "Vorgänge aus diesem Postfach mitlöschen"
+     },
+     {
       "name": "authorization",
       "in": "header",
       "required": false,
@@ -4761,8 +5339,26 @@
      "jobs"
     ],
     "summary": "Mail einliefern (API-Key oder Login)",
+    "description": "Wiederholte Einlieferungen mit demselben Header `Idempotency-Key` (oder ohne Header mit derselben `message_id`) legen keinen zweiten Vorgang an: die Antwort nennt den bestehenden Vorgang mit `duplicate: true` (Status 200). Derselbe `Idempotency-Key` mit anderem Inhalt (Hash über den kanonischen Body) ergibt `409` mit dem Code `idempotency_conflict`.",
     "operationId": "ingest_ingest_post",
     "parameters": [
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idempotency-Key"
+      }
+     },
      {
       "name": "authorization",
       "in": "header",
@@ -4906,6 +5502,24 @@
        ],
        "title": "Q"
       }
+     },
+     {
+      "name": "quarantine",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Nur Vorgänge mit Verdacht auf Manipulation",
+       "title": "Quarantine"
+      },
+      "description": "Nur Vorgänge mit Verdacht auf Manipulation"
      },
      {
       "name": "limit",
@@ -5161,6 +5775,189 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Get Job Jobs  Job Id  Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "Vorgang mit Ergebnis, Prüfungen und Zustellungen löschen (Betroffenenrechte)",
+    "operationId": "delete_job_jobs__job_id__delete",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Delete Job Jobs  Job Id  Delete"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/delete-by-sender": {
+   "post": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "Alle Vorgänge eines Absenders oder einer Domain löschen",
+    "operationId": "delete_by_sender_jobs_delete_by_sender_post",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SenderDeletion"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Delete By Sender Jobs Delete By Sender Post"
         }
        }
       }
@@ -5734,6 +6531,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ApproveBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -5845,6 +6659,99 @@
          "type": "object",
          "additionalProperties": true,
          "title": "Response Reject Review  Job Id  Reject Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/review/{job_id}/not-spam": {
+   "post": {
+    "tags": [
+     "review"
+    ],
+    "summary": "Kein Spam: Vorgang normal verarbeiten",
+    "description": "Hebt das Spam-Urteil auf. Der Vorgang geht in die normale Verarbeitung (Sprachmodell, Regeln).",
+    "operationId": "release_spam_review__job_id__not_spam_post",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Release Spam Review  Job Id  Not Spam Post"
         }
        }
       }
@@ -6896,6 +7803,31 @@
     ],
     "title": "ApiKeyCreate"
    },
+   "ApproveBody": {
+    "properties": {
+     "confirm_risk": {
+      "type": "boolean",
+      "title": "Confirm Risk",
+      "description": "Bei Verdacht auf Manipulation: Mensch hat die Warnung gelesen",
+      "default": false
+     },
+     "bank_verified": {
+      "type": "boolean",
+      "title": "Bank Verified",
+      "description": "Bankverbindung über einen zweiten Kanal bestätigt",
+      "default": false
+     },
+     "verification_note": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Verification Note",
+      "description": "Wie und mit wem die Bankverbindung bestätigt wurde",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "ApproveBody"
+   },
    "ConfigUpdate": {
     "properties": {
      "config": {
@@ -7196,6 +8128,25 @@
       "maxLength": 20000,
       "minLength": 1,
       "title": "Body"
+     },
+     "confirm": {
+      "type": "boolean",
+      "title": "Confirm",
+      "description": "Muss true sein: ein Mensch hat den Versand bestätigt",
+      "default": false
+     },
+     "generated_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generated By",
+      "description": "Modell-ID des Entwurfs oder 'vorlage'"
      }
     },
     "type": "object",
@@ -7362,7 +8313,8 @@
      "delivering",
      "delivered",
      "rejected",
-     "failed"
+     "failed",
+     "spam"
     ],
     "title": "JobStatus"
    },
@@ -7421,6 +8373,30 @@
       ],
       "title": "Tls Mode",
       "default": "ssl"
+     },
+     "tls_min_version": {
+      "type": "string",
+      "enum": [
+       "1.2",
+       "1.3"
+      ],
+      "title": "Tls Min Version",
+      "default": "1.2"
+     },
+     "trusted_authserv_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array",
+        "maxItems": 5
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trusted Authserv Ids"
      },
      "username": {
       "type": "string",
@@ -7680,6 +8656,36 @@
       ],
       "title": "Tls Mode"
      },
+     "tls_min_version": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "1.2",
+         "1.3"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tls Min Version"
+     },
+     "trusted_authserv_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array",
+        "maxItems": 5
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trusted Authserv Ids"
+     },
      "username": {
       "anyOf": [
        {
@@ -7935,6 +8941,20 @@
     "type": "object",
     "title": "MailboxUpdate"
    },
+   "ModelOptIn": {
+    "properties": {
+     "acknowledged": {
+      "type": "boolean",
+      "title": "Acknowledged",
+      "description": "Muss true sein: der Hinweistext aus GET /models wurde bestätigt"
+     }
+    },
+    "type": "object",
+    "required": [
+     "acknowledged"
+    ],
+    "title": "ModelOptIn"
+   },
    "PasswordChange": {
     "properties": {
      "current_password": {
@@ -8085,6 +9105,18 @@
       "maxLength": 20000,
       "minLength": 1,
       "title": "Body"
+     },
+     "generated_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generated By"
      }
     },
     "type": "object",
@@ -8119,6 +9151,18 @@
       "maxLength": 20000,
       "minLength": 1,
       "title": "Body"
+     },
+     "generated_by": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generated By"
      },
      "confirm": {
       "type": "boolean",
@@ -8177,6 +9221,136 @@
      "role"
     ],
     "title": "RoleBody"
+   },
+   "SenderDeletion": {
+    "properties": {
+     "sender": {
+      "type": "string",
+      "maxLength": 254,
+      "minLength": 3,
+      "title": "Sender",
+      "description": "E-Mail-Adresse oder Domain (z. B. @example.org)"
+     },
+     "confirm": {
+      "type": "boolean",
+      "title": "Confirm",
+      "description": "Muss true sein",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "sender"
+    ],
+    "title": "SenderDeletion"
+   },
+   "TemplateCreate": {
+    "properties": {
+     "template": {
+      "type": "string",
+      "title": "Template"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 2,
+      "title": "Name"
+     },
+     "values": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Values"
+     },
+     "secrets": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "object",
+      "title": "Secrets"
+     },
+     "active": {
+      "type": "boolean",
+      "title": "Active",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "template",
+     "name"
+    ],
+    "title": "TemplateCreate"
+   },
+   "TemplateUpdate": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120,
+        "minLength": 2
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "values": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Values"
+     },
+     "secrets": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Secrets",
+      "description": "Nur gesetzte Schlüssel ändern sich; null löscht einen Wert"
+     },
+     "active": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Active"
+     }
+    },
+    "type": "object",
+    "title": "TemplateUpdate"
    },
    "TenantCreate": {
     "properties": {
