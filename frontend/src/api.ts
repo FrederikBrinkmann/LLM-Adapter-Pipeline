@@ -199,7 +199,7 @@ export interface Mailbox {
 export type TlsMin = "1.2" | "1.3";
 export interface TlsInfo { version: string; cipher: string; at?: string }
 /** Was Postfächer in dieser Installation dürfen (LLM_PIPELINE_MAIL_ACCESS_MODES) */
-export interface MailboxOptions { access_modes: AccessMode[]; enabled?: boolean; message?: string | null }
+export interface MailboxOptions { access_modes: AccessMode[]; enabled?: boolean; message?: string | null; create_blocked?: string | null }
 export interface MailboxTest {
   ok: boolean; error?: string; messages?: number; folders?: string[]; tls?: TlsInfo | null;
   drafts_folder?: string | null; sent_folder?: string | null; smtp?: { ok: boolean; error?: string; tls?: TlsInfo | null };

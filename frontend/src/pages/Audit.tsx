@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { formatDate, get, type AuditEntry } from "../api";
 import { useAuth } from "../auth";
+import { SkeletonTable } from "../components/motion";
 import { Alert, Empty, LoadMore, Loading, PageHead, useAction } from "../components/ui";
 
 const PAGE_SIZE = 100;
@@ -129,7 +130,7 @@ export default function Audit() {
       </PageHead>
 
       <Alert>{error}</Alert>
-      {!rows && busy && <Loading />}
+      {!rows && busy && <Loading what="Protokoll" skeleton={<SkeletonTable rows={8} cols={5} />} />}
       {rows && rows.length === 0 && (
         <div className="card">
           <Empty title={area ? "Keine Einträge in diesem Bereich" : "Noch keine Einträge"}>

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { fx } from "../test/fixtures";
 import { expectNoA11yViolations, renderApp } from "../test/render";
@@ -46,11 +46,33 @@ describe("Navigation", () => {
   });
 
   it("markiert die aktuelle Seite und bietet einen Sprunglink zum Inhalt", async () => {
-    renderApp("/konto", { routes: accountRoutes });
+    const { user } = renderApp("/konto", { routes: accountRoutes });
     await navigation();
     expect(screen.getByRole("link", { name: "Zum Inhalt springen" })).toHaveAttribute("href", "#inhalt");
     expect(screen.getByRole("main")).toHaveAttribute("id", "inhalt");
-    expect(screen.getByRole("link", { name: "Mein Konto" })).toHaveAttribute("aria-current", "page");
+    const menuButton = screen.getByRole("button", { name: /Kontomenü/ });
+    await user.click(menuButton);
+    const menu = await screen.findByRole("menu", { name: "Konto" });
+    expect(within(menu).getByRole("menuitem", { name: "Mein Konto" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("öffnet das Kontomenü am Auslöser, führt den Fokus hinein und zurück", async () => {
+    const { user } = renderApp("/konto", { routes: accountRoutes });
+    await navigation();
+    const menuButton = screen.getByRole("button", { name: /Kontomenü/ });
+    expect(menuButton).toHaveAttribute("aria-haspopup", "menu");
+    await user.click(menuButton);
+    const menu = await screen.findByRole("menu", { name: "Konto" });
+    expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    await waitFor(() => expect(within(menu).getByRole("menuitem", { name: "Mein Konto" })).toHaveFocus());
+    await user.keyboard("{ArrowDown}");
+    expect(within(menu).getByRole("menuitem", { name: "Abmelden" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(within(menu).getByRole("menuitem", { name: "Mein Konto" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(menuButton).toHaveFocus();
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
   });
 
   it("öffnet das Menü auf schmalen Bildschirmen und schließt es mit Escape", async () => {

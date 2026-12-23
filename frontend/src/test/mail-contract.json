@@ -348,6 +348,7 @@
       "drafts",
       "send_with_approval"
     ],
+    "create_blocked": null,
     "enabled": true,
     "message": null
   },

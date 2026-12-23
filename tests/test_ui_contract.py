@@ -139,6 +139,9 @@ def _collect(client) -> dict[str, Any]:
     # Präfixe der API-Keys sind zufällig: fest, aber je Key verschieden (die Oberfläche zeigt sie nebeneinander)
     for item in [data["POST /api-keys"], *data["GET /api-keys"]]:
         item["prefix"] = f"ilab_BSPL{item['id']:02d}"
+    for entry in data["GET /audit"]["items"] if isinstance(data["GET /audit"], dict) else data["GET /audit"]:
+        if isinstance(entry.get("details"), dict) and "prefix" in entry["details"]:
+            entry["details"]["prefix"] = f"ilab_BSPL{int(entry['target_id']):02d}"
     return data
 
 

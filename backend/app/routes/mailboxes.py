@@ -106,17 +106,22 @@ def _require_enabled(tenant_id: int) -> None:
         raise HTTPException(403, {"code": "mail_not_enabled", "message": NOT_ENABLED})
 
 
-def _require_verified(principal) -> None:
+VERIFY_FIRST = "Bitte zuerst Ihre E-Mail-Adresse bestätigen, dann können Sie Postfächer anbinden."
+
+
+def _unverified(principal) -> bool:
     """Ohne bestätigte E-Mail-Adresse keine neuen Postfächer (Schutz bei offener Registrierung).
 
     Gilt für Konten aus der OIDC-Anmeldung; Passwort-Konten legt ein Admin an, API-Keys ebenso.
     """
     user = principal.user
-    if settings.mail_require_verified_email and user is not None and user.issuer is not None \
-            and not user.is_superadmin and not user.email_verified:
-        raise HTTPException(403, {"code": "email_not_verified",
-                                  "message": "Bitte zuerst Ihre E-Mail-Adresse bestätigen, dann können Sie "
-                                             "Postfächer anbinden."})
+    return bool(settings.mail_require_verified_email and user is not None and user.issuer is not None
+                and not user.is_superadmin and not user.email_verified)
+
+
+def _require_verified(principal) -> None:
+    if _unverified(principal):
+        raise HTTPException(403, {"code": "email_not_verified", "message": VERIFY_FIRST})
 
 
 def _get(session, tenant_id: int, mailbox_id: int) -> Mailbox:
@@ -216,8 +221,10 @@ def list_mailboxes(principal: AdminPrincipal, session: DbSession) -> list[dict]:
 @router.get("/options", summary="Was Postfächer in dieser Installation dürfen")
 def mailbox_options(principal: AdminPrincipal) -> dict:
     enabled = settings.mail_allowed_for(principal.tenant_id)
+    # Bestehende Postfächer bleiben nutzbar; nur neue brauchen eine bestätigte Adresse
     return {"access_modes": list(settings.mail_access_modes), "enabled": enabled,
-            "message": None if enabled else NOT_ENABLED}
+            "message": None if enabled else NOT_ENABLED,
+            "create_blocked": VERIFY_FIRST if enabled and _unverified(principal) else None}
 
 
 @router.get("/{mailbox_id}")

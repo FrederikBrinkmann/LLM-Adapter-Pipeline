@@ -135,6 +135,9 @@ def test_verified_email_required_for_oidc_users(client, seeded, monkeypatch):
     use_case = client.get("/usecases", headers=headers).json()[0]["id"]
     refused = client.post("/mailboxes", headers=headers, json=body(use_case))
     assert refused.status_code == 403 and refused.json()["detail"]["code"] == "email_not_verified"
+    # Die Oberfläche sagt es vorher: Anlegen gesperrt, mit Grund
+    options = client.get("/mailboxes/options", headers=headers).json()
+    assert options["enabled"] is True and "E-Mail-Adresse bestätigen" in options["create_blocked"]
     monkeypatch.setattr(settings, "mail_require_verified_email", False)
     assert client.post("/mailboxes", headers=headers, json=body(use_case)).status_code == 201
     monkeypatch.setattr(settings, "mail_require_verified_email", True)
@@ -146,6 +149,7 @@ def test_verified_email_required_for_oidc_users(client, seeded, monkeypatch):
         session.add(stored)
         session.commit()
     assert client.post("/mailboxes", headers=headers, json=body(use_case, name="Zweites")).status_code == 201
+    assert client.get("/mailboxes/options", headers=headers).json()["create_blocked"] is None
 
 
 def test_create_and_test_are_audited_without_secrets(client, admin_headers, use_case, monkeypatch):

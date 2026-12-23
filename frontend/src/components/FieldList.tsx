@@ -72,7 +72,7 @@ export function FieldList({ fields, defs = [], active, onSelect, onHover, edits,
           <div
             key={name}
             data-field={name}
-            className={["frow", linked && "linked", active === name && "active", hidden && "hidden", isNew && "enter"].filter(Boolean).join(" ")}
+            className={["frow", linked && "linked", active === name && "active", hidden && "hidden", isNew && "enter", flags.length > 0 && !edited && "risky"].filter(Boolean).join(" ")}
             onClick={() => linked && onSelect?.(name)}
             onMouseEnter={() => linked && onHover?.(name)}
             onMouseLeave={() => onHover?.(null)}
@@ -109,6 +109,9 @@ export function FieldList({ fields, defs = [], active, onSelect, onHover, edits,
                 {(field.corrected || edited) && <span className="badge vi">korrigiert</span>}
                 {field.evidence && !field.evidence_found && field.value != null && <span className="badge warn">Beleg nicht in der Mail</span>}
               </div>
+            )}
+            {field.evidence && field.evidence_found && !isEmpty && !edited && (
+              <span className="evidence">Beleg in der Mail: <q>{field.evidence.length > 140 ? `${field.evidence.slice(0, 140)} …` : field.evidence}</q></span>
             )}
           </div>
         );

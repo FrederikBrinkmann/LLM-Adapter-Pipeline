@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { loginUrl, useAuth } from "../auth";
 import { pendingInvite } from "../invite";
 import { LegalFooter, ProtoHint } from "../components/Legal";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, Loading, useAction } from "../components/ui";
 
 // Codes aus der Rückleitung des Backends (?fehler=...). Unbekannte Werte zeigen den allgemeinen Text.
@@ -89,19 +90,21 @@ function PasswordLogin() {
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(() => login(email.trim(), password));
+    return run(() => login(email.trim(), password));
   };
 
+  const submitting = useAsyncSubmit(submit, action);
   return (
-    <form onSubmit={submit} className="stack">
+    <form onSubmit={submitting.onSubmit} className="stack">
       <label className="field">E-Mail<input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus /></label>
       <label className="field">Passwort<input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
       <Alert>{error}</Alert>
-      <button className="btn" type="submit" disabled={busy}>{busy ? "Wird angemeldet …" : "Anmelden"}</button>
+      <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird angemeldet …" successLabel="Angemeldet">Anmelden</AsyncButton>
     </form>
   );
 }

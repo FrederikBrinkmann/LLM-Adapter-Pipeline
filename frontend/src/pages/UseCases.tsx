@@ -2,6 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatDate, get, post, type UseCase, type UseCaseConfig } from "../api";
 import { useAuth } from "../auth";
+import { SkeletonTable } from "../components/motion";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, Empty, Field, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
 import { checkName } from "../validation";
 
@@ -36,7 +38,7 @@ export default function UseCases() {
       </PageHead>
       <Alert>{error}</Alert>
       <div className="card flat">
-        {!data ? !error && <div style={{ padding: 16 }}><Loading /></div> : data.length === 0 ? (
+        {!data ? !error && <Loading what="Anwendungsfälle" skeleton={<SkeletonTable rows={3} cols={5} />} /> : data.length === 0 ? (
           <Empty title="Noch kein Anwendungsfall" action={<button className="btn" onClick={() => setCreating(true)}>Ersten Anwendungsfall anlegen</button>}>
             Zum Beispiel Schadenmeldungen, Bestellungen oder Kundenanfragen.
           </Empty>
@@ -85,9 +87,10 @@ function CreateModal({ templates, onClose, onCreated }: { templates: UseCase[]; 
     if (created) onCreated(created.id);
   };
 
+  const submitting = useAsyncSubmit(create, action);
   return (
     <Modal title="Neuer Anwendungsfall" onClose={onClose} closeLabel="Abbrechen">
-      <form className="stack" noValidate onSubmit={(e) => void create(e)}>
+      <form className="stack" noValidate onSubmit={submitting.onSubmit}>
         <Field label="Name" error={nameError}>
           <input value={name} maxLength={120} onChange={(e) => { setName(e.target.value); setNameError(null); }} placeholder="z. B. Rechnungseingang" autoFocus />
         </Field>
@@ -103,7 +106,7 @@ function CreateModal({ templates, onClose, onCreated }: { templates: UseCase[]; 
         <Alert>{action.error}</Alert>
         <div className="row end">
           <button type="button" className="btn ghost" onClick={onClose}>Abbrechen</button>
-          <button type="submit" className="btn" disabled={action.busy}>{action.busy ? "Lege an …" : "Anlegen"}</button>
+          <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird angelegt …" successLabel="Angelegt">Anlegen</AsyncButton>
         </div>
       </form>
     </Modal>

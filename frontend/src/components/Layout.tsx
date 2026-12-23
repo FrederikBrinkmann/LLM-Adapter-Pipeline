@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { get, ROLE_LABEL } from "../api";
 import { useAuth } from "../auth";
 import { LegalFooter, ProtoHint } from "./Legal";
+import { Popover } from "./motion";
 
 /** Anzahl offener Prüfungen; lädt bei jedem Seitenwechsel und alle 30 s neu. */
 function useOpenReviews(tenantId: number | undefined) {
@@ -109,20 +110,25 @@ export function Layout() {
           )}
         </nav>
         <div className="side-foot">
-          <details className="account">
-            <summary aria-label={`Konto von ${me.user.name || me.user.email}`}>
-              <span className="avatar" aria-hidden>{initials}</span>
-              <span className="who">
-                <b>{me.user.name || me.user.email}</b>
-                <span>{role ? ROLE_LABEL[role] : "ohne Rolle"}{tenant ? ` · ${tenant.name}` : ""}</span>
-              </span>
-              <span className="chev" aria-hidden>▾</span>
-            </summary>
-            <div className="menu">
-              <NavLink to="/konto">Mein Konto</NavLink>
-              <button onClick={() => void logout()}>Abmelden</button>
-            </div>
-          </details>
+          <div className="account">
+            <Popover
+              label="Konto" placement="top-start" triggerClassName="account-trigger"
+              trigger={<>
+                <span className="avatar" aria-hidden>{initials}</span>
+                <span className="who">
+                  <b>{me.user.name || me.user.email}</b>
+                  <span>{role ? ROLE_LABEL[role] : "ohne Rolle"}{tenant ? ` · ${tenant.name}` : ""}</span>
+                </span>
+                <span className="chev" aria-hidden>▾</span>
+                <span className="sr-only">Kontomenü</span>
+              </>}
+            >
+              {(close) => <>
+                <NavLink role="menuitem" to="/konto" onClick={close}>Mein Konto</NavLink>
+                <button role="menuitem" type="button" onClick={() => { close(); void logout(); }}>Abmelden</button>
+              </>}
+            </Popover>
+          </div>
         </div>
       </aside>
       <main className="main" id="inhalt" ref={main} tabIndex={-1}>

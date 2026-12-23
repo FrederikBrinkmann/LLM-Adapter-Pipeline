@@ -1,8 +1,9 @@
-import { cloneElement, useId, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { cloneElement, useId, useState, type ReactElement, type ReactNode } from "react";
 import {
   del, formatDate, get, patch, post, tlsText,
   type AccessMode, type Mailbox, type MailboxOptions, type MailboxTest, type MailProtocol, type ModelInfo, type UseCase,
 } from "../api";
+import { AsyncButton, SkeletonTable, useAsyncSubmit } from "../components/motion";
 import { Alert, Empty, Loading, Modal, PageHead, useAction, useConfirm, useLoad } from "../components/ui";
 import {
   ACCESS_MODE_LABEL, ACCESS_MODES, PRESETS, PROTOCOL_LABEL, TLS_LABEL,
@@ -97,13 +98,14 @@ export default function Mailboxes() {
         title="Postfächer"
         sub="Mail-Konten (IMAP oder POP3), aus denen neue Mails abgeholt werden. Jedes Postfach gehört zu einem Anwendungsfall."
       >
-        <button className="btn" disabled={!load.data || load.data.options.enabled === false} onClick={() => setEditing("new")}>Neues Postfach</button>
+        <button className="btn" disabled={!load.data || load.data.options.enabled === false || !!load.data.options.create_blocked} onClick={() => setEditing("new")}>Neues Postfach</button>
       </PageHead>
 
       {load.data?.options.enabled === false && <Alert kind="info">{load.data.options.message ?? "Postfächer sind für diesen Mandanten nicht freigeschaltet."}</Alert>}
+      {load.data?.options.create_blocked && <Alert kind="info">{load.data.options.create_blocked} Bestehende Postfächer laufen weiter.</Alert>}
       <Alert>{load.error}</Alert>
       <Alert>{action.error}</Alert>
-      {load.loading && !load.data && <Loading />}
+      {load.loading && !load.data && <Loading what="Postfächer" skeleton={<div className="card flat"><SkeletonTable rows={2} cols={7} /></div>} />}
       {load.data && load.data.mailboxes.length === 0 && <div className="card"><Empty title="Noch kein Postfach">Verbinde ein Postfach, dann werden neue Mails von allein ausgewertet. Zu Beginn nur lesend.</Empty></div>}
 
       {load.data && load.data.mailboxes.length > 0 && (
@@ -129,6 +131,7 @@ export default function Mailboxes() {
                   <td className="small">
                     {PROTOCOL_LABEL[m.protocol]} {m.host}:{m.port}{m.protocol === "imap" ? `, ${m.folder}` : ""}
                     {m.tls_info?.inbound && <div className="muted" title="Zuletzt ausgehandelte Verschlüsselung">{tlsText(m.tls_info.inbound)}</div>}
+                    {m.tls_min_version === "1.3" && <span className="badge ok">nur TLS 1.3</span>}
                   </td>
                   <td className="small">{m.username}</td>
                   <td><span className={`badge ${m.access_mode === "read_only" ? "" : m.access_mode === "drafts" ? "te" : "warn"}`}>{ACCESS_MODE_LABEL[m.access_mode]}</span></td>
@@ -150,9 +153,9 @@ export default function Mailboxes() {
                   <td><span className={`badge ${m.active ? "ok" : ""}`}>{m.active ? "Ja" : "Nein"}</span></td>
                   <td>
                     <div className="row">
-                      <button className="btn ghost small" disabled={action.busy} onClick={() => void runTest(m)}>Verbindung testen</button>
+                      <AsyncButton className="btn ghost small" action={action} onClick={() => runTest(m)} pendingLabel="Wird getestet …" successLabel="Getestet">Verbindung testen</AsyncButton>
                       <button className="btn ghost small" onClick={() => setEditing(m)}>Bearbeiten</button>
-                      <button className="btn danger small" disabled={action.busy} onClick={() => void remove(m)}>Löschen</button>
+                      <AsyncButton className="btn danger small" action={action} onClick={() => remove(m)} pendingLabel="Wird gelöscht …" successLabel="Gelöscht">Löschen</AsyncButton>
                     </div>
                   </td>
                 </tr>
@@ -263,8 +266,7 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
     set({ protocol, port, accessMode: protocol === "pop3" && form.accessMode === "drafts" ? "read_only" : form.accessMode });
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     const found = validateMailbox(form, mailbox ?? undefined);
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -306,6 +308,7 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
     const result = await save.run(() => (mailbox ? patch<Mailbox>(`/mailboxes/${mailbox.id}`, body) : post<Mailbox>("/mailboxes", body)));
     if (result) onDone();
   };
+  const submitting = useAsyncSubmit(submit, save);
 
   const selectedModel = models.find((m) => m.model_id === form.modelId)
     ?? (form.modelId ? undefined : models.find((m) => m.is_default));
@@ -313,7 +316,7 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
   const imap = form.protocol === "imap";
 
   return (
-    <form className="stack" onSubmit={submit} noValidate>
+    <form className="stack" onSubmit={submitting.onSubmit} noValidate>
       {mailbox?.paused_for_auth && <Alert kind="warn">{mailbox.last_error ?? "Postfach pausiert: bitte das Passwort neu eingeben."}</Alert>}
       <div className="grid2">
         <Field label="Name" error={errors.name}>
@@ -501,7 +504,7 @@ function MailboxEditor({ mailbox, useCases, models, allowedModes, onDone, onCanc
       <Alert>{save.error}</Alert>
       <div className="row end">
         <button type="button" className="btn ghost" onClick={onCancel}>Abbrechen</button>
-        <button type="submit" className="btn" disabled={save.busy}>{save.busy ? "Speichere …" : "Speichern"}</button>
+        <AsyncButton type="submit" control={submitting.control} action={save} pendingLabel="Wird gespeichert …" successLabel="Gespeichert">Speichern</AsyncButton>
       </div>
     </form>
   );

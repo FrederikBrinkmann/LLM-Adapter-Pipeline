@@ -4,6 +4,7 @@ import { useState } from "react";
 import { post, type ReplyDraft, type ReplyOptions } from "../api";
 import { ACCESS_MODE_LABEL } from "../mail";
 import { AiDraftBadge, OutgoingError } from "./Security";
+import { AsyncButton } from "./motion";
 import { Alert, Modal, useAction } from "./ui";
 
 interface SendResult { ok: boolean; message_id: string; sent_copy_folder: string | null; warning: string | null }
@@ -77,16 +78,17 @@ export default function ReplyDialog({ jobId, options, initial, onClose }: {
           <p><b>Antwort jetzt an {draft.recipient_email} senden?</b> Das lässt sich nicht rückgängig machen.</p>
           <div className="row end">
             <button className="btn ghost" onClick={() => setConfirming(false)} disabled={action.busy}>Abbrechen</button>
-            <button className="btn primary" onClick={() => void send()} disabled={action.busy}>Ja, jetzt senden</button>
+            <AsyncButton className="btn primary" action={action} onClick={send} pendingLabel="Wird gesendet …" successLabel="Gesendet">Ja, jetzt senden</AsyncButton>
           </div>
         </div>
       ) : (
         <div className="row end">
           <button className="btn ghost" onClick={() => void copy()}>Text kopieren</button>
           {options.can_save_draft && !sent && (
-            <button className="btn ghost" onClick={() => void saveDraft()} disabled={action.busy || !draft.body.trim()}>
+            <AsyncButton className="btn ghost" action={action} onClick={saveDraft} disabled={!draft.body.trim()}
+                         pendingLabel="Wird abgelegt …" successLabel="Abgelegt">
               Als Entwurf ins Postfach legen
-            </button>
+            </AsyncButton>
           )}
           {options.can_send && !sent && (
             <button className="btn" onClick={() => { setDone(null); setConfirming(true); }}

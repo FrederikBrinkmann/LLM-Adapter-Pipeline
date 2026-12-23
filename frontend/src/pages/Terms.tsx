@@ -2,12 +2,14 @@ import { useState } from "react";
 import { appUrl } from "../api";
 import { useAuth } from "../auth";
 import { LegalFooter, ProtoHint } from "../components/Legal";
+import { AsyncButton } from "../components/motion";
 import { Alert, useAction } from "../components/ui";
 
 /** Einmalige Zustimmung zu den Nutzungsbedingungen von Inbound Lab (je Version). */
 export default function Terms() {
   const { me, acceptTerms, logout } = useAuth();
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
   const [read, setRead] = useState(false);
   if (!me) return null;
   const again = !!me.terms.accepted_version;
@@ -34,9 +36,10 @@ export default function Terms() {
         <Alert>{error}</Alert>
         <div className="row between">
           <button className="btn ghost" onClick={() => void logout()}>Abmelden</button>
-          <button className="btn" disabled={!read || busy} onClick={() => void run(acceptTerms)}>
-            {busy ? "Speichere …" : "Akzeptieren"}
-          </button>
+          <AsyncButton className="btn" action={action} disabled={!read} onClick={() => run(acceptTerms)}
+                       pendingLabel="Wird gespeichert …" successLabel="Akzeptiert">
+            Akzeptieren
+          </AsyncButton>
         </div>
         <p className="faint small">
           Du willst nicht zustimmen? Dann kannst du dich abmelden oder dein <a href={appUrl("konto")}>Konto löschen</a>.

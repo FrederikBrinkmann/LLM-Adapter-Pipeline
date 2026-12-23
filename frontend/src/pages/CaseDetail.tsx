@@ -6,6 +6,7 @@ import { Flow, fieldDefs } from "../components/Flow";
 import ReplyDialog from "../components/ReplyDialog";
 import { AiDraftBadge, InjectionWarning, OutgoingError, RiskNotice, SanitizeNote, SpamNotice, TrustBadge, TrustPanel } from "../components/Security";
 import { useOptionalAuth } from "../auth";
+import { AsyncButton, SkeletonDetail, useDelayedFlag } from "../components/motion";
 import { Alert, Json, Loading, Modal, PageHead, StatusBadge, useAction, useConfirm, useLoad } from "../components/ui";
 
 interface Draft { subject: string; body: string; recipient_email: string | null; generated_by: string }
@@ -34,6 +35,8 @@ export default function CaseDetail() {
   const [verificationNote, setVerificationNote] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [draftEdited, setDraftEdited] = useState(false);
+  const [reclassifyRunning, setReclassifyRunning] = useState(false);
+  const reclassifying = useDelayedFlag(reclassifyRunning, { delay: 0 });
 
   useEffect(() => {
     setEdits({}); setDraft(null); setReply(null); setRejecting(null);
@@ -47,7 +50,7 @@ export default function CaseDetail() {
   }, [live, reload]);
 
   const crumb = <><Link to="/inbox">Posteingang</Link><span>/</span><span>Vorgang {id}</span></>;
-  if (!job) return <><PageHead crumb={crumb} title={`Vorgang ${id}`} />{error ? <Alert>{error}</Alert> : <Loading />}</>;
+  if (!job) return <><PageHead crumb={crumb} title={`Vorgang ${id}`} />{error ? <Alert>{error}</Alert> : <Loading what="Vorgang" skeleton={<SkeletonDetail />} />}</>;
 
   const config = useCase?.config;
   const result = job.result;
@@ -100,7 +103,9 @@ export default function CaseDetail() {
       message: "Mit der neuen Kategorie wird die Mail neu ausgelesen. Deine Korrekturen gehen verloren.",
       confirmLabel: "Neu einordnen",
     }))) return;
+    setReclassifyRunning(true);
     const next = await action.run(() => post<JobDetail>(`/review/${job.id}/reclassify`, { category: key }));
+    setReclassifyRunning(false);
     if (next) { setJob(next); setEdits({}); }
   };
   const makeDraft = async () => {
@@ -140,14 +145,14 @@ export default function CaseDetail() {
       <PageHead crumb={crumb} title={job.subject || `Vorgang ${job.id}`} sub={useCase ? `${useCase.name}, eingegangen ${formatDate(job.created_at)}` : undefined}>
         <StatusBadge status={job.status} />
         <TrustBadge trust={job.sender_trust} />
-        {["failed", "rejected"].includes(job.status) && <button className="btn ghost" disabled={action.busy} onClick={() => void retry(`/jobs/${job.id}/retry`)}>Neu verarbeiten</button>}
-        {isAdmin && <button className="btn ghost danger" disabled={action.busy} onClick={() => void removeJob()}>Vorgang löschen</button>}
+        {["failed", "rejected"].includes(job.status) && <AsyncButton className="btn ghost" action={action} onClick={() => retry(`/jobs/${job.id}/retry`)} pendingLabel="Wird neu verarbeitet …" successLabel="Neu eingereiht">Neu verarbeiten</AsyncButton>}
+        {isAdmin && <AsyncButton className="btn ghost danger" action={action} onClick={removeJob} pendingLabel="Wird gelöscht …" successLabel="Gelöscht">Vorgang löschen</AsyncButton>}
       </PageHead>
       <div className="stack">
         <Alert>{action.error}</Alert>
         <Alert>{job.error_message}</Alert>
         <InjectionWarning job={job} />
-        <SpamNotice job={job} busy={action.busy} onRelease={() => void releaseSpam()} />
+        <SpamNotice job={job} action={action} onRelease={releaseSpam} />
         <RiskNotice security={job.security} fourEyes={config?.four_eyes !== false} />
         {pending && <Alert kind="info">{pending}</Alert>}
         {result?.trimmed && (result.trimmed.quoted_chars || result.trimmed.signature_chars) ? (
@@ -170,18 +175,22 @@ export default function CaseDetail() {
           placeholder={live ? <Loading label="Wird ausgewertet …" /> : <p className="muted">Für diesen Vorgang gibt es kein Ergebnis.</p>}
           fieldsHead={open && config ? (
             <label className="field" style={{ marginBottom: 10 }}>Kategorie
-              <select value={job.category ?? ""} disabled={action.busy} onChange={(e) => void reclassify(e.target.value)}>
-                {config.categories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-              </select>
+              <span className="row" style={{ flexWrap: "nowrap" }}>
+                <select value={job.category ?? ""} disabled={action.busy} aria-busy={reclassifying || undefined} onChange={(e) => void reclassify(e.target.value)}>
+                  {config.categories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                </select>
+                {reclassifying && <span className="row small muted" style={{ flexWrap: "nowrap" }}><span className="spinner small" aria-hidden="true" />Wird neu eingeordnet …</span>}
+              </span>
+              <span className="sr-only" role="status">{reclassifying ? "Wird neu eingeordnet" : ""}</span>
             </label>
           ) : undefined}
           mailFoot={(open || replyOptions?.can_draft) && (
             <div className="row">
-              {open && <button className="btn ghost small" onClick={() => void makeDraft()} disabled={action.busy}>Nachfrage an Absender entwerfen</button>}
-              {replyOptions?.can_draft && <button className="btn ghost small" onClick={() => void makeReply()} disabled={action.busy}>Antwort entwerfen</button>}
+              {open && <AsyncButton className="btn ghost small" action={action} onClick={makeDraft} pendingLabel="Entwurf wird erzeugt …" successLabel="Entwurf da">Nachfrage an Absender entwerfen</AsyncButton>}
+              {replyOptions?.can_draft && <AsyncButton className="btn ghost small" action={action} onClick={makeReply} pendingLabel="Entwurf wird erzeugt …" successLabel="Entwurf da">Antwort entwerfen</AsyncButton>}
             </div>
           )}
-          fieldsFoot={open && dirty && <div className="row between"><button className="linkbtn" onClick={() => setEdits({})}>Korrekturen verwerfen</button><button className="btn ghost small" onClick={() => void save()} disabled={action.busy}>Übernehmen und Datensatz aktualisieren</button></div>}
+          fieldsFoot={open && dirty && <div className="row between"><button className="linkbtn" onClick={() => setEdits({})}>Korrekturen verwerfen</button><AsyncButton className="btn ghost small" action={action} onClick={save} pendingLabel="Wird übernommen …" successLabel="Übernommen">Übernehmen und Datensatz aktualisieren</AsyncButton></div>}
           targetFoot={open && (
             <div className="stack tight">
               {bank && (
@@ -205,9 +214,10 @@ export default function CaseDetail() {
               )}
               <div className="row between">
                 <button className="btn danger" onClick={() => setRejecting("")} disabled={action.busy}>Ablehnen</button>
-                <button className="btn primary" onClick={() => void approve()} disabled={action.busy || !bankReady || approvedByMe}>
-                  {action.busy ? "Einen Moment …" : dirty ? "Speichern und freigeben" : fourEyes && approvals.length === 0 ? "Erste Freigabe" : "Freigeben"}
-                </button>
+                <AsyncButton className="btn primary" action={action} onClick={approve} disabled={!bankReady || approvedByMe}
+                             pendingLabel="Wird freigegeben …" successLabel="Freigegeben">
+                  {dirty ? "Speichern und freigeben" : fourEyes && approvals.length === 0 ? "Erste Freigabe" : "Freigeben"}
+                </AsyncButton>
               </div>
             </div>
           )}
@@ -222,7 +232,7 @@ export default function CaseDetail() {
               <div key={d.id} className="stack tight section">
                 <div className="row between">
                   <div className="row"><b>{connectorName(d.connector_id)}</b><StatusBadge status={d.status} /></div>
-                  {d.status === "failed" && <button className="btn small" disabled={action.busy} onClick={() => void retry(`/deliveries/${d.id}/retry`)}>Erneut zustellen</button>}
+                  {d.status === "failed" && <AsyncButton className="btn small" action={action} onClick={() => retry(`/deliveries/${d.id}/retry`)} pendingLabel="Wird zugestellt …" successLabel="Neu eingereiht">Erneut zustellen</AsyncButton>}
                 </div>
                 <p className="small muted">
                   {[
@@ -260,7 +270,7 @@ export default function CaseDetail() {
           <p className="muted">Der Vorgang geht nicht ins Zielsystem. Du kannst ihn später neu verarbeiten.</p>
           <label className="field">Grund (optional)<input autoFocus value={rejecting} onChange={(e) => setRejecting(e.target.value)} /></label>
           <Alert>{action.error}</Alert>
-          <div className="row end"><button className="btn danger" onClick={() => void reject()} disabled={action.busy}>Ablehnen</button></div>
+          <div className="row end"><AsyncButton className="btn danger" action={action} onClick={reject} pendingLabel="Wird abgelehnt …" successLabel="Abgelehnt">Ablehnen</AsyncButton></div>
         </Modal>
       )}
       {reply && replyOptions && (
@@ -273,9 +283,10 @@ export default function CaseDetail() {
           <label className="field">Betreff<input value={draft.subject} maxLength={200} onChange={(e) => { setDraftEdited(true); setDraft({ ...draft, subject: e.target.value }); }} /></label>
           <label className="field">Text<textarea rows={12} value={draft.body} maxLength={20000} onChange={(e) => { setDraftEdited(true); setDraft({ ...draft, body: e.target.value }); }} /></label>
           <OutgoingError failure={action.failure} error={action.error} />
-          {sent ? <Alert kind="ok">Gesendet.</Alert> : <div className="row end"><button className="btn" onClick={() => void sendDraft()} disabled={action.busy || !draft.recipient_email}>Senden</button></div>}
+          {sent ? <Alert kind="ok">Gesendet.</Alert> : <div className="row end"><AsyncButton className="btn" action={action} onClick={sendDraft} disabled={!draft.recipient_email} pendingLabel="Wird gesendet …" successLabel="Gesendet">Senden</AsyncButton></div>}
         </Modal>
       )}
     </>
   );
 }
+

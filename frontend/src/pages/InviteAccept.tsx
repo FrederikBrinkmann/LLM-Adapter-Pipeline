@@ -4,6 +4,7 @@ import { ApiError, formatDate, post, ROLE_LABEL, type Role } from "../api";
 import { useAuth } from "../auth";
 import { clearInvite, pendingInvite } from "../invite";
 import { LegalFooter } from "../components/Legal";
+import { AsyncButton } from "../components/motion";
 import { Alert, Loading, useAction } from "../components/ui";
 
 interface InviteInfo {
@@ -43,7 +44,8 @@ export default function InviteAccept({ legacy = false }: { legacy?: boolean }) {
   const navigate = useNavigate();
   const [info, setInfo] = useState<InviteInfo | null>(null);
   const [problem, setProblem] = useState<string | null>(token ? null : INVALID_LINK);
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
 
   useEffect(() => {
     if (!token) return;
@@ -54,7 +56,7 @@ export default function InviteAccept({ legacy = false }: { legacy?: boolean }) {
   }, [token]);
 
   const accept = () =>
-    void run(async () => {
+    run(async () => {
       try {
         const result = await post<{ tenant: { slug: string } }>("/invites/accept", { token });
         clearInvite();
@@ -92,9 +94,10 @@ export default function InviteAccept({ legacy = false }: { legacy?: boolean }) {
               {info.email_matches && info.email_verified
                 ? <Link className="btn ghost" to="/" onClick={clearInvite}>Später</Link>
                 : <button className="btn ghost" onClick={() => void logout()}>Abmelden</button>}
-              <button className="btn" onClick={accept} disabled={busy || !info.email_matches || !info.email_verified}>
-                {busy ? "Nehme an …" : "Einladung annehmen"}
-              </button>
+              <AsyncButton className="btn" action={action} onClick={accept} disabled={!info.email_matches || !info.email_verified}
+                           pendingLabel="Wird angenommen …" successLabel="Angenommen">
+                Einladung annehmen
+              </AsyncButton>
             </div>
           </>
         )}

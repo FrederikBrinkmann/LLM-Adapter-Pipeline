@@ -108,7 +108,7 @@ export default function UseCaseEditor() {
   }, [current, dirty]);
 
   if (loadError) return <Alert>{loadError}</Alert>;
-  if (!uc || !config) return <Loading />;
+  if (!uc || !config) return <Loading what="Anwendungsfall" lines={8} />;
 
   const set = (patchCfg: Partial<UseCaseConfig>) => { setConfig({ ...config, ...patchCfg }); setSaved(null); };
   const cats = config.categories;

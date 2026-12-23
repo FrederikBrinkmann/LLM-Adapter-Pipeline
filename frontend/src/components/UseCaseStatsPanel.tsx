@@ -1,12 +1,13 @@
 // Auswertung eines Anwendungsfalls: Status, Automatisierung und wie oft Felder korrigiert wurden.
 import { Link } from "react-router-dom";
 import { STATUS_LABEL, formatPercent, get, type UseCaseConfig, type UseCaseStats } from "../api";
+import { SkeletonCards } from "./motion";
 import { Alert, Empty, Loading, useLoad } from "./ui";
 
 export function UseCaseStatsPanel({ useCaseId, config }: { useCaseId: number; config: UseCaseConfig }) {
   const { data: stats, error } = useLoad(() => get<UseCaseStats>(`/usecases/${useCaseId}/stats`), [useCaseId]);
   if (error) return <Alert>{error}</Alert>;
-  if (!stats) return <Loading />;
+  if (!stats) return <Loading what="Kennzahlen" skeleton={<SkeletonCards count={4} />} />;
   if (stats.total === 0) {
     return (
       <div className="card">

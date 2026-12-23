@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get, formatPercent, session, type ApiKey, type Mailbox, type UseCase, type UseCaseStats as Stats } from "../api";
 import { useAuth } from "../auth";
+import { Bone, LoadRegion, SkeletonTable } from "../components/motion";
 import { Alert, Empty, Loading, PageHead, useLoad } from "../components/ui";
 
 interface Step { title: string; text: string; done: boolean; to: string; action: string; alt?: { to: string; label: string } }
@@ -92,23 +93,32 @@ export default function Dashboard() {
       <PageHead title={tenant?.name ?? "Übersicht"} />
       <Alert>{overviewError ?? useCasesError}</Alert>
       {tenant && can("admin") && useCases && overview && <Onboarding tenantId={tenant.id} useCases={useCases} total={overview.total} />}
-      <div className="today">
-        <Link to="/inbox" className={`today-main ${review ? "todo" : ""}`}>
-          <b className="num">{review}</b>
-          <span>{review === 1 ? "Vorgang wartet auf deine Prüfung" : review ? "Vorgänge warten auf deine Prüfung" : "Nichts zu prüfen"}</span>
-        </Link>
-        <dl className="today-side">
-          <div><dt>In Arbeit</dt><dd className="num">{open}</dd></div>
-          <div><dt>Zugestellt</dt><dd className="num"><Link to="/inbox?view=all&status=delivered">{by.delivered ?? 0}</Link></dd></div>
-          <div><dt>Fehlgeschlagen</dt><dd className="num" style={{ color: failed ? "var(--err)" : undefined }}><Link to="/inbox?view=failed" style={{ color: "inherit" }}>{failed}</Link></dd></div>
-        </dl>
-      </div>
+      <LoadRegion data={overview} error={overviewError} label="Übersicht" skeleton={(
+        <div className="today">
+          <div className="today-main"><Bone w={70} h={60} r={8} /><Bone w="55%" h={18} /></div>
+          <div className="today-side stack tight">{[0, 1, 2].map((i) => <div key={i}><Bone w="40%" /><Bone w={28} /></div>)}</div>
+        </div>
+      )}>
+        {() => (
+          <div className="today">
+            <Link to="/inbox" className={`today-main ${review ? "todo" : ""}`}>
+              <b className="num">{review}</b>
+              <span>{review === 1 ? "Vorgang wartet auf deine Prüfung" : review ? "Vorgänge warten auf deine Prüfung" : "Nichts zu prüfen"}</span>
+            </Link>
+            <dl className="today-side">
+              <div><dt>In Arbeit</dt><dd className="num">{open}</dd></div>
+              <div><dt>Zugestellt</dt><dd className="num"><Link to="/inbox?view=all&status=delivered">{by.delivered ?? 0}</Link></dd></div>
+              <div><dt>Fehlgeschlagen</dt><dd className="num" style={{ color: failed ? "var(--err)" : undefined }}><Link to="/inbox?view=failed" style={{ color: "inherit" }}>{failed}</Link></dd></div>
+            </dl>
+          </div>
+        )}
+      </LoadRegion>
       <div className="row between" style={{ margin: "28px 0 12px" }}>
         <h2>So laufen die Anwendungsfälle</h2>
         {can("admin") && <Link className="btn ghost small" to="/usecases">Anwendungsfälle bearbeiten</Link>}
       </div>
       <div className="card flat overflow">
-        {!useCases ? !useCasesError && <div style={{ padding: 18 }}><Loading /></div> : useCases.length === 0 ? (
+        {!useCases ? !useCasesError && <Loading what="Anwendungsfälle" skeleton={<SkeletonTable rows={3} cols={5} />} /> : useCases.length === 0 ? (
           <Empty title="Noch kein Anwendungsfall" action={can("admin") && <Link className="btn" to="/usecases">Anwendungsfall anlegen</Link>}>
             {can("admin") ? "Lege fest, welche Mails eingehen und was daraus ausgelesen wird." : "Sobald ein Admin einen Anwendungsfall eingerichtet hat, siehst du hier, wie er läuft."}
           </Empty>

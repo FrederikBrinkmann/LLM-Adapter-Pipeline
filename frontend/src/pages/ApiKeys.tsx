@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { appUrl, del, formatDate, get, post, type ApiKey, type UseCase } from "../api";
 import { useAuth } from "../auth";
+import { SkeletonTable } from "../components/motion";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, CopyButton, Empty, Field, Loading, Modal, PageHead, useAction, useConfirm, useLoad, useToast } from "../components/ui";
 
 // POST /api-keys liefert den Klartext einmalig im Feld "key". Er lebt nur im Zustand des Dialogs
@@ -52,7 +54,7 @@ export default function ApiKeys() {
 
       <Alert>{error}</Alert>
       <Alert>{actionError}</Alert>
-      {loading && !keys && <Loading />}
+      {loading && !keys && <Loading what="API-Keys" skeleton={<SkeletonTable rows={3} cols={4} />} />}
 
       {keys && keys.length === 0 && (
         <div className="card">
@@ -102,7 +104,8 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
   const [nameError, setNameError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedKey | null>(null);
   const [saved, setSaved] = useState(false);
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
   const confirm = useConfirm();
   const { data: useCases } = useLoad(() => get<UseCase[]>("/usecases").catch(() => [] as UseCase[]), []);
 
@@ -111,24 +114,25 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
     const problem = validateKeyName(name);
     setNameError(problem);
     if (problem) return;
-    void run(async () => {
+    return run(async () => {
       const result = await post<CreatedKey>("/api-keys", { name: name.trim() });
       setCreated(result);
       onCreated();
     });
   };
+  const submitting = useAsyncSubmit(submit, action);
 
   if (!created) {
     return (
       <Modal title="Neuer API-Key" onClose={onClose} closeLabel="Abbrechen">
-        <form className="stack" noValidate onSubmit={submit}>
+        <form className="stack" noValidate onSubmit={submitting.onSubmit}>
           <Field label="Name" hint="Woran du den Key später erkennst, z. B. „Mailserver Kundenservice“." error={nameError}>
             <input value={name} onChange={(e) => { setName(e.target.value); setNameError(null); }} maxLength={NAME_MAX} autoFocus />
           </Field>
           <Alert>{error}</Alert>
           <div className="row end">
             <button type="button" className="btn ghost" onClick={onClose}>Abbrechen</button>
-            <button className="btn" type="submit" disabled={busy}>{busy ? "Erzeuge …" : "Key erzeugen"}</button>
+            <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird erzeugt …" successLabel="Erzeugt">Key erzeugen</AsyncButton>
           </div>
         </form>
       </Modal>

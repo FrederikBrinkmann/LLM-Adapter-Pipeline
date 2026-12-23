@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, del, formatDate, get, patch, post, type Health, type Limits, type ModelInfo, type Tenant } from "../api";
 import { useAuth } from "../auth";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, Empty, Field, Loading, PageHead, useAction, useConfirm, useLoad, useToast } from "../components/ui";
 
 const LIMIT_LABEL: Record<string, string> = {
@@ -40,10 +41,10 @@ function SenderCard({ tenant }: { tenant: Tenant }) {
   const toast = useToast();
   const [senderName, setSenderName] = useState(tenant.settings.sender_name ?? "");
   const [signature, setSignature] = useState(tenant.settings.signature ?? "");
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     const done = await run(async () => {
       await patch("/tenant/settings", { sender_name: senderName.trim(), signature });
       await reload();
@@ -51,9 +52,10 @@ function SenderCard({ tenant }: { tenant: Tenant }) {
     });
     if (done) toast("Absender gespeichert.");
   };
+  const submitting = useAsyncSubmit(submit, action);
 
   return (
-    <form className="card stack" aria-labelledby="sender-title" onSubmit={(e) => void submit(e)}>
+    <form className="card stack" aria-labelledby="sender-title" onSubmit={submitting.onSubmit}>
       <div>
         <h2 id="sender-title">Absender für Nachfragen</h2>
         <p className="muted small" style={{ marginTop: 4 }}>
@@ -68,7 +70,7 @@ function SenderCard({ tenant }: { tenant: Tenant }) {
       </Field>
       <Alert>{error}</Alert>
       <div className="row end">
-        <button className="btn" type="submit" disabled={busy}>{busy ? "Speichere …" : "Speichern"}</button>
+        <AsyncButton type="submit" control={submitting.control} action={action} pendingLabel="Wird gespeichert …" successLabel="Gespeichert">Speichern</AsyncButton>
       </div>
     </form>
   );
@@ -83,10 +85,10 @@ function SpamCard({ tenant }: { tenant: Tenant }) {
   const [threshold, setThreshold] = useState(String(current?.threshold ?? 70));
   const [suspect, setSuspect] = useState(String(current?.suspect_threshold ?? 40));
   const [allowlist, setAllowlist] = useState((tenant.settings.url_allowlist ?? []).join("\n"));
-  const { busy, error, setError, run } = useAction();
+  const action = useAction();
+  const { error, setError, run } = action;
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     const spam = Number(threshold);
     const maybe = Number(suspect);
     if (!Number.isInteger(spam) || !Number.isInteger(maybe) || spam < 10 || spam > 100 || maybe < 5 || maybe > 100) {
@@ -104,9 +106,10 @@ function SpamCard({ tenant }: { tenant: Tenant }) {
     });
     if (done) toast("Spamfilter gespeichert.");
   };
+  const submitting = useAsyncSubmit(submit, action);
 
   return (
-    <form className="card stack" aria-labelledby="spam-title" onSubmit={(e) => void submit(e)}>
+    <form className="card stack" aria-labelledby="spam-title" onSubmit={submitting.onSubmit}>
       <div>
         <h2 id="spam-title">Spamfilter und Links</h2>
         <p className="muted small" style={{ marginTop: 4 }}>
@@ -114,7 +117,7 @@ function SpamCard({ tenant }: { tenant: Tenant }) {
         </p>
       </div>
       <label className="check">
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+        <input type="checkbox" className="switch" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         Spamfilter aktiv
       </label>
       <div className="grid2">
@@ -130,7 +133,7 @@ function SpamCard({ tenant }: { tenant: Tenant }) {
       </Field>
       <Alert>{error}</Alert>
       <div className="row end">
-        <button className="btn" type="submit" disabled={busy}>{busy ? "Speichere …" : "Speichern"}</button>
+        <AsyncButton type="submit" control={submitting.control} action={action} pendingLabel="Wird gespeichert …" successLabel="Gespeichert">Speichern</AsyncButton>
       </div>
     </form>
   );
@@ -141,7 +144,8 @@ function ModelLocationCard({ tenant }: { tenant: Tenant }) {
   const { reload } = useAuth();
   const confirm = useConfirm();
   const toast = useToast();
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { busy, error, run } = action;
   const { data: models } = useLoad(() => get<ModelInfo[]>("/models"), [tenant.id]);
   const optIns = tenant.settings.model_opt_ins ?? {};
   const secrecy = tenant.settings.professional_secrecy === true;
@@ -180,7 +184,7 @@ function ModelLocationCard({ tenant }: { tenant: Tenant }) {
         </p>
       </div>
       <label className="check">
-        <input type="checkbox" checked={secrecy} disabled={busy} onChange={(e) => void setFlag("professional_secrecy", e.target.checked)} />
+        <input type="checkbox" className="switch" checked={secrecy} disabled={busy} onChange={(e) => void setFlag("professional_secrecy", e.target.checked)} />
         <span>Berufsgeheimnisträger (§ 203 StGB) <span className="small muted">– nur lokale Modelle, keine Freigaben möglich</span></span>
       </label>
       {external.length > 0 && (
@@ -195,19 +199,19 @@ function ModelLocationCard({ tenant }: { tenant: Tenant }) {
                   {granted && <span className="badge ok">freigegeben {formatDate(granted.at)}</span>}
                 </span>
                 {granted
-                  ? <button className="btn ghost small" onClick={() => void withdraw(m)} disabled={busy}>Freigabe zurücknehmen</button>
-                  : <button className="btn small" onClick={() => void optIn(m)} disabled={busy || secrecy}>Freigeben …</button>}
+                  ? <AsyncButton className="btn ghost small" action={action} onClick={() => withdraw(m)} pendingLabel="Wird zurückgenommen …" successLabel="Zurückgenommen">Freigabe zurücknehmen</AsyncButton>
+                  : <AsyncButton className="btn small" action={action} onClick={() => optIn(m)} disabled={secrecy} pendingLabel="Wird freigegeben …" successLabel="Freigegeben">Freigeben …</AsyncButton>}
               </li>
             );
           })}
         </ul>
       )}
       <label className="check">
-        <input type="checkbox" checked={tenant.settings.ai_header !== false} disabled={busy} onChange={(e) => void setFlag("ai_header", e.target.checked)} />
+        <input type="checkbox" className="switch" checked={tenant.settings.ai_header !== false} disabled={busy} onChange={(e) => void setFlag("ai_header", e.target.checked)} />
         <span>KI-Entwürfe beim Versand maschinenlesbar kennzeichnen <span className="small muted">(Header, empfohlen)</span></span>
       </label>
       <label className="check">
-        <input type="checkbox" checked={tenant.settings.ai_footer === true} disabled={busy} onChange={(e) => void setFlag("ai_footer", e.target.checked)} />
+        <input type="checkbox" className="switch" checked={tenant.settings.ai_footer === true} disabled={busy} onChange={(e) => void setFlag("ai_footer", e.target.checked)} />
         <span>Sichtbare Zeile „Mit KI-Unterstützung erstellt“ unter KI-Entwürfen</span>
       </label>
       <Alert>{error}</Alert>
@@ -219,11 +223,11 @@ function ModelLocationCard({ tenant }: { tenant: Tenant }) {
 function SenderDeletionCard() {
   const confirm = useConfirm();
   const toast = useToast();
-  const { busy, error, setError, run } = useAction();
+  const action = useAction();
+  const { error, setError, run } = action;
   const [sender, setSender] = useState("");
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     const value = sender.trim().toLowerCase();
     if (!/^(@?[a-z0-9.-]+\.[a-z]{2,}|[^@\s]+@[a-z0-9.-]+\.[a-z]{2,})$/.test(value)) {
       setError("Bitte eine E-Mail-Adresse oder Domain angeben, z. B. kim@example.org oder @example.org.");
@@ -241,9 +245,10 @@ function SenderDeletionCard() {
       window.dispatchEvent(new Event("jobs-changed"));
     }
   };
+  const submitting = useAsyncSubmit(submit, action);
 
   return (
-    <form className="card stack" aria-labelledby="rechte-title" onSubmit={(e) => void submit(e)}>
+    <form className="card stack" aria-labelledby="rechte-title" onSubmit={submitting.onSubmit}>
       <div>
         <h2 id="rechte-title">Daten eines Absenders löschen</h2>
         <p className="muted small" style={{ marginTop: 4 }}>Für Löschanfragen nach Art. 17 DSGVO: entfernt alle Vorgänge einer Adresse oder Domain aus diesem Mandanten.</p>
@@ -252,7 +257,7 @@ function SenderDeletionCard() {
         <input value={sender} placeholder="kim@example.org oder @example.org" onChange={(e) => setSender(e.target.value)} />
       </Field>
       <Alert>{error}</Alert>
-      <div className="row end"><button className="btn danger" type="submit" disabled={busy || !sender.trim()}>Löschen …</button></div>
+      <div className="row end"><AsyncButton className="btn danger" type="submit" control={submitting.control} action={action} disabled={!sender.trim()} pendingLabel="Wird gelöscht …" successLabel="Gelöscht">Löschen …</AsyncButton></div>
     </form>
   );
 }
@@ -267,7 +272,7 @@ function LimitsCard() {
         <p className="muted small" style={{ marginTop: 4 }}>Mehr Platz? Sprich uns an, die Grenzen lassen sich je Mandant anheben.</p>
       </div>
       <Alert>{error}</Alert>
-      {!data ? !error && <Loading /> : (
+      {!data ? !error && <Loading what="Einstellungen" lines={4} /> : (
         <ul className="limits">
           {Object.entries(data).map(([name, { used, limit }]) => {
             const full = used >= limit;
@@ -314,7 +319,7 @@ function SystemCard() {
     <section className="card stack" aria-labelledby="system-title">
       <h2 id="system-title">System</h2>
       <Alert>{error}</Alert>
-      {!data ? !error && <Loading /> : (
+      {!data ? !error && <Loading what="Einstellungen" lines={4} /> : (
         <>
           <dl className="kv" style={{ margin: 0 }}>
             <dt>Status</dt>
@@ -346,7 +351,8 @@ function SystemCard() {
 function DemoDataCard({ tenant }: { tenant: Tenant }) {
   const confirm = useConfirm();
   const toast = useToast();
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
   const clear = async () => {
     const ok = await confirm({
       title: "Demo-Zielsystem leeren?",
@@ -364,7 +370,7 @@ function DemoDataCard({ tenant }: { tenant: Tenant }) {
       <p className="muted small">Für einen frischen Start einer Vorführung: entfernt die Datensätze, die Inbound Lab ins eingebaute Demo-System geschrieben hat.</p>
       <Alert>{error}</Alert>
       <div className="row end">
-        <button className="btn danger" disabled={busy} onClick={() => void clear()}>Datensätze löschen</button>
+        <AsyncButton className="btn danger" action={action} onClick={clear} pendingLabel="Wird gelöscht …" successLabel="Geleert">Datensätze löschen</AsyncButton>
       </div>
     </section>
   );

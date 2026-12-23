@@ -5,7 +5,24 @@ import {
   ApiError, BANK_RISKS, FLAG_LABEL, INJECTION_LABEL, RISK_LABEL, SECOND_CHANNEL_HINT, type JobDetail, type JobSecurity, type JobSummary, type TrustBadge as Badge,
   type TrustReport,
 } from "../api";
+import { AsyncButton, InfoTip, type ActionTracker } from "./motion";
 import { Alert } from "./ui";
+
+/** Kurze Erklärungen der Fachbegriffe für „Was heißt das?“. */
+export const GLOSSARY: Record<string, string> = {
+  DKIM: "Digitale Unterschrift des absendenden Mailservers über Kopf und Text. „Passend“ heißt: Sie gehört zur Domain im sichtbaren Absender. Fehlt sie, ist die Mail nicht automatisch gefälscht.",
+  SPF: "Liste der Server, die für eine Domain Mails verschicken dürfen. Prüft den Weg der Mail, nicht den sichtbaren Absender.",
+  DMARC: "Regel der Absender-Domain, was gelten soll, wenn DKIM und SPF nicht zum sichtbaren Absender passen: none (nur beobachten), quarantine (verdächtig) oder reject (abweisen).",
+  TLS: "Verschlüsselung auf dem Weg zwischen den Mailservern. Ohne TLS konnte die Mail unterwegs mitgelesen oder verändert werden. TLS 1.3 ist empfohlen, 1.2 nach BSI noch zulässig.",
+  "S/MIME": "Persönliche Signatur mit Zertifikat einer Zertifizierungsstelle. Gültig mit vertrauenswürdiger Kette heißt: Der Inhalt ist unverändert und die Absenderadresse bestätigt.",
+  BIMI: "Markenlogo im Postfach, nur bei strenger DMARC-Regel möglich. Mit Zertifikat (VMC) ein Hinweis auf eine geprüfte Marke, sonst nur ein Bild.",
+  "Authentication-Results": "Prüfergebnisse, die der eigene Mailserver beim Empfang in die Mail schreibt. Sie zählen nur, wenn seine Kennung (authserv-id) beim Postfach eingetragen ist; sonst könnte der Absender sie fälschen.",
+};
+
+/** Begriff mit „Was heißt das?“ daneben. */
+export function Term({ name, label }: { name: keyof typeof GLOSSARY | string; label?: string }) {
+  return <>{label ?? name}{GLOSSARY[name] && <InfoTip term={name}>{GLOSSARY[name]}</InfoTip>}</>;
+}
 
 const TRUST_KIND: Record<string, string> = { trusted: "ok", normal: "", caution: "warn", suspicious: "err" };
 
@@ -37,7 +54,7 @@ export function InjectionWarning({ job }: { job: JobSummary & { security?: JobSe
 }
 
 /** Hinweis für Vorgänge im Spam mit Gründen und der Freigabe "Kein Spam". */
-export function SpamNotice({ job, onRelease, busy }: { job: JobDetail; onRelease: () => void; busy?: boolean }) {
+export function SpamNotice({ job, onRelease, action }: { job: JobDetail; onRelease: () => Promise<unknown> | unknown; action?: ActionTracker }) {
   if (job.status !== "spam") return null;
   const signals = job.security?.spam?.signals ?? [];
   return (
@@ -46,7 +63,7 @@ export function SpamNotice({ job, onRelease, busy }: { job: JobDetail; onRelease
       <div className="small">Das Sprachmodell hat diese Mail nicht gesehen, nichts wurde zugestellt oder beantwortet.
         Im Postfach selbst wurde nichts verschoben oder gelöscht.</div>
       {signals.length > 0 && <ul className="small" aria-label="Spam-Gründe">{signals.map((s) => <li key={s.code}>{s.text}</li>)}</ul>}
-      <div className="row end"><button className="btn small" disabled={busy} onClick={onRelease}>Kein Spam: normal verarbeiten</button></div>
+      <div className="row end"><AsyncButton className="btn small" action={action} onClick={onRelease} pendingLabel="Wird freigegeben …" successLabel="In Bearbeitung">Kein Spam: normal verarbeiten</AsyncButton></div>
     </Alert>
   );
 }
@@ -65,7 +82,7 @@ export function RiskNotice({ security, fourEyes = true }: { security?: JobSecuri
   );
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return <><dt>{label}</dt><dd>{children ?? "–"}</dd></>;
 }
 
@@ -97,19 +114,19 @@ export function TrustPanel({ trust }: { trust: TrustReport | undefined }) {
       {plus.length > 0 && <div><b className="small">Spricht dafür</b><ul className="small">{plus.map((r) => <li key={r.code}>{r.text}</li>)}</ul></div>}
       <dl className="kv small">
         <Row label="Domain">{trust.from_domain}</Row>
-        <Row label="DKIM">{dkim.length ? dkim.map((s) => `${s.result ?? "?"} (d=${s.domain ?? "?"}${s.aligned ? ", passend" : ""})`).join("; ") : "keine Signatur"}</Row>
-        <Row label="SPF">{text(c.spf?.result)}{c.spf?.source ? " (vom Mailserver gemeldet)" : " (beim nachträglichen Lesen nicht verlässlich prüfbar)"}</Row>
-        <Row label="DMARC">{text(c.dmarc?.result)}{c.dmarc?.policy ? `, Richtlinie ${c.dmarc.policy}` : ""}</Row>
-        <Row label="Mailserver meldet">{c.reported
+        <Row label={<Term name="DKIM" />}>{dkim.length ? dkim.map((s) => `${s.result ?? "?"} (d=${s.domain ?? "?"}${s.aligned ? ", passend" : ""})`).join("; ") : "keine Signatur"}</Row>
+        <Row label={<Term name="SPF" />}>{text(c.spf?.result)}{c.spf?.source ? " (vom Mailserver gemeldet)" : " (beim nachträglichen Lesen nicht verlässlich prüfbar)"}</Row>
+        <Row label={<Term name="DMARC" />}>{text(c.dmarc?.result)}{c.dmarc?.policy ? `, Richtlinie ${c.dmarc.policy}` : ""}</Row>
+        <Row label={<Term name="Authentication-Results" label="Mailserver meldet" />}>{c.reported
           ? Object.entries(c.reported).map(([k, v]) => `${k}=${v}`).join(", ")
           : c.reported_untrusted?.length
             ? `nicht gewertet (Kennung ${c.reported_untrusted.join(", ")} nicht als vertrauenswürdig eingetragen)`
             : "–"}</Row>
-        <Row label="BIMI">{text(c.posture?.bimi)}</Row>
+        <Row label={<Term name="BIMI" />}>{text(c.posture?.bimi)}</Row>
         <Row label="MTA-STS / TLS-RPT">{text(c.posture?.mta_sts)} / {text(c.posture?.tls_rpt)}</Row>
         <Row label="DNSSEC">{text(c.posture?.dnssec)}</Row>
-        <Row label="S/MIME">{c.smime?.signed ? `${c.smime.kind === "pgp" ? "PGP-signiert (nicht geprüft)" : c.smime.valid ? "gültig" : "ungültig"}${c.smime.chain_trusted ? ", Kette vertrauenswürdig" : ""}${c.smime.signer_org ? `, ${c.smime.signer_org}` : ""}` : "nicht signiert"}</Row>
-        <Row label="Transport">{c.tls?.weakest ? (c.tls.weakest === "none" ? "unverschlüsselt" : c.tls.weakest) : "unbekannt"}</Row>
+        <Row label={<Term name="S/MIME" />}>{c.smime?.signed ? `${c.smime.kind === "pgp" ? "PGP-signiert (nicht geprüft)" : c.smime.valid ? "gültig" : "ungültig"}${c.smime.chain_trusted ? ", Kette vertrauenswürdig" : ""}${c.smime.signer_org ? `, ${c.smime.signer_org}` : ""}` : "nicht signiert"}</Row>
+        <Row label={<Term name="TLS" label="Transport (TLS)" />}>{c.tls?.weakest ? (c.tls.weakest === "none" ? "unverschlüsselt" : c.tls.weakest) : "unbekannt"}</Row>
       </dl>
     </details>
   );

@@ -1,12 +1,13 @@
 // Kleine, wiederverwendbare UI-Bausteine ohne externe Bibliothek.
 import React, {
-  Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useRef, useState,
+  Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
   type ReactElement, type ReactNode,
 } from "react";
 import {
   PRIORITY_LABEL, REASON_LABEL, STATUS_LABEL, formatPercent,
   type DeliveryStatus, type JobStatus, type Priority,
 } from "../api";
+import { MENU_EXIT_MS, SkeletonLines, dialogOrigin, prefersReducedMotion, useDelayedFlag, useDialogOrigin, type Box } from "./motion";
 
 /** Lädt Daten beim ersten Rendern und bei geänderten deps; reload() lädt erneut. */
 export function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
@@ -30,27 +31,36 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[] = []) {
   return { data, error, loading, reload, setData };
 }
 
-/** Führt eine Aktion aus und merkt sich Fehler und Ladezustand. */
+/**
+ * Führt eine Aktion aus und merkt sich Fehler und Ladezustand. Zählt Läufe und Fehler, damit
+ * AsyncButton erkennt, ob ein Klick etwas ausgelöst hat und ob es geklappt hat.
+ */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Der Fehler selbst (z. B. ApiError mit Code), für ausführlichere Erklärungen */
   const [failure, setFailure] = useState<unknown>(null);
+  const counts = useRef({ runs: 0, failures: 0, error: null as string | null });
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    counts.current.runs += 1;
     setBusy(true);
     setError(null);
     setFailure(null);
     try {
       return await fn();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const text = e instanceof Error ? e.message : String(e);
+      counts.current.failures += 1;
+      counts.current.error = text;
+      setError(text);
       setFailure(e);
       return undefined;
     } finally {
       setBusy(false);
     }
   }, []);
-  return { busy, error, setError, failure, run };
+  const stats = useCallback(() => ({ ...counts.current }), []);
+  return { busy, error, setError, failure, run, stats };
 }
 
 const APP_TITLE = "Inbound Lab";
@@ -82,8 +92,20 @@ export function Alert({ children, kind }: { children: ReactNode; kind?: "ok" | "
   return <div className={`alert ${kind ?? ""}`} role={kind ? "status" : "alert"}>{children}</div>;
 }
 
-export function Loading({ label = "Lädt …" }: { label?: string }) {
-  return <div className="row muted" role="status"><span className="spinner" aria-hidden="true" /> {label}</div>;
+/**
+ * Ohne label: Daten werden geladen. Nach kurzer Verzögerung erscheint ein Platzhalter in der Form
+ * des Inhalts (skeleton, sonst Zeilen), der Bereich ist aria-busy. Mit label: ein laufender
+ * Vorgang („Wird ausgewertet …“) mit Spinner.
+ */
+export function Loading({ label, lines = 3, skeleton, what = "Inhalt" }: { label?: string; lines?: number; skeleton?: ReactNode; what?: string }) {
+  const show = useDelayedFlag(!label);
+  if (label) return <div className="row muted" role="status"><span className="spinner" aria-hidden="true" /> {label}</div>;
+  return (
+    <div className="load-region" aria-busy="true">
+      <span className="sr-only" role="status">{what} wird geladen</span>
+      {show && <div className="load-skeleton" aria-hidden="true">{skeleton ?? <SkeletonLines lines={lines} />}</div>}
+    </div>
+  );
 }
 
 export function Empty({ children, title, action }: { children?: ReactNode; title?: ReactNode; action?: ReactNode }) {
@@ -136,13 +158,15 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * Dialog mit Fokusführung: Fokus geht beim Öffnen hinein, bleibt beim Tabben im Dialog und kehrt
  * beim Schließen zum auslösenden Element zurück. Escape und Klick auf den Hintergrund schließen.
  */
-export function Modal({ title, onClose, children, wide, closeLabel = "Schließen", hideClose }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; closeLabel?: string; hideClose?: boolean }) {
+export function Modal({ title, onClose, children, wide, closeLabel = "Schließen", hideClose, closing }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; closeLabel?: string; hideClose?: boolean; closing?: boolean }) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
   // Vor dem ersten Rendern merken (autoFocus verschiebt den Fokus schon beim Einhängen)
   const previous = useRef(document.activeElement as HTMLElement | null);
+  // Wächst aus dem Auslöser heraus und schrumpft beim Schließen dorthin zurück
+  useDialogOrigin(ref, previous.current);
 
   useEffect(() => {
     const token = {};
@@ -172,8 +196,8 @@ export function Modal({ title, onClose, children, wide, closeLabel = "Schließen
   }, []);
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className={`dialog ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+    <div className={`overlay ${closing ? "out" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={ref} className={`dialog ${wide ? "wide" : ""} ${closing ? "out" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="row between"><h2 id={titleId}>{title}</h2>{!hideClose && <button type="button" className="btn ghost small" onClick={onClose}>{closeLabel}</button>}</div>
         <div className="dialog-body stack">{children}</div>
       </div>
@@ -196,18 +220,26 @@ type ConfirmFn = (options: ConfirmOptions) => Promise<boolean>;
 const ConfirmContext = createContext<ConfirmFn | null>(null);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<(ConfirmOptions & { resolve: (ok: boolean) => void }) | null>(null);
+  const [state, setState] = useState<(ConfirmOptions & { resolve: (ok: boolean) => void; closing?: boolean }) | null>(null);
   const confirm = useCallback<ConfirmFn>((options) => new Promise((resolve) => setState({ ...options, resolve })), []);
-  const finish = (ok: boolean) => { state?.resolve(ok); setState(null); };
+  const finish = (ok: boolean) => {
+    if (!state || state.closing) return;
+    // Antwort sofort, der Dialog schrumpft danach kurz zum Auslöser zurück
+    state.resolve(ok);
+    if (prefersReducedMotion()) { setState(null); return; }
+    const current = state;
+    setState({ ...current, closing: true });
+    window.setTimeout(() => setState((s) => (s === current || s?.resolve === current.resolve ? null : s)), MENU_EXIT_MS);
+  };
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      {state && <ConfirmDialog options={state} onDone={finish} />}
+      {state && <ConfirmDialog options={state} onDone={finish} closing={state.closing} />}
     </ConfirmContext.Provider>
   );
 }
 
-function ConfirmDialog({ options, onDone }: { options: ConfirmOptions; onDone: (ok: boolean) => void }) {
+function ConfirmDialog({ options, onDone, closing }: { options: ConfirmOptions; onDone: (ok: boolean) => void; closing?: boolean }) {
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
@@ -219,7 +251,7 @@ function ConfirmDialog({ options, onDone }: { options: ConfirmOptions; onDone: (
     onDone(true);
   };
   return (
-    <Modal title={options.title} onClose={() => onDone(false)} hideClose>
+    <Modal title={options.title} onClose={() => onDone(false)} hideClose closing={closing}>
       <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {options.message && <div className="muted">{options.message}</div>}
         {options.requireText && (
@@ -244,7 +276,7 @@ export function useConfirm(): ConfirmFn {
 
 // ---------- Kurze Rückmeldungen ----------
 type ToastKind = "ok" | "info" | "err";
-interface ToastItem { id: number; text: string; kind: ToastKind }
+interface ToastItem { id: number; text: string; kind: ToastKind; from: Box | null; leaving?: boolean }
 type ToastFn = (text: string, kind?: ToastKind) => void;
 const ToastContext = createContext<ToastFn>(() => undefined);
 const TOAST_MS = 5000;
@@ -252,24 +284,44 @@ const TOAST_MS = 5000;
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const next = useRef(0);
-  const dismiss = useCallback((id: number) => setItems((all) => all.filter((t) => t.id !== id)), []);
+  const remove = useCallback((id: number) => setItems((all) => all.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback((id: number) => {
+    if (prefersReducedMotion()) { remove(id); return; }
+    setItems((all) => all.map((t) => (t.id === id ? { ...t, leaving: true } : t)));
+    window.setTimeout(() => remove(id), MENU_EXIT_MS);
+  }, [remove]);
   const toast = useCallback<ToastFn>((text, kind = "ok") => {
     const id = ++next.current;
-    setItems((all) => [...all.slice(-2), { id, text, kind }]);
+    // Auslöser merken: die Meldung kommt aus seiner Richtung
+    const active = document.activeElement;
+    const r = active && active !== document.body ? active.getBoundingClientRect() : null;
+    const from = r ? { top: r.top, left: r.left, width: r.width, height: r.height } : null;
+    setItems((all) => [...all.slice(-2), { id, text, kind, from }]);
     window.setTimeout(() => dismiss(id), TOAST_MS);
   }, [dismiss]);
   return (
     <ToastContext.Provider value={toast}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
-        {items.map((t) => (
-          <div key={t.id} className={`toast ${t.kind}`}>
-            <span>{t.text}</span>
-            <button type="button" className="linkbtn" onClick={() => dismiss(t.id)} aria-label="Meldung schließen">×</button>
-          </div>
-        ))}
+        {items.map((t) => <Toast key={t.id} item={t} onDismiss={() => dismiss(t.id)} />)}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+function Toast({ item, onDismiss }: { item: ToastItem; onDismiss: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.transformOrigin = dialogOrigin(item.from, { top: r.top, left: r.left, width: r.width, height: r.height });
+  }, [item.from]);
+  return (
+    <div ref={ref} className={`toast ${item.kind} ${item.leaving ? "out" : ""}`}>
+      <span>{item.text}</span>
+      <button type="button" className="linkbtn" onClick={onDismiss} aria-label="Meldung schließen">×</button>
+    </div>
   );
 }
 
@@ -326,7 +378,12 @@ export function LoadMore({ shown, hasMore, busy, onMore }: { shown: number; hasM
   return (
     <div className="row between load-more">
       <span className="small muted">{shown === 1 ? "1 Eintrag" : `${shown} Einträge`} angezeigt</span>
-      {hasMore && <button type="button" className="btn ghost small" disabled={busy} onClick={onMore}>{busy ? "Lädt …" : "Weitere laden"}</button>}
+      {hasMore && (
+        <button type="button" className={`btn ghost small ${busy ? "is-pending" : ""}`} aria-busy={busy || undefined} aria-disabled={busy || undefined}
+                onClick={() => !busy && onMore()}>
+          {busy && <span className="spinner small" aria-hidden="true" />}Weitere laden
+        </button>
+      )}
     </div>
   );
 }

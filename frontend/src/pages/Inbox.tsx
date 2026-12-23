@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { REASON_LABEL, STATUS_LABEL, formatDate, formatPercent, get, post, type JobPage, type JobSummary, type UseCase } from "../api";
 import { useAuth } from "../auth";
+import { AsyncButton, SkeletonTable } from "../components/motion";
 import { TrustBadge } from "../components/Security";
 import { Alert, Empty, LoadMore, Loading, PageHead, PriorityBadge, StatusBadge, Tabs, useAction, useLoad, useToast } from "../components/ui";
 
@@ -134,7 +135,7 @@ export default function Inbox() {
       <Alert>{error}</Alert>
       <Alert>{retryAction.error}</Alert>
       <div className="card flat overflow">
-        {!jobs ? !error && <div style={{ padding: 18 }}><Loading /></div> : jobs.length === 0 ? (
+        {!jobs ? !error && <Loading what="Vorgänge" skeleton={<SkeletonTable rows={6} cols={6} />} /> : jobs.length === 0 ? (
           filtered ? <Empty title="Keine Treffer">Ändere den Filter oder die Suche.</Empty>
             : view === "review" ? <Empty title="Nichts zu prüfen" action={<Link className="btn ghost" to="/demo">Beispielmail einliefern</Link>}>Alles, was sicher erkannt wurde, ist schon im Zielsystem.</Empty>
             : view === "failed" ? <Empty title="Keine Fehler">Alle Vorgänge wurden verarbeitet.</Empty>
@@ -172,12 +173,12 @@ export default function Inbox() {
                   <td className="small num" style={{ whiteSpace: "nowrap" }}>{formatDate(job.created_at)}</td>
                   {view === "failed" && (
                     <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
-                      <button className="btn ghost small" disabled={retryAction.busy} aria-label={`Vorgang ${job.id} neu verarbeiten`} onClick={() => void retry(job)}>Neu verarbeiten</button>
+                      <AsyncButton className="btn ghost small" action={retryAction} aria-label={`Vorgang ${job.id} neu verarbeiten`} onClick={() => retry(job)} pendingLabel="Wird eingereiht …" successLabel="Eingereiht">Neu verarbeiten</AsyncButton>
                     </td>
                   )}
                   {view === "spam" && (
                     <td style={{ textAlign: "right" }} onClick={(e) => e.stopPropagation()}>
-                      <button className="btn ghost small" disabled={retryAction.busy} aria-label={`Vorgang ${job.id} ist kein Spam`} onClick={() => void release(job)}>Kein Spam</button>
+                      <AsyncButton className="btn ghost small" action={retryAction} aria-label={`Vorgang ${job.id} ist kein Spam`} onClick={() => release(job)} pendingLabel="Wird freigegeben …" successLabel="Freigegeben">Kein Spam</AsyncButton>
                     </td>
                   )}
                 </tr>

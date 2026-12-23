@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { del, formatDate, get, patch, post, ROLE_LABEL, type Invite, type Member, type Role } from "../api";
 import { useAuth } from "../auth";
+import { SkeletonTable } from "../components/motion";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, CopyButton, Empty, Field, Loading, Modal, PageHead, useAction, useConfirm, useLoad, useToast } from "../components/ui";
 import { checkEmail, checkPassword, errorsOf } from "../validation";
 
@@ -82,7 +84,7 @@ export default function Members() {
 
       {actionError && <Alert>{actionError}</Alert>}
       {members.error && <Alert>{members.error}</Alert>}
-      {members.loading && !members.data && <Loading />}
+      {members.loading && !members.data && <Loading what="Mitglieder" skeleton={<SkeletonTable rows={4} cols={4} />} />}
       {members.data && (
         <div className="card flat">
           <table>
@@ -169,22 +171,24 @@ function InviteModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("reviewer");
   const [emailError, setEmailError] = useState<string | null>(null);
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const problem = checkEmail(email);
     setEmailError(problem);
     if (problem) return;
-    void run(async () => {
+    return run(async () => {
       const invite = await post<Invite>("/invites", { email: email.trim(), role });
       await onCreated(invite);
     });
   };
 
+  const submitting = useAsyncSubmit(submit, action);
   return (
     <Modal title="Einladen" onClose={onClose}>
-      <form className="stack" noValidate onSubmit={submit}>
+      <form className="stack" noValidate onSubmit={submitting.onSubmit}>
         <Field label="E-Mail" hint="Muss zum RAUM5-Konto der Person passen." error={emailError}>
           <input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setEmailError(null); }} autoFocus />
         </Field>
@@ -198,7 +202,7 @@ function InviteModal({ onClose, onCreated }: { onClose: () => void; onCreated: (
         <Alert>{error}</Alert>
         <div className="row end">
           <button type="button" className="btn ghost" onClick={onClose}>Abbrechen</button>
-          <button className="btn" type="submit" disabled={busy}>{busy ? "Erzeuge …" : "Link erzeugen"}</button>
+          <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird erzeugt …" successLabel="Erzeugt">Link erzeugen</AsyncButton>
         </div>
       </form>
     </Modal>
@@ -226,7 +230,8 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("reviewer");
   const [password, setPassword] = useState("");
-  const { busy, error, setError, run } = useAction();
+  const action = useAction();
+  const { error, setError, run } = action;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -235,15 +240,16 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
       setError([problems.email, problems.password].filter(Boolean).join("\n"));
       return;
     }
-    void run(async () => {
+    return run(async () => {
       await post("/users", { email: email.trim(), name: name.trim(), role, password });
       await onCreated();
     });
   };
 
+  const submitting = useAsyncSubmit(submit, action);
   return (
     <Modal title="Benutzer mit Passwort" onClose={onClose}>
-      <form className="stack" noValidate onSubmit={submit}>
+      <form className="stack" noValidate onSubmit={submitting.onSubmit}>
         <Alert kind="info">Nur für die lokale Entwicklung. Im Betrieb melden sich alle über Keycloak an.</Alert>
         <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
         <label className="field">E-Mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
@@ -263,7 +269,7 @@ function CreateUserModal({ onClose, onCreated }: { onClose: () => void; onCreate
         <Alert>{error}</Alert>
         <div className="row end">
           <button type="button" className="btn ghost" onClick={onClose}>Abbrechen</button>
-          <button className="btn" type="submit" disabled={busy}>{busy ? "Speichere …" : "Anlegen"}</button>
+          <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird gespeichert …" successLabel="Gespeichert">Anlegen</AsyncButton>
         </div>
       </form>
     </Modal>

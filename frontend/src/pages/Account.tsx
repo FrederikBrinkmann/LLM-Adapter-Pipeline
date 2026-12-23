@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, formatDate, get, post, ROLE_LABEL, type AccountInfo } from "../api";
 import { useAuth } from "../auth";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, Loading, PageHead, useAction, useLoad } from "../components/ui";
 
 const MIN_PASSWORD = 10;
@@ -50,20 +51,22 @@ export default function Account({ standalone = false }: { standalone?: boolean }
 
 function DeleteCard({ info }: { info: AccountInfo }) {
   const [confirm, setConfirm] = useState("");
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
   const removed = info.tenants.filter((t) => t.deleted_with_account);
   const kept = info.tenants.filter((t) => !t.deleted_with_account);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void run(async () => {
+    return run(async () => {
       const result = await api<{ redirect: string }>("/account", { method: "DELETE", body: { confirm } });
       window.location.assign(result.redirect);
     });
   };
 
+  const submitting = useAsyncSubmit(submit, action);
   return (
-    <form className="card stack danger-zone" onSubmit={submit}>
+    <form className="card stack danger-zone" onSubmit={submitting.onSubmit}>
       <div>
         <h2>Konto und Daten löschen</h2>
         <p className="muted small" style={{ marginTop: 4 }}>
@@ -94,9 +97,9 @@ function DeleteCard({ info }: { info: AccountInfo }) {
       </label>
       <Alert>{error}</Alert>
       <div className="row end">
-        <button className="btn danger" type="submit" disabled={busy || confirm !== info.confirm_word}>
-          {busy ? "Lösche …" : "Konto und Daten löschen"}
-        </button>
+        <AsyncButton className="btn danger" type="submit" control={submitting.control} action={action} disabled={confirm !== info.confirm_word} pendingLabel="Wird gelöscht …" successLabel="Gelöscht">
+          Konto und Daten löschen
+        </AsyncButton>
       </div>
     </form>
   );
@@ -107,7 +110,8 @@ function PasswordCard() {
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
   const [done, setDone] = useState(false);
-  const { busy, error, setError, run } = useAction();
+  const action = useAction();
+  const { error, setError, run } = action;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -120,7 +124,7 @@ function PasswordCard() {
       setError("Die neuen Passwörter stimmen nicht überein.");
       return;
     }
-    void run(async () => {
+    return run(async () => {
       await post("/auth/password", { current_password: current, new_password: next });
       setCurrent("");
       setNext("");
@@ -129,8 +133,9 @@ function PasswordCard() {
     });
   };
 
+  const submitting = useAsyncSubmit(submit, action);
   return (
-    <form className="card stack" onSubmit={submit}>
+    <form className="card stack" onSubmit={submitting.onSubmit}>
       <div>
         <h2>Eigenes Passwort ändern</h2>
         <p className="muted small" style={{ marginTop: 4 }}>Mindestens {MIN_PASSWORD} Zeichen.</p>
@@ -150,7 +155,7 @@ function PasswordCard() {
       <Alert>{error}</Alert>
       {done && <Alert kind="ok">Passwort wurde geändert.</Alert>}
       <div className="row end">
-        <button className="btn" type="submit" disabled={busy}>{busy ? "Ändere …" : "Passwort ändern"}</button>
+        <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird geändert …" successLabel="Geändert">Passwort ändern</AsyncButton>
       </div>
     </form>
   );

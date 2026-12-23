@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { appUrl, get, post, type Connector, type DryRunResult, type JobDetail, type Sample, type UseCase } from "../api";
 import { fieldOrder } from "../components/FieldList";
 import { Flow, fieldDefs } from "../components/Flow";
+import { AsyncButton } from "../components/motion";
 import { Alert, Loading, useAction, useLoad } from "../components/ui";
 
 const STEP_MS = 420;
@@ -134,7 +135,7 @@ export default function Demo() {
                 ? <button className="btn ghost small" onClick={() => void play(index!)}>Noch einmal abspielen</button>
                 : <button className="btn ghost small" onClick={skip}>Überspringen</button>)}
               targetFoot={done && (
-                !job ? <button className="btn primary" onClick={() => void ingest()} disabled={send.busy}>{send.busy ? "Wird eingeliefert …" : "Ins System schicken"}</button> : (
+                !job ? <AsyncButton className="btn primary" action={send} onClick={ingest} pendingLabel="Wird eingeliefert …" successLabel="Eingeliefert">Ins System schicken</AsyncButton> : (
                   <div className="send-state" role="status">
                     {!FINAL.includes(job.status) && <Loading label={job.status === "delivering" || job.status === "ready" ? "Wird zugestellt …" : "Wird verarbeitet …"} />}
                     {job.status === "delivered" && <>

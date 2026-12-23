@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { del, formatDate, get, patch, post, type Tenant } from "../api";
 import { useAuth } from "../auth";
+import { SkeletonTable } from "../components/motion";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, Empty, Field, Loading, Modal, PageHead, useAction, useConfirm, useLoad, useToast } from "../components/ui";
 import { checkEmail, checkName, checkPassword, checkSlug, errorsOf } from "../validation";
 import { InviteLinkModal } from "./Members";
@@ -61,7 +63,7 @@ function TenantList() {
   };
 
   const switchTo = (t: Tenant) => {
-    void run(() => selectTenant(t.slug));
+    return run(() => selectTenant(t.slug));
   };
 
   return (
@@ -75,7 +77,7 @@ function TenantList() {
 
       {error && <Alert>{error}</Alert>}
       {actionError && <Alert>{actionError}</Alert>}
-      {loading && !tenants && <Loading />}
+      {loading && !tenants && <Loading what="Mandanten" skeleton={<SkeletonTable rows={4} cols={4} />} />}
 
       {tenants && tenants.length === 0 && <Empty>Noch keine Mandanten.</Empty>}
       {tenants && tenants.length > 0 && (
@@ -156,7 +158,8 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [errors, setErrors] = useState<Partial<Record<"name" | "slug" | "email" | "password", string>>>({});
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
 
   const changeName = (value: string) => {
     setName(value);
@@ -174,7 +177,7 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
     });
     setErrors(problems);
     if (Object.keys(problems).length) return;
-    void run(async () => {
+    return run(async () => {
       const created = await post<Tenant & { invite_link?: string }>("/tenants", {
         name: name.trim(),
         slug: slug.trim(),
@@ -185,9 +188,10 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
     });
   };
 
+  const submitting = useAsyncSubmit(submit, action);
   return (
     <Modal title="Neuer Mandant" onClose={onClose}>
-      <form className="stack" noValidate onSubmit={submit}>
+      <form className="stack" noValidate onSubmit={submitting.onSubmit}>
         <Field label="Name" error={errors.name}>
           <input value={name} onChange={(e) => changeName(e.target.value)} autoFocus />
         </Field>
@@ -227,7 +231,7 @@ function CreateTenantModal({ onClose, onCreated }: { onClose: () => void; onCrea
         <Alert>{error}</Alert>
         <div className="row end">
           <button type="button" className="btn ghost" onClick={onClose}>Abbrechen</button>
-          <button className="btn" type="submit" disabled={busy}>{busy ? "Lege an …" : "Anlegen"}</button>
+          <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird angelegt …" successLabel="Angelegt">Anlegen</AsyncButton>
         </div>
       </form>
     </Modal>
@@ -238,7 +242,8 @@ function EditTenantModal({ tenant, onClose, onSaved }: { tenant: Tenant; onClose
   const [name, setName] = useState(tenant.name);
   const [active, setActive] = useState(tenant.active);
   const [nameError, setNameError] = useState<string | null>(null);
-  const { busy, error, run } = useAction();
+  const action = useAction();
+  const { error, run } = action;
   const confirm = useConfirm();
 
   const submit = async (e: FormEvent) => {
@@ -252,15 +257,16 @@ function EditTenantModal({ tenant, onClose, onSaved }: { tenant: Tenant; onClose
       confirmLabel: "Deaktivieren",
       danger: true,
     }))) return;
-    void run(async () => {
+    return run(async () => {
       await patch(`/tenants/${tenant.id}`, { name: name.trim(), active });
       await onSaved();
     });
   };
 
+  const submitting = useAsyncSubmit(submit, action);
   return (
     <Modal title="Mandant bearbeiten" onClose={onClose}>
-      <form className="stack" noValidate onSubmit={(e) => void submit(e)}>
+      <form className="stack" noValidate onSubmit={submitting.onSubmit}>
         <div className="kv">
           <dt>Kürzel</dt>
           <dd className="mono">{tenant.slug}</dd>
@@ -275,7 +281,7 @@ function EditTenantModal({ tenant, onClose, onSaved }: { tenant: Tenant; onClose
         <Alert>{error}</Alert>
         <div className="row end">
           <button type="button" className="btn ghost" onClick={onClose}>Abbrechen</button>
-          <button className="btn" type="submit" disabled={busy}>{busy ? "Speichere …" : "Speichern"}</button>
+          <AsyncButton className="btn" type="submit" control={submitting.control} action={action} pendingLabel="Wird gespeichert …" successLabel="Gespeichert">Speichern</AsyncButton>
         </div>
       </form>
     </Modal>

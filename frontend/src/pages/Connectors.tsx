@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { get, patch, post, type Connector, type ConnectorType } from "../api";
+import { SkeletonList } from "../components/motion";
+import { AsyncButton, useAsyncSubmit } from "../components/motion";
 import { Alert, Empty, Json, Loading, Modal, PageHead, useAction, useLoad } from "../components/ui";
 
 type AuthType = "none" | "bearer" | "basic" | "api_key" | "oauth2_client_credentials";
@@ -186,7 +188,7 @@ export default function Connectors() {
 
       <Alert>{list.error}</Alert>
       <Alert>{testRun.error}</Alert>
-      {list.loading && !list.data && <Loading />}
+      {list.loading && !list.data && <Loading what="Zielsysteme" skeleton={<SkeletonList items={3} />} />}
       {list.data && list.data.length === 0 && <div className="card"><Empty title="Noch kein Zielsystem">Lege fest, wohin fertige Vorgänge gehen.</Empty></div>}
 
       {list.data && list.data.length > 0 && (
@@ -220,7 +222,7 @@ export default function Connectors() {
                   <td><span className={`badge ${c.active ? "ok" : ""}`}>{c.active ? "Ja" : "Nein"}</span></td>
                   <td>
                     <div className="row">
-                      <button className="btn ghost small" disabled={testRun.busy} onClick={() => void runTest(c)}>Testen</button>
+                      <AsyncButton className="btn ghost small" action={testRun} onClick={() => runTest(c)} pendingLabel="Wird getestet …" successLabel="Getestet">Testen</AsyncButton>
                       <button className="btn ghost small" onClick={() => setEditing(c)}>Bearbeiten</button>
                     </div>
                   </td>
@@ -333,8 +335,7 @@ function ConnectorForm({ connector, onDone, onCancel }: {
     }
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     if (jsonError) {
       save.setError(jsonError);
       return;
@@ -373,6 +374,7 @@ function ConnectorForm({ connector, onDone, onCancel }: {
     });
     if (result) onDone();
   };
+  const submitting = useAsyncSubmit(submit, save);
 
   const secretField = secretKey ? (
     <div className="stack tight">
@@ -396,7 +398,7 @@ function ConnectorForm({ connector, onDone, onCancel }: {
   ) : null;
 
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack" onSubmit={submitting.onSubmit}>
       <div className="grid2">
         <label className="field">
           Typ
@@ -570,7 +572,7 @@ function ConnectorForm({ connector, onDone, onCancel }: {
       <Alert>{save.error}</Alert>
       <div className="row end">
         <button type="button" className="btn ghost" onClick={onCancel}>Abbrechen</button>
-        <button type="submit" className="btn" disabled={save.busy}>{save.busy ? "Speichere …" : "Speichern"}</button>
+        <AsyncButton type="submit" control={submitting.control} action={save} pendingLabel="Wird gespeichert …" successLabel="Gespeichert">Speichern</AsyncButton>
       </div>
     </form>
   );
