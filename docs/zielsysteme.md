@@ -147,3 +147,36 @@ als 5 Minuten sind. Antwortet der Workflow nicht mit `2xx`, wiederholt Inbound L
    Webhook-Moduls. Das Secret am besten als Szenario-Variable ablegen.
 3. Danach den Body mit **JSON > Parse JSON** lesen und `schema_version` prüfen. Bezeichnungen der Module
    können je nach Make-Version leicht abweichen.
+
+## Lexware Office und sevDesk
+
+Beide Vorlagen legen aus einer Eingangsrechnung **nur einen Belegentwurf** an. Gebucht, bezahlt oder
+freigegeben wird im Buchhaltungssystem von Menschen.
+
+| | Lexware Office | sevDesk |
+|---|---|---|
+| Anfrage | `POST https://api.lexware.io/v1/vouchers` | `POST https://my.sevdesk.de/api/v1/Voucher/Factory/saveVoucher` |
+| Anmeldung | `Authorization: Bearer …` (Public API) | `Authorization: <API-Token>` |
+| Status | `voucherStatus: unchecked` („zu prüfen“) | `status: 50` (Entwurf) |
+| Kontakt | Sammelkontakt (`useCollectiveContact`) | nur `supplierName` als Text |
+| Verbindungstest | `GET /v1/profile` | `GET /api/v1/Tools/bookkeepingSystemVersion` |
+| Referenz | Beleg-ID (`id`) | `objects.voucher.id` |
+
+Übertragen werden Lieferant (als Text), Rechnungsnummer, Rechnungs- und Fälligkeitsdatum, Bruttobetrag, Steuer
+zum eingestellten Satz und ein Link zum Vorgang. Welche Felder des Use-Cases das sind, steht in der Vorlage
+(Standard: `lieferant`, `rechnungsnummer`, `betrag`, `rechnungsdatum`, `faellig_am`). Ohne gültigen Betrag wird
+nichts übergeben. Fehlt das Rechnungsdatum, gilt das heutige Datum mit einem Hinweis im Beleg.
+
+Feste Regeln, unabhängig von Use-Case und Mandant:
+
+- **Keine IBAN.** Die Vorlagen übertragen kein Bankfeld; aus allen Texten des Belegs wird entfernt, was wie
+  eine IBAN aussieht. Es entsteht kein Kontakt, also werden auch keine Stammdaten geändert.
+- **Vier Augen bei Hochrisiko.** Hat ein Vorgang ein Hochrisiko-Merkmal (Bankverbindung, Zahlung, Löschung),
+  verlangt die Freigabe zwei verschiedene Personen, auch wenn der Use-Case das Vier-Augen-Prinzip ausschaltet
+  und auch in Sandbox-Mandanten. Fehlt die zweite Freigabe trotzdem (z. B. bei einer Zustellung über einen
+  anderen Weg), wird die Zustellung nicht gesendet und als fehlgeschlagen markiert.
+- **Nie buchen, nie zahlen.** Kein Endpunkt zum Buchen, Festschreiben oder Bezahlen wird aufgerufen.
+
+In sevDesk verlangt die neuere Buchhaltungsversion ein Buchungskonto (`accountDatev`) und eine Steuerregel
+(`taxRule`); beide IDs lassen sich in der Vorlage eintragen. In Lexware Office ordnen Sie den Beleg ohne
+eingetragene Buchungskategorie selbst zu.

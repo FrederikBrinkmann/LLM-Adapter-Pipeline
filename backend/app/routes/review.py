@@ -9,7 +9,8 @@ from sqlmodel import select
 
 from ..audit import audit_principal
 from ..config import settings
-from ..db import Correction, Job, JobStatus, Membership, Tenant, UseCase, utcnow
+from ..connectors import templates as catalog
+from ..db import Connector, Correction, Job, JobStatus, Membership, Tenant, UseCase, utcnow
 from ..deps import DbSession, ReviewerPrincipal
 from ..llm.base import LLMError
 from ..pipeline.analyze import analyze
@@ -56,10 +57,17 @@ FOUR_EYES_MESSAGE = ("Vier-Augen-Prinzip: Erste Freigabe gespeichert. Eine zweit
                      "den Vorgang ebenfalls freigeben.")
 
 
-def _four_eyes(session, job: Job) -> bool:
-    """Hochrisiko (Bankverbindung, Zahlung, Löschung) und im Anwendungsfall eingeschaltet (Standard)."""
+def _four_eyes(session, job: Job, connector_ids: list[int] | None = None) -> bool:
+    """Hochrisiko (Bankverbindung, Zahlung, Löschung) und im Anwendungsfall eingeschaltet (Standard).
+    Geht der Vorgang an ein Buchhaltungssystem (Vorlage mit four_eyes), immer: ohne Ausnahme für Sandboxen
+    und unabhängig von der Einstellung im Anwendungsfall."""
     if not ((job.security or {}).get("policy") or {}).get("risk"):
         return False
+    for cid in connector_ids or []:
+        connector = session.get(Connector, cid)
+        template = catalog.template_of(connector) if connector and connector.tenant_id == job.tenant_id else None
+        if template is not None and template.four_eyes:
+            return True
     if not load_config(session, job.use_case_id, job.use_case_version).four_eyes:
         return False
     tenant = session.get(Tenant, job.tenant_id)
@@ -173,7 +181,7 @@ def approve(job_id: int, principal: ReviewerPrincipal, session: DbSession, body:
                                                        ("bank_verified", bank)) if on}
     if bank:
         details["verification_note"] = note
-    if _four_eyes(session, job):
+    if _four_eyes(session, job, connector_ids):
         approvals = list((job.security or {}).get("approvals") or [])
         if principal.user_id is None:
             raise HTTPException(403, {"code": "four_eyes_user_required",

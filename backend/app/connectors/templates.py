@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, Callable, Literal, Optional
+
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError, field_validator
 
@@ -33,7 +37,7 @@ class FormField:
     kind: FieldKind = "text"
     default: Any = None
     required: bool = False
-    choices: tuple[tuple[str, str], ...] = ()
+    choices: tuple[tuple[Any, str], ...] = ()
     placeholder: str = ""
 
     def describe(self) -> dict[str, Any]:
@@ -397,7 +401,243 @@ N8N = _automation("n8n", "n8n", "Production-URL des Webhook-Knotens (nicht die T
 MAKE = _automation("make", "Make", "Adresse des Moduls „Custom webhook“.", "https://hook.eu1.make.com/…")
 
 
-CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD, TEAMS, N8N, MAKE)}
+# Buchhaltung: Lexware Office und sevDesk ---------------------------------------------------
+# Nur Belegentwürfe: nie buchen, nie zahlen, keine Kontakte anlegen, keine IBAN übertragen.
+BERLIN = ZoneInfo("Europe/Berlin")
+_DATE_DE = re.compile(r"^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\s*$")
+
+
+def parse_date(value: Any) -> date | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    match = _DATE_DE.match(text)
+    try:
+        if match:
+            return date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def parse_amount(value: Any) -> Decimal | None:
+    """1317.2, "1.317,20 EUR", "1,317.20" → Decimal mit zwei Nachkommastellen."""
+    if isinstance(value, bool) or value in (None, ""):
+        return None
+    if isinstance(value, (int, float, Decimal)):
+        number = Decimal(str(value))
+    else:
+        text = re.sub(r"[^\d,.-]", "", str(value))
+        if "," in text and "." in text:
+            text = text.replace(".", "").replace(",", ".") if text.rfind(",") > text.rfind(".") else text.replace(",", "")
+        elif "," in text:
+            text = text.replace(".", "").replace(",", ".")
+        try:
+            number = Decimal(text)
+        except InvalidOperation:
+            return None
+    if not number.is_finite() or number <= 0:
+        return None
+    return number.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _scrub(value: Any) -> Any:
+    """Entfernt IBAN-artige Zeichenfolgen aus allen Texten eines Belegs."""
+    if isinstance(value, str):
+        return without_iban(value)
+    if isinstance(value, dict):
+        return {k: _scrub(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_scrub(v) for v in value]
+    return value
+
+
+class VoucherValues(_HttpsBase):
+    field_supplier: str = Field(default="lieferant", min_length=1, max_length=64)
+    field_number: str = Field(default="rechnungsnummer", min_length=1, max_length=64)
+    field_amount: str = Field(default="betrag", min_length=1, max_length=64)
+    field_date: str = Field(default="rechnungsdatum", min_length=1, max_length=64)
+    field_due: str = Field(default="faellig_am", max_length=64)
+    tax_rate: Literal[0, 7, 19] = 19
+
+
+class LexwareValues(VoucherValues):
+    base_url: HttpUrl = HttpUrl("https://api.lexware.io")
+    category_id: str = Field(default="", max_length=64)
+
+
+class SevdeskValues(VoucherValues):
+    base_url: HttpUrl = HttpUrl("https://my.sevdesk.de")
+    account_datev_id: str = Field(default="", max_length=32, pattern=r"^\d*$")
+    tax_rule_id: str = Field(default="", max_length=32, pattern=r"^\d*$")
+
+
+@dataclass
+class _Voucher:
+    supplier: str
+    number: str
+    gross: Decimal
+    tax: Decimal
+    voucher_date: date
+    due: date | None
+    remark: str
+
+
+def _voucher(ctx: dict[str, Any], v: VoucherValues, system: str) -> _Voucher:
+    fields = ctx.get("fields") or {}
+    gross = parse_amount(fields.get(v.field_amount))
+    if gross is None:
+        raise DeliveryError(f"{system}: Betrag fehlt oder ist ungültig (Feld {v.field_amount})", retryable=False)
+    rate = Decimal(v.tax_rate)
+    tax = (gross - gross / (1 + rate / 100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    voucher_date = parse_date(fields.get(v.field_date))
+    remark = f"Belegentwurf aus Inbound Lab, Vorgang #{ctx['job_id']}: {ctx['link']}"
+    if voucher_date is None:
+        voucher_date = datetime.now(BERLIN).date()
+        remark += " Belegdatum fehlte, bitte prüfen."
+    return _Voucher(supplier=clip(without_iban(fields.get(v.field_supplier)), 120),
+                    number=clip(without_iban(fields.get(v.field_number)), 60), gross=gross, tax=tax,
+                    voucher_date=voucher_date, due=parse_date(fields.get(v.field_due)) if v.field_due else None,
+                    remark=remark)
+
+
+def _lexware_time(day: date) -> str:
+    return datetime(day.year, day.month, day.day, tzinfo=BERLIN).isoformat(timespec="milliseconds")
+
+
+def _lexware_config(v: LexwareValues) -> dict[str, Any]:
+    base = _base(v)
+    return {"url": f"{base}/v1/vouchers", "method": "POST", "check_url": f"{base}/v1/profile",
+            "auth": {"type": "bearer"}, "success_codes": [200, 201], "reference_path": "id",
+            "send_idempotency_key": False}
+
+
+def _lexware_build(ctx: dict[str, Any], v: LexwareValues) -> dict[str, Any]:
+    voucher = _voucher(ctx, v, "Lexware Office")
+    item: dict[str, Any] = {"amount": float(voucher.gross), "taxAmount": float(voucher.tax),
+                            "taxRatePercent": v.tax_rate}
+    if v.category_id:
+        item["categoryId"] = v.category_id
+    body = {
+        "type": "purchaseinvoice",
+        "voucherStatus": "unchecked",  # „zu prüfen“: nicht gebucht, keine Zahlung
+        "voucherNumber": voucher.number or f"ILAB-{ctx['job_id']}",
+        "voucherDate": _lexware_time(voucher.voucher_date),
+        "totalGrossAmount": float(voucher.gross),
+        "totalTaxAmount": float(voucher.tax),
+        "taxType": "gross",
+        "useCollectiveContact": True,  # kein Kontakt, keine Stammdaten
+        "remark": clip(f"{voucher.supplier}. {voucher.remark}" if voucher.supplier else voucher.remark, 1000),
+        "voucherItems": [item],
+    }
+    if voucher.due:
+        body["dueDate"] = _lexware_time(voucher.due)
+    return _scrub(body)
+
+
+def _sevdesk_config(v: SevdeskValues) -> dict[str, Any]:
+    base = _base(v)
+    return {"url": f"{base}/api/v1/Voucher/Factory/saveVoucher", "method": "POST",
+            "check_url": f"{base}/api/v1/Tools/bookkeepingSystemVersion",
+            "auth": {"type": "api_key", "header_name": "Authorization"}, "success_codes": [200, 201],
+            "reference_path": "objects.voucher.id", "send_idempotency_key": False}
+
+
+SEVDESK_DRAFT = 50  # Status „Entwurf“; 100 wäre offen, 1000 bezahlt
+
+
+def _sevdesk_build(ctx: dict[str, Any], v: SevdeskValues) -> dict[str, Any]:
+    voucher = _voucher(ctx, v, "sevDesk")
+    head: dict[str, Any] = {
+        "objectName": "Voucher", "mapAll": True, "status": SEVDESK_DRAFT, "creditDebit": "C", "voucherType": "VOU",
+        "voucherDate": voucher.voucher_date.isoformat(), "supplierName": voucher.supplier or "Unbekannt",
+        "description": voucher.number or f"ILAB-{ctx['job_id']}",
+    }
+    if voucher.due:
+        head["paymentDeadline"] = voucher.due.isoformat()
+    if v.tax_rule_id:
+        head["taxRule"] = {"id": v.tax_rule_id, "objectName": "TaxRule"}
+    else:
+        head["taxType"] = "default"
+    position: dict[str, Any] = {"objectName": "VoucherPos", "mapAll": True, "taxRate": v.tax_rate, "net": False,
+                                "sumGross": float(voucher.gross), "comment": clip(voucher.remark, 250)}
+    if v.account_datev_id:
+        position["accountDatev"] = {"id": v.account_datev_id, "objectName": "AccountDatev"}
+    return _scrub({"voucher": head, "voucherPosSave": [position], "voucherPosDelete": None})
+
+
+_VOUCHER_FIELDS = (
+    FormField("field_supplier", "Feld Lieferant", "Name des Felds im Use-Case. Wird nur als Text übernommen, "
+              "es entsteht kein Kontakt.", "field", default="lieferant", required=True),
+    FormField("field_number", "Feld Rechnungsnummer", "Name des Felds im Use-Case.", "field",
+              default="rechnungsnummer", required=True),
+    FormField("field_amount", "Feld Bruttobetrag", "Name des Felds im Use-Case. Ohne gültigen Betrag wird "
+              "nichts übergeben.", "field", default="betrag", required=True),
+    FormField("field_date", "Feld Rechnungsdatum", "Fehlt es, gilt das heutige Datum mit einem Hinweis im Beleg.",
+              "field", default="rechnungsdatum", required=True),
+    FormField("field_due", "Feld Fälligkeit", "Optional.", "field", default="faellig_am"),
+    FormField("tax_rate", "Steuersatz", "Für den ganzen Beleg; Aufteilung bitte im Buchhaltungssystem.", "select",
+              default=19, required=True, choices=((19, "19 %"), (7, "7 %"), (0, "0 %"))),
+)
+_VOUCHER_NOTES = (
+    "Nur Belegentwurf: nichts wird gebucht oder bezahlt.",
+    "Die IBAN wird nie übertragen und nie in Stammdaten geschrieben; es entsteht kein Kontakt.",
+    "Bankverbindung, Zahlung oder anderes Hochrisiko: Übergabe erst nach Freigabe durch zwei Personen.",
+)
+_VOUCHER_SENDS = ("Lieferant als Text", "Rechnungsnummer", "Rechnungs- und Fälligkeitsdatum", "Bruttobetrag und Steuer",
+                  "Link zum Vorgang")
+
+LEXWARE = Template(
+    id="lexware",
+    name="Lexware Office",
+    group="Buchhaltung",
+    summary="Legt Eingangsrechnungen als Beleg „zu prüfen“ an. Kein Buchen, keine Zahlung.",
+    type=ConnectorType.REST,
+    values_model=LexwareValues,
+    make_config=_lexware_config,
+    build=_lexware_build,
+    fields=(
+        FormField("base_url", "API-Adresse", "Public API von Lexware Office.", "url", default="https://api.lexware.io",
+                  required=True),
+        *_VOUCHER_FIELDS,
+        FormField("category_id", "Buchungskategorie (ID)", "Optional. Ohne Kategorie ordnen Sie den Beleg in Lexware "
+                  "Office zu.", default=""),
+    ),
+    secrets=(SecretField("token", "API-Schlüssel", "In Lexware Office unter Erweiterungen > Public API erzeugen."),),
+    auth="Header Authorization: Bearer …",
+    check="GET /v1/profile",
+    notes=_VOUCHER_NOTES,
+    four_eyes=True,
+    sends=_VOUCHER_SENDS,
+)
+
+SEVDESK = Template(
+    id="sevdesk",
+    name="sevDesk",
+    group="Buchhaltung",
+    summary="Legt Eingangsrechnungen als Beleg im Status Entwurf an. Kein Buchen, keine Zahlung.",
+    type=ConnectorType.REST,
+    values_model=SevdeskValues,
+    make_config=_sevdesk_config,
+    build=_sevdesk_build,
+    fields=(
+        FormField("base_url", "API-Adresse", "Adresse der sevDesk-API.", "url", default="https://my.sevdesk.de",
+                  required=True),
+        *_VOUCHER_FIELDS,
+        FormField("account_datev_id", "Buchungskonto (ID)", "Optional, je nach sevDesk-Version nötig "
+                  "(accountDatev).", default=""),
+        FormField("tax_rule_id", "Steuerregel (ID)", "Optional; leer bedeutet Standard-Besteuerung.", default=""),
+    ),
+    secrets=(SecretField("api_key", "API-Token", "In sevDesk unter Einstellungen > Benutzer > API-Token."),),
+    auth="Header Authorization: <API-Token>",
+    check="GET /api/v1/Tools/bookkeepingSystemVersion",
+    notes=_VOUCHER_NOTES,
+    four_eyes=True,
+    sends=_VOUCHER_SENDS,
+)
+
+
+CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD, TEAMS, N8N, MAKE, LEXWARE, SEVDESK)}
 
 
 # Zugriff -----------------------------------------------------------------------------------

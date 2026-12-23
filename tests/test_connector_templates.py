@@ -344,6 +344,128 @@ def test_automation_webhook_requires_a_signing_secret(client, admin_headers):
     assert response.status_code == 422 and response.json()["detail"]["code"] == "secret_missing"
 
 
+# Lexware Office und sevDesk ----------------------------------------------------------------
+LEX_TOKEN = "lexware-schluessel-4711"
+SEV_TOKEN = "sevdesk-token-0815abcd"
+INVOICE = {"lieferant": f"Stadtwerke Nord GmbH, IBAN {IBAN}", "rechnungsnummer": "2026-12-0942",
+           "betrag": "1.317,20 EUR", "rechnungsdatum": "01.12.2026", "faellig_am": "2027-01-15", "iban": IBAN}
+
+
+def _no_iban(text: str) -> None:
+    compact = text.replace(" ", "")
+    assert IBAN not in compact and "DE8937" not in compact
+
+
+@respx.mock
+def test_lexware_creates_an_unchecked_voucher_without_iban_or_contact(client, admin_headers):
+    connector = _create(client, admin_headers, "lexware", {"category_id": "16d04a28-0000"}, {"token": LEX_TOKEN},
+                        "Lexware")
+    assert connector["config"]["url"] == "https://api.lexware.io/v1/vouchers"
+    route = respx.post("https://api.lexware.io/v1/vouchers").mock(
+        return_value=httpx.Response(201, json={"id": "7c1d-voucher", "resourceUri": "https://api.lexware.io/v1/x"}))
+    job_id = _job(connector_id=connector["id"], category="invoice", fields=INVOICE)
+    delivery = _deliver_once()
+    assert delivery.status == DeliveryStatus.DELIVERED and delivery.external_reference == "7c1d-voucher"
+    request = route.calls.last.request
+    assert request.headers["Authorization"] == f"Bearer {LEX_TOKEN}"
+    _no_iban(request.content.decode())
+    body = json.loads(request.content)
+    assert body["voucherStatus"] == "unchecked" and body["type"] == "purchaseinvoice"
+    assert body["useCollectiveContact"] is True and "contactId" not in body
+    assert body["voucherNumber"] == "2026-12-0942" and body["totalGrossAmount"] == 1317.2
+    assert body["totalTaxAmount"] == 210.31 and body["voucherDate"] == "2026-12-01T00:00:00.000+01:00"
+    assert body["dueDate"] == "2027-01-15T00:00:00.000+01:00"
+    assert body["voucherItems"] == [{"amount": 1317.2, "taxAmount": 210.31, "taxRatePercent": 19,
+                                     "categoryId": "16d04a28-0000"}]
+    assert f"/inbox/{job_id}" in body["remark"]
+    _no_iban(json.dumps(_delivery(job_id).request_payload))
+
+
+@respx.mock
+def test_sevdesk_creates_a_draft_voucher(client, admin_headers):
+    connector = _create(client, admin_headers, "sevdesk", {"account_datev_id": "4711"}, {"api_key": SEV_TOKEN},
+                        "sevDesk")
+    route = respx.post("https://my.sevdesk.de/api/v1/Voucher/Factory/saveVoucher").mock(
+        return_value=httpx.Response(201, json={"objects": {"voucher": {"id": "99001"}}}))
+    _job(connector_id=connector["id"], category="invoice", fields=INVOICE)
+    delivery = _deliver_once()
+    assert delivery.status == DeliveryStatus.DELIVERED and delivery.external_reference == "99001"
+    request = route.calls.last.request
+    assert request.headers["Authorization"] == SEV_TOKEN
+    _no_iban(request.content.decode())
+    body = json.loads(request.content)
+    assert body["voucher"]["status"] == 50 and body["voucher"]["creditDebit"] == "C"  # Entwurf, Ausgabe
+    assert "supplier" not in body["voucher"]  # kein Kontakt, nur der Name als Text
+    assert body["voucher"]["supplierName"] == "Stadtwerke Nord GmbH, IBAN [IBAN entfernt]"
+    assert body["voucher"]["paymentDeadline"] == "2027-01-15"
+    assert body["voucherPosSave"][0]["sumGross"] == 1317.2 and body["voucherPosSave"][0]["net"] is False
+    assert body["voucherPosSave"][0]["accountDatev"] == {"id": "4711", "objectName": "AccountDatev"}
+
+
+@pytest.mark.parametrize("template,values,secrets,check_url,header", [
+    ("lexware", {}, {"token": LEX_TOKEN}, "https://api.lexware.io/v1/profile", f"Bearer {LEX_TOKEN}"),
+    ("sevdesk", {}, {"api_key": SEV_TOKEN}, "https://my.sevdesk.de/api/v1/Tools/bookkeepingSystemVersion",
+     SEV_TOKEN),
+])
+@respx.mock
+def test_accounting_connection_check(template, values, secrets, check_url, header, client, admin_headers):
+    connector = _create(client, admin_headers, template, values, secrets, template)
+    route = respx.get(check_url).mock(return_value=httpx.Response(200, json={"organizationId": "x"}))
+    result = client.post(f"/connectors/{connector['id']}/check", headers=admin_headers).json()
+    assert result["ok"] and result["mode"] == "check" and "organizationId" not in json.dumps(result)
+    assert route.calls.last.request.headers["Authorization"] == header
+
+
+@respx.mock
+def test_accounting_never_hands_over_high_risk_without_two_approvals(client, admin_headers):
+    connector = _create(client, admin_headers, "lexware", {}, {"token": LEX_TOKEN}, "Lexware")
+    route = respx.post("https://api.lexware.io/v1/vouchers").mock(return_value=httpx.Response(201, json={"id": "v"}))
+    one = _job(connector_id=connector["id"], category="invoice", fields=INVOICE, risk=["bank_change_text"],
+               approvals=1)
+    delivery = _delivery(one)
+    assert delivery.status == DeliveryStatus.FAILED and "zwei Personen" in delivery.last_error
+    assert delivery.request_payload == {} and _deliver_once() is None and route.call_count == 0
+    with get_session() as session:
+        assert session.get(Job, one).status == JobStatus.FAILED
+    two = _job(connector_id=connector["id"], category="invoice", fields=INVOICE, risk=["bank_change_text"],
+               approvals=2)
+    assert _deliver_once().status == DeliveryStatus.DELIVERED and route.call_count == 1
+    assert _delivery(two).status == DeliveryStatus.DELIVERED
+
+
+def test_accounting_target_forces_four_eyes_even_if_the_use_case_does_not(client, seeded, admin_headers,
+                                                                         monkeypatch):
+    from backend.app.db import Role
+
+    from .helpers import add_member, bearer, make_user
+
+    monkeypatch.setattr(settings, "four_eyes_sandbox_exception", True)
+    connector = _create(client, admin_headers, "sevdesk", {}, {"api_key": SEV_TOKEN}, "sevDesk")
+    use_case = next(u for u in client.get("/usecases", headers=admin_headers).json() if u["slug"] == "kundenservice")
+    config = client.get(f"/usecases/{use_case['id']}", headers=admin_headers).json()["config"]
+    config["four_eyes"] = False
+    config["categories"][0]["connector_ids"] = [connector["id"]]
+    saved = client.put(f"/usecases/{use_case['id']}/config", headers=admin_headers, json={"config": config})
+    assert saved.status_code == 200, saved.text
+    with get_session() as session:
+        job = Job(tenant_id=seeded.tenant_id, use_case_id=use_case["id"],
+                  use_case_version=saved.json()["current_version"], input_text="Bitte zahlen.", model_id="mock",
+                  status=JobStatus.NEEDS_REVIEW, category=config["categories"][0]["key"],
+                  payload_json={"x": 1}, review_reasons=["high_risk"],
+                  result_json={"fields": {k: {"value": v} for k, v in INVOICE.items()}},
+                  security={"policy": {"risk": ["payment_action"]}})
+        session.add(job)
+        session.commit()
+        job_id = job.id
+    first = client.post(f"/review/{job_id}/approve", headers=admin_headers, json={})
+    assert first.status_code == 200 and "approval_pending" in first.json()
+    user = make_user("buchhaltung@inbound.local", name="Buchhaltung")
+    add_member(user, seeded.tenant_id, Role.REVIEWER)
+    second = client.post(f"/review/{job_id}/approve", headers={**bearer(user, "demo"), "X-Tenant": "demo"}, json={})
+    assert second.status_code == 200 and "approval_pending" not in second.json()
+    assert _delivery(job_id).status == DeliveryStatus.PENDING  # jetzt erst übergeben
+
+
 # Fehlerfälle je Vorlage: 401 endgültig, 429 mit Retry-After, 5xx mit Wiederholung ------------------
 ERROR_CASES = {
     "teams": ({"show_subject": True}, {"url": TEAMS_URL}, TEAMS_URL, TEAMS_SIG),
@@ -351,6 +473,8 @@ ERROR_CASES = {
             SIGNING),
     "make": ({"url": "https://hook.eu1.make.example/f"}, {"signing_secret": SIGNING},
              "https://hook.eu1.make.example/f", SIGNING),
+    "lexware": ({}, {"token": LEX_TOKEN}, "https://api.lexware.io/v1/vouchers", LEX_TOKEN),
+    "sevdesk": ({}, {"api_key": SEV_TOKEN}, "https://my.sevdesk.de/api/v1/Voucher/Factory/saveVoucher", SEV_TOKEN),
 }
 
 
@@ -361,7 +485,7 @@ def test_error_cases_per_template(template, client, admin_headers, monkeypatch):
     values, secrets, url, secret = ERROR_CASES[template]
     connector = _create(client, admin_headers, template, values, secrets, f"Fehler {template}")
     route = respx.post(url).mock(return_value=httpx.Response(401, json={"echo": secret}))
-    job_id = _job(connector_id=connector["id"], risk=[], approvals=0)
+    job_id = _job(connector_id=connector["id"], risk=[], approvals=0, fields=INVOICE)
     failed = _deliver_once()
     assert failed.status == DeliveryStatus.FAILED and failed.attempts == 1 and "HTTP 401" in failed.last_error
     _no_secret(secret, failed.last_error, failed.response_body,
