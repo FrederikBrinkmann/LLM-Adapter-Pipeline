@@ -186,8 +186,8 @@ export default function CaseDetail() {
           ) : undefined}
           mailFoot={(open || replyOptions?.can_draft) && (
             <div className="row">
-              {open && <AsyncButton className="btn ghost small" action={action} onClick={makeDraft} pendingLabel="Entwurf wird erzeugt …" successLabel="Entwurf da">Nachfrage an Absender entwerfen</AsyncButton>}
-              {replyOptions?.can_draft && <AsyncButton className="btn ghost small" action={action} onClick={makeReply} pendingLabel="Entwurf wird erzeugt …" successLabel="Entwurf da">Antwort entwerfen</AsyncButton>}
+              {open && <AsyncButton className="btn ghost small" action={action} onClick={makeDraft} pendingLabel="Wird erzeugt …" successLabel="Entwurf da">Nachfrage an Absender entwerfen</AsyncButton>}
+              {replyOptions?.can_draft && <AsyncButton className="btn ghost small" action={action} onClick={makeReply} pendingLabel="Wird erzeugt …" successLabel="Entwurf da">Antwort entwerfen</AsyncButton>}
             </div>
           )}
           fieldsFoot={open && dirty && <div className="row between"><button className="linkbtn" onClick={() => setEdits({})}>Korrekturen verwerfen</button><AsyncButton className="btn ghost small" action={action} onClick={save} pendingLabel="Wird übernommen …" successLabel="Übernommen">Übernehmen und Datensatz aktualisieren</AsyncButton></div>}

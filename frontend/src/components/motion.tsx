@@ -332,8 +332,10 @@ export const MENU_EXIT_MS = 120;
  * ihn beim Schließen (Escape, Klick daneben, Auswahl) an den Auslöser zurück. Pfeiltasten wandern
  * durch die Einträge.
  */
-export function Popover({ label, trigger, children, placement = "bottom-start", className = "", role = "menu", triggerClassName }: {
+export function Popover({ label, trigger, children, placement = "bottom-start", className = "", role = "menu", triggerClassName, triggerLabel }: {
   label: string;
+  /** Name des Auslösers für Screenreader, wenn sein Inhalt nicht reicht */
+  triggerLabel?: string;
   trigger: ReactNode;
   children: (close: () => void) => ReactNode;
   placement?: Placement;
@@ -365,8 +367,10 @@ export function Popover({ label, trigger, children, placement = "bottom-start", 
         { width: window.innerWidth, height: window.innerHeight }, placement));
     };
     measure();
+    // Beim Scrollen und bei neuer Fenstergröße am Auslöser bleiben
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => { window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true); };
   }, [open, placement]);
 
   useEffect(() => {
@@ -399,7 +403,7 @@ export function Popover({ label, trigger, children, placement = "bottom-start", 
 
   return (
     <>
-      <button ref={button} type="button" className={triggerClassName} aria-haspopup={role} aria-expanded={open} aria-controls={open ? id : undefined}
+      <button ref={button} type="button" className={triggerClassName} aria-label={triggerLabel} aria-haspopup={role} aria-expanded={open} aria-controls={open ? id : undefined}
               onClick={() => (open ? close() : setOpen(true))}>
         {trigger}
       </button>

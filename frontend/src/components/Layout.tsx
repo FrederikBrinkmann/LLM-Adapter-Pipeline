@@ -113,6 +113,7 @@ export function Layout() {
           <div className="account">
             <Popover
               label="Konto" placement="top-start" triggerClassName="account-trigger"
+              triggerLabel={`Konto von ${me.user.name || me.user.email}`}
               trigger={<>
                 <span className="avatar" aria-hidden>{initials}</span>
                 <span className="who">
@@ -120,7 +121,6 @@ export function Layout() {
                   <span>{role ? ROLE_LABEL[role] : "ohne Rolle"}{tenant ? ` · ${tenant.name}` : ""}</span>
                 </span>
                 <span className="chev" aria-hidden>▾</span>
-                <span className="sr-only">Kontomenü</span>
               </>}
             >
               {(close) => <>

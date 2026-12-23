@@ -74,7 +74,7 @@ export function RiskNotice({ security, fourEyes = true }: { security?: JobSecuri
   const checks = Object.entries(security?.policy?.checks ?? {});
   if (!risk.length && !checks.length) return null;
   return (
-    <Alert kind="info">
+    <Alert kind="warn">
       {risk.length > 0 && <><b>Hohes Risiko: immer durch einen Menschen{fourEyes ? ", mit zwei Freigaben (Vier-Augen-Prinzip)" : ""}</b><ul className="small">{risk.map((r) => <li key={r}>{RISK_LABEL[r] ?? r}</li>)}</ul></>}
       {risk.some((r) => BANK_RISKS.includes(r)) && <p className="small"><b>{SECOND_CHANNEL_HINT}</b></p>}
       {checks.length > 0 && <><b>Werte prüfen</b><ul className="small">{checks.map(([name, flags]) => <li key={name}>{name}: {flags.map((f) => FLAG_LABEL[f] ?? f).join(", ")}</li>)}</ul></>}
@@ -98,6 +98,13 @@ function text(value: unknown): string {
   return String(value);
 }
 
+/** Ergebnis aus Authentication-Results lesbar: „mx.example: DKIM bestanden, SPF …, DMARC …“. */
+function reportedText(r: Record<string, unknown>): string {
+  const parts = (["dkim", "spf", "dmarc"] as const).filter((k) => r[k] !== undefined && r[k] !== null)
+    .map((k) => `${k.toUpperCase()} ${text(r[k])}`);
+  return `${r.authserv_id ? `${String(r.authserv_id)}: ` : ""}${parts.join(", ") || "keine Ergebnisse"}`;
+}
+
 /** Aufklappbares Detail: Gründe und rohe Ergebnisse der eigenen Prüfungen. */
 export function TrustPanel({ trust }: { trust: TrustReport | undefined }) {
   if (!trust) return null;
@@ -118,7 +125,7 @@ export function TrustPanel({ trust }: { trust: TrustReport | undefined }) {
         <Row label={<Term name="SPF" />}>{text(c.spf?.result)}{c.spf?.source ? " (vom Mailserver gemeldet)" : " (beim nachträglichen Lesen nicht verlässlich prüfbar)"}</Row>
         <Row label={<Term name="DMARC" />}>{text(c.dmarc?.result)}{c.dmarc?.policy ? `, Richtlinie ${c.dmarc.policy}` : ""}</Row>
         <Row label={<Term name="Authentication-Results" label="Mailserver meldet" />}>{c.reported
-          ? Object.entries(c.reported).map(([k, v]) => `${k}=${v}`).join(", ")
+          ? reportedText(c.reported as Record<string, unknown>)
           : c.reported_untrusted?.length
             ? `nicht gewertet (Kennung ${c.reported_untrusted.join(", ")} nicht als vertrauenswürdig eingetragen)`
             : "–"}</Row>

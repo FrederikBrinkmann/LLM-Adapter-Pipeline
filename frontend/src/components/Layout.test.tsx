@@ -50,7 +50,7 @@ describe("Navigation", () => {
     await navigation();
     expect(screen.getByRole("link", { name: "Zum Inhalt springen" })).toHaveAttribute("href", "#inhalt");
     expect(screen.getByRole("main")).toHaveAttribute("id", "inhalt");
-    const menuButton = screen.getByRole("button", { name: /Kontomenü/ });
+    const menuButton = screen.getByRole("button", { name: /^Konto von/ });
     await user.click(menuButton);
     const menu = await screen.findByRole("menu", { name: "Konto" });
     expect(within(menu).getByRole("menuitem", { name: "Mein Konto" })).toHaveAttribute("aria-current", "page");
@@ -59,7 +59,7 @@ describe("Navigation", () => {
   it("öffnet das Kontomenü am Auslöser, führt den Fokus hinein und zurück", async () => {
     const { user } = renderApp("/konto", { routes: accountRoutes });
     await navigation();
-    const menuButton = screen.getByRole("button", { name: /Kontomenü/ });
+    const menuButton = screen.getByRole("button", { name: /^Konto von/ });
     expect(menuButton).toHaveAttribute("aria-haspopup", "menu");
     await user.click(menuButton);
     const menu = await screen.findByRole("menu", { name: "Konto" });

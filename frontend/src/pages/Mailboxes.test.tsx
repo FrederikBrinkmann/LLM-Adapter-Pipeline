@@ -195,8 +195,11 @@ describe("Postfächer", () => {
     boxes[1] = { ...boxes[1], tls_info: { inbound: { version: "TLSv1.3", cipher: "TLS_AES_256_GCM_SHA384" } } };
     const { user } = setup({ "GET /mailboxes": boxes });
     const rows = await screen.findAllByRole("row");
-    expect(within(rows[1]).getByText(/TLS 1\.2 · ECDHE-RSA-AES256-GCM-SHA384 \(TLS 1\.2: zulässig bis Ende 2031/)).toBeInTheDocument();
-    expect(within(rows[2]).getByText("TLS 1.3 · TLS_AES_256_GCM_SHA384")).toBeInTheDocument();
+    expect(within(rows[1]).getByTitle(/TLS 1\.2 · ECDHE-RSA-AES256-GCM-SHA384 \(TLS 1\.2: zulässig bis Ende 2031/)).toBeInTheDocument();
+    expect(within(rows[1]).getByText("ECDHE-RSA-AES256-GCM-SHA384")).toBeInTheDocument();
+    expect(within(rows[1]).getByText(/zulässig bis Ende 2031 \(BSI\)/)).toBeInTheDocument();
+    expect(within(rows[1]).getByRole("button", { name: "Was heißt TLS?" })).toBeInTheDocument();
+    expect(within(rows[2]).getByTitle(/TLS 1\.3 · TLS_AES_256_GCM_SHA384/)).toBeInTheDocument();
     expect(within(rows[1]).getByText("Pausiert")).toBeInTheDocument();
     await user.click(within(rows[1]).getByRole("button", { name: "Passwort neu eingeben" }));
     expect(within(dialog()).getByText(/3-mal in Folge fehlgeschlagen/)).toBeInTheDocument();

@@ -4,6 +4,7 @@ import {
   type AccessMode, type Mailbox, type MailboxOptions, type MailboxTest, type MailProtocol, type ModelInfo, type UseCase,
 } from "../api";
 import { AsyncButton, SkeletonTable, useAsyncSubmit } from "../components/motion";
+import { Term } from "../components/Security";
 import { Alert, Empty, Loading, Modal, PageHead, useAction, useConfirm, useLoad } from "../components/ui";
 import {
   ACCESS_MODE_LABEL, ACCESS_MODES, PRESETS, PROTOCOL_LABEL, TLS_LABEL,
@@ -130,7 +131,13 @@ export default function Mailboxes() {
                   <td><b>{m.name}</b></td>
                   <td className="small">
                     {PROTOCOL_LABEL[m.protocol]} {m.host}:{m.port}{m.protocol === "imap" ? `, ${m.folder}` : ""}
-                    {m.tls_info?.inbound && <div className="muted" title="Zuletzt ausgehandelte Verschlüsselung">{tlsText(m.tls_info.inbound)}</div>}
+                    {m.tls_info?.inbound?.version && (
+                      <div className="muted" title={`Zuletzt ausgehandelte Verschlüsselung: ${tlsText(m.tls_info.inbound)}`}>
+                        {m.tls_info.inbound.version.replace("TLSv", "TLS ")}<Term name="TLS" label="" />
+                        <div className="mono" style={{ fontSize: 11, wordBreak: "break-all" }}>{m.tls_info.inbound.cipher}</div>
+                        {m.tls_info.inbound.version === "TLSv1.2" && <div className="small">zulässig bis Ende 2031 (BSI), 1.3 empfohlen</div>}
+                      </div>
+                    )}
                     {m.tls_min_version === "1.3" && <span className="badge ok">nur TLS 1.3</span>}
                   </td>
                   <td className="small">{m.username}</td>
