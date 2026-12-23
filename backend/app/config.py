@@ -16,7 +16,8 @@ DATA_DIR = ROOT_DIR / "data"
 
 
 def default_database_path() -> Path:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    # Kein mkdir hier: Einstellungen müssen auch bei schreibgeschütztem Code laden (Deploy-Tests, read_only-Container).
+    # Den Ordner legt db/session.py an, wenn die SQLite-Datei wirklich benutzt wird.
     return DATA_DIR / "pipeline.db"
 
 
