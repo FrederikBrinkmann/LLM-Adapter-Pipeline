@@ -8,6 +8,7 @@ import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Optional
+from urllib.parse import parse_qsl, urlsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
@@ -194,7 +195,11 @@ def _redact(value: Any, secrets: tuple[str, ...]) -> Any:
 
 
 def _secret_values(secrets: dict[str, Any]) -> tuple[str, ...]:
-    return tuple(v for v in secrets.values() if isinstance(v, str) and len(v) >= 4)
+    values = [v for v in secrets.values() if isinstance(v, str) and len(v) >= 4]
+    for value in list(values):
+        if value.startswith(("https://", "http://")):  # Adresse mit Signatur: auch die Teile im Query-String
+            values += [v for _, v in parse_qsl(urlsplit(value).query) if len(v) >= 8]
+    return tuple(sorted(set(values), key=len, reverse=True))
 
 
 def retry_after_seconds(value: str | None, now: datetime | None = None) -> float | None:

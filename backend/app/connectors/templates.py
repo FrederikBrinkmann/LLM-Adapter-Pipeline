@@ -272,7 +272,79 @@ ZAMMAD = Template(
 )
 
 
-CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD,)}
+# Microsoft Teams (Workflows) ---------------------------------------------------------------
+# Nur diese Angaben dürfen in die Karte: keine IBAN, kein Mailtext, keine Felder, kein Absender.
+TEAMS_ALLOWED = ("job_id", "link", "subject", "category_label", "priority", "risk")
+PRIORITY_DE = {"low": "niedrig", "medium": "normal", "high": "hoch", "urgent": "dringend"}
+
+
+class TeamsValues(_Values):
+    show_subject: bool = True
+    heading: str = Field(default="Neuer Vorgang in Inbound Lab", min_length=2, max_length=80)
+
+
+def _teams_config(v: TeamsValues) -> dict[str, Any]:
+    return {"url_secret": True, "method": "POST", "auth": {"type": "none"}, "success_codes": [200, 201, 202],
+            "send_idempotency_key": False}
+
+
+def _teams_card(safe: dict[str, Any], v: TeamsValues) -> dict[str, Any]:
+    subject = clip(without_contact(safe["subject"]), 150) if v.show_subject and safe["subject"] else ""
+    body: list[dict[str, Any]] = [
+        {"type": "TextBlock", "text": clip(v.heading, 80), "weight": "Bolder", "size": "Medium", "wrap": True},
+    ]
+    if subject:
+        body.append({"type": "TextBlock", "text": subject, "wrap": True})
+    body.append({"type": "FactSet", "facts": [
+        {"title": "Vorgang", "value": f"#{safe['job_id']}"},
+        {"title": "Kategorie", "value": clip(without_contact(safe["category_label"]), 80) or "–"},
+        {"title": "Priorität", "value": PRIORITY_DE.get(safe["priority"], clip(safe["priority"], 20))},
+    ]})
+    labels = [RISK_LABELS.get(code, "Hochrisiko") for code in safe["risk"] or []]
+    if labels:
+        body.append({"type": "TextBlock", "color": "Attention", "wrap": True, "weight": "Bolder",
+                     "text": "Achtung: " + "; ".join(dict.fromkeys(labels)) + ". Freigabe nur in Inbound Lab."})
+    card = {"$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard",
+            "version": "1.4", "body": body,
+            # Nur ein Link zurück: Freigaben und Antworten gibt es in Teams nicht
+            "actions": [{"type": "Action.OpenUrl", "title": "In Inbound Lab öffnen", "url": safe["link"]}]}
+    return {"type": "message", "attachments": [
+        {"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": card}]}
+
+
+def _teams_build(ctx: dict[str, Any], v: TeamsValues) -> dict[str, Any]:
+    return _teams_card({key: ctx.get(key) for key in TEAMS_ALLOWED}, v)
+
+
+TEAMS = Template(
+    id="teams",
+    name="Microsoft Teams",
+    group="Benachrichtigung",
+    summary="Meldet neue Vorgänge als Karte in einem Kanal. Nur Hinweis mit Link, keine Inhalte, keine Freigabe.",
+    type=ConnectorType.REST,
+    values_model=TeamsValues,
+    make_config=_teams_config,
+    build=_teams_build,
+    fields=(
+        FormField("heading", "Überschrift", "Erste Zeile der Karte.", default="Neuer Vorgang in Inbound Lab",
+                  required=True),
+        FormField("show_subject", "Betreff zeigen", "Betreff der Mail in der Karte (E-Mail-Adressen und IBAN "
+                  "werden entfernt). Aus: nur Vorgangsnummer.", "bool", default=True),
+    ),
+    secrets=(SecretField("url", "Workflow-Adresse",
+                         "In Teams: Workflows > „Post to a channel when a webhook request is received“, die "
+                         "angezeigte Adresse kopieren. Sie enthält eine Signatur und wird verschlüsselt gespeichert.",
+                         is_url=True),),
+    auth="Signatur in der Workflow-Adresse",
+    check="Sendet eine Testkarte in den Kanal",
+    notes=("Nur Benachrichtigung: Freigaben bleiben in Inbound Lab.",
+           "Keine IBAN, kein Mailtext, keine ausgelesenen Felder, kein Absender."),
+    sends=("Vorgangsnummer und Link", "Betreff (ohne Adressen und IBAN)", "Kategorie", "Priorität",
+           "Risikohinweis"),
+)
+
+
+CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD, TEAMS)}
 
 
 # Zugriff -----------------------------------------------------------------------------------

@@ -224,3 +224,115 @@ def test_template_connectors_are_validated_in_the_generic_api(client, admin_head
     assert bad.status_code == 422
     with get_session() as session:
         assert session.exec(select(Connector).where(Connector.name == "x")).first() is None
+
+
+# Microsoft Teams ---------------------------------------------------------------------------
+TEAMS_URL = ("https://prod-01.westeurope.logic.azure.com/workflows/abc/triggers/manual/paths/invoke"
+             "?api-version=2016-06-01&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=teams-signatur-0815")
+TEAMS_SIG = "teams-signatur-0815"
+
+
+def _teams(client, headers) -> dict:
+    return _create(client, headers, "teams", {"show_subject": True}, {"url": TEAMS_URL}, "Teams")
+
+
+def _texts(node) -> str:
+    return json.dumps(node, ensure_ascii=False)
+
+
+@respx.mock
+def test_teams_card_contains_only_allowed_facts(client, admin_headers):
+    connector = _teams(client, admin_headers)
+    assert connector["config"]["url"] is None and connector["config"]["url_secret"] is True
+    assert connector["secrets_set"] == ["url"]
+    _no_secret(TEAMS_SIG, connector, client.get("/connectors", headers=admin_headers).json())
+    route = respx.post(TEAMS_URL).mock(return_value=httpx.Response(202))
+
+    job_id = _job(connector_id=connector["id"], subject=f"Neue Bankverbindung {IBAN} von kunde@example.org",
+                  category="bank_change", fields={"iban": IBAN, "name": "Erika Muster", "telefon": "0151 123456"},
+                  risk=["bank_change_text", "iban_first_seen"])
+    delivery = _deliver_once()
+    assert delivery.status == DeliveryStatus.DELIVERED
+    request = route.calls.last.request
+    assert "Authorization" not in request.headers  # die Signatur steckt in der Adresse
+    sent = request.content.decode()
+    for forbidden in (IBAN, "DE89 3704", "kunde@example.org", "Erika Muster", "0151 123456", "Mailtext",
+                      "Kundin meldet fehlende Lieferung"):
+        assert forbidden not in sent, forbidden
+    body = json.loads(sent)
+    assert body["type"] == "message"
+    card = body["attachments"][0]["content"]
+    assert body["attachments"][0]["contentType"] == "application/vnd.microsoft.card.adaptive"
+    assert card["type"] == "AdaptiveCard"
+    facts = {f["title"]: f["value"] for f in next(b for b in card["body"] if b["type"] == "FactSet")["facts"]}
+    assert facts == {"Vorgang": f"#{job_id}", "Kategorie": "Reklamation", "Priorität": "hoch"}
+    assert "Neue Bankverbindung [IBAN entfernt] von [Adresse entfernt]" in _texts(card)
+    assert "Mail kündigt eine neue Bankverbindung an" in _texts(card)  # Risikohinweis
+    # Nur ein Link zurück, keine Freigabe aus Teams
+    assert card["actions"] == [{"type": "Action.OpenUrl", "title": "In Inbound Lab öffnen",
+                                "url": f"{settings.public_base}/inbox/{job_id}"}]
+
+
+def test_teams_card_builder_ignores_everything_outside_the_allowlist():
+    from backend.app.connectors import templates
+
+    ctx = {**templates.sample_context(), "subject": "Rechnung", "fields": {"iban": IBAN},
+           "payload": {"iban": IBAN}, "summary": IBAN, "sender_email": "x@example.org", "text": IBAN}
+    card = templates.TEAMS.build(ctx, templates.TeamsValues())
+    assert IBAN not in _texts(card) and "x@example.org" not in _texts(card)
+    assert set(templates.TEAMS_ALLOWED) == {"job_id", "link", "subject", "category_label", "priority", "risk"}
+    hidden = templates.TEAMS.build(ctx, templates.TeamsValues(show_subject=False))
+    assert "Rechnung" not in _texts(hidden)
+
+
+@respx.mock
+def test_teams_check_sends_a_test_card(client, admin_headers):
+    connector = _teams(client, admin_headers)
+    route = respx.post(TEAMS_URL).mock(return_value=httpx.Response(202))
+    result = client.post(f"/connectors/{connector['id']}/check", headers=admin_headers).json()
+    assert result == {"ok": True, "status_code": 202, "message": "Testvorgang gesendet", "mode": "send"}
+    assert "Testvorgang von Inbound Lab" in route.calls.last.request.content.decode()
+
+
+def test_teams_url_must_be_public_https(client, admin_headers, monkeypatch):
+    monkeypatch.setattr(settings, "allow_private_targets", False)
+    for url in ("http://prod-01.westeurope.logic.azure.com/x", "https://127.0.0.1/x", "kein-url"):
+        response = client.post("/connectors/from-template", headers=admin_headers, json={
+            "template": "teams", "name": "Teams", "values": {}, "secrets": {"url": url}})
+        assert response.status_code == 422, url
+
+
+# Fehlerfälle je Vorlage: 401 endgültig, 429 mit Retry-After, 5xx mit Wiederholung ------------------
+ERROR_CASES = {
+    "teams": ({"show_subject": True}, {"url": TEAMS_URL}, TEAMS_URL, TEAMS_SIG),
+}
+
+
+@pytest.mark.parametrize("template", sorted(ERROR_CASES))
+@respx.mock
+def test_error_cases_per_template(template, client, admin_headers, monkeypatch):
+    monkeypatch.setattr(settings, "retry_base_seconds", 0)
+    values, secrets, url, secret = ERROR_CASES[template]
+    connector = _create(client, admin_headers, template, values, secrets, f"Fehler {template}")
+    route = respx.post(url).mock(return_value=httpx.Response(401, json={"echo": secret}))
+    job_id = _job(connector_id=connector["id"], risk=[], approvals=0)
+    failed = _deliver_once()
+    assert failed.status == DeliveryStatus.FAILED and failed.attempts == 1 and "HTTP 401" in failed.last_error
+    _no_secret(secret, failed.last_error, failed.response_body,
+               client.get(f"/jobs/{job_id}", headers=admin_headers).json())
+
+    route.mock(return_value=httpx.Response(429, headers={"Retry-After": "90"}))
+    with get_session() as session:
+        schedule_deliveries(session, session.get(Job, job_id), [connector["id"]])
+    before = utcnow()
+    waiting = _deliver_once()
+    assert waiting.status == DeliveryStatus.PENDING and waiting.next_attempt_at >= before + timedelta(seconds=89)
+
+    route.mock(return_value=httpx.Response(502))
+    with get_session() as session:
+        stored = session.get(Delivery, waiting.id)
+        stored.next_attempt_at = utcnow()
+        session.add(stored)
+        session.commit()
+    retry = _deliver_once()
+    assert retry.status == DeliveryStatus.PENDING and "HTTP 502" in retry.last_error and retry.attempts == 2
