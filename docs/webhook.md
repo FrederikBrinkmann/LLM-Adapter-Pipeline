@@ -15,22 +15,36 @@ X-Inbound-Signature: sha256=5d0c…
 
 ```json
 {
+  "schema_version": 1,
   "id": "ilab-3-1287-5",
   "event": "case.created",
   "created_at": "2026-12-19T10:12:03+00:00",
+  "job": {
+    "id": 1287,
+    "url": "https://inbound.example/app/inbox/1287",
+    "category": "invoice",
+    "priority": "medium"
+  },
   "data": { "…": "Ergebnis des Mappings" }
 }
 ```
 
+- `schema_version` nennt den Aufbau des Umschlags. Neue Felder können ohne neue Version hinzukommen;
+  wird ein Feld umbenannt, entfernt oder anders belegt, steigt die Version. Prüfen Sie die Version und
+  ignorieren Sie unbekannte Felder.
+- `job` enthält nur Nummer, Link, Kategorie und Priorität des Vorgangs, keine Inhalte. Inhalte stehen in
+  `data` und bestimmt allein das Mapping des Use-Cases.
 - `id` und der Header `Idempotency-Key` sind für einen Vorgang und ein Zielsystem immer gleich, auch bei Wiederholungen. Speichern Sie die ID und ignorieren Sie Duplikate.
-- `event` ist im Konnektor einstellbar, Standard ist `case.created`. Der Verbindungstest sendet ein Probe-Payload.
+- `event` ist im Konnektor einstellbar, Standard ist `case.created`. Der Verbindungstest sendet ein Probe-Payload
+  mit `"test": true` in `data`.
+- Vorlagen für n8n und Make und wie Sie dort die Signatur prüfen: [zielsysteme.md](zielsysteme.md#n8n-und-make).
 
 ## Antwort
 
 | Ihre Antwort | Verhalten |
 |---|---|
 | `200`, `201`, `202`, `204` | zugestellt |
-| `408`, `425`, `429`, `5xx`, Zeitüberschreitung, Netzwerkfehler | Wiederholung mit wachsendem Abstand, bis zu 6 Versuche |
+| `408`, `425`, `429`, `5xx`, Zeitüberschreitung, Netzwerkfehler | Wiederholung mit wachsendem Abstand, bis zu 6 Versuche; `Retry-After` (Sekunden oder Datum, höchstens 1 Stunde) wird beachtet |
 | andere `4xx` | endgültig fehlgeschlagen, sichtbar im „Posteingang“ und von Hand wiederholbar |
 
 Gibt Ihr System eine Vorgangsnummer zurück (`id`, `ticket_id`, `reference`, `key` oder `number` im JSON), erscheint sie beim

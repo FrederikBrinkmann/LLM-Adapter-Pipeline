@@ -302,9 +302,55 @@ def test_teams_url_must_be_public_https(client, admin_headers, monkeypatch):
         assert response.status_code == 422, url
 
 
+# n8n und Make ------------------------------------------------------------------------------
+SIGNING = "signier-geheimnis-1234567890"
+
+
+@pytest.mark.parametrize("template,url", [("n8n", "https://n8n.example/webhook/inbound"),
+                                          ("make", "https://hook.eu1.make.example/abc123")])
+@respx.mock
+def test_automation_webhook_is_signed_and_versioned(template, url, client, admin_headers):
+    from backend.app.connectors import verify_webhook
+
+    connector = _create(client, admin_headers, template, {"url": url, "event": "case.approved"},
+                        {"signing_secret": SIGNING}, template)
+    assert connector["type"] == "webhook" and connector["config"]["template"]["id"] == template
+    route = respx.post(url).mock(return_value=httpx.Response(200, json={"ok": True}))
+    job_id = _job(connector_id=connector["id"])
+    assert _deliver_once().status == DeliveryStatus.DELIVERED
+    request = route.calls.last.request
+    assert verify_webhook(SIGNING, request.headers["X-Inbound-Timestamp"], request.content,
+                          request.headers["X-Inbound-Signature"])
+    assert not verify_webhook("falsch", request.headers["X-Inbound-Timestamp"], request.content,
+                              request.headers["X-Inbound-Signature"])
+    envelope = json.loads(request.content)
+    assert envelope["schema_version"] == 1 and envelope["event"] == "case.approved"
+    assert envelope["id"] == request.headers["Idempotency-Key"]
+    assert envelope["job"] == {"id": job_id, "url": f"{settings.public_base}/inbox/{job_id}",
+                               "category": "complaint", "priority": "high"}
+    assert envelope["data"] == {"title": "Lieferung fehlt", "fields": {"bestellnummer": "A-1001", "iban": IBAN}}
+
+    check = client.post(f"/connectors/{connector['id']}/check", headers=admin_headers).json()
+    assert check["ok"] and check["mode"] == "send"
+    test_event = route.calls.last.request
+    assert json.loads(test_event.content)["data"]["test"] is True
+    assert verify_webhook(SIGNING, test_event.headers["X-Inbound-Timestamp"], test_event.content,
+                          test_event.headers["X-Inbound-Signature"])
+
+
+def test_automation_webhook_requires_a_signing_secret(client, admin_headers):
+    response = client.post("/connectors/from-template", headers=admin_headers, json={
+        "template": "n8n", "name": "n8n", "values": {"url": "https://n8n.example/webhook/x"}})
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "secret_missing"
+
+
 # Fehlerfälle je Vorlage: 401 endgültig, 429 mit Retry-After, 5xx mit Wiederholung ------------------
 ERROR_CASES = {
     "teams": ({"show_subject": True}, {"url": TEAMS_URL}, TEAMS_URL, TEAMS_SIG),
+    "n8n": ({"url": "https://n8n.example/webhook/f"}, {"signing_secret": SIGNING}, "https://n8n.example/webhook/f",
+            SIGNING),
+    "make": ({"url": "https://hook.eu1.make.example/f"}, {"signing_secret": SIGNING},
+             "https://hook.eu1.make.example/f", SIGNING),
 }
 
 

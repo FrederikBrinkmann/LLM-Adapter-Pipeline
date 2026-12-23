@@ -344,7 +344,60 @@ TEAMS = Template(
 )
 
 
-CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD, TEAMS)}
+# n8n und Make: signierter Webhook ----------------------------------------------------------
+class AutomationValues(_Values):
+    url: HttpUrl
+    event: str = Field(default="case.created", pattern=r"^[a-z][a-z0-9_.-]{1,60}$")
+
+    @field_validator("url")
+    @classmethod
+    def _https(cls, value: HttpUrl) -> HttpUrl:
+        if value.scheme != "https":
+            raise ValueError("Bitte eine https-Adresse angeben")
+        return value
+
+
+def _automation_config(v: AutomationValues) -> dict[str, Any]:
+    return {"url": str(v.url), "event": v.event}
+
+
+_SIGNING = SecretField("signing_secret", "Signing-Secret",
+                       "Langer Zufallswert, z. B. 32 Zeichen. Derselbe Wert gehört in die Prüfung im Workflow "
+                       "(siehe Anleitung).")
+_AUTOMATION_SENDS = ("Umschlag mit schema_version, id, event, created_at", "Vorgangsnummer, Link, Kategorie, Priorität",
+                     "Payload aus dem Mapping des Use-Cases")
+
+
+def _automation(template_id: str, name: str, url_help: str, placeholder: str) -> Template:
+    return Template(
+        id=template_id,
+        name=name,
+        group="Automatisierung",
+        summary="Signierter Webhook mit versioniertem Payload. Ihr Workflow prüft die Signatur und arbeitet weiter.",
+        type=ConnectorType.WEBHOOK,
+        values_model=AutomationValues,
+        make_config=_automation_config,
+        build=None,
+        fields=(
+            FormField("url", "Webhook-Adresse", url_help, "url", required=True, placeholder=placeholder),
+            FormField("event", "Event", "Steht im Feld event, damit ein Workflow mehrere Arten unterscheiden kann.",
+                      default="case.created", required=True),
+        ),
+        secrets=(_SIGNING,),
+        auth="HMAC-SHA256 in X-Inbound-Signature",
+        check="Sendet einen signierten Testvorgang",
+        notes=("Ihr Workflow muss die Signatur prüfen, bevor er etwas tut.",
+               "Freigaben bleiben in Inbound Lab: Antworten des Workflows werden nicht ausgewertet."),
+        sends=_AUTOMATION_SENDS,
+    )
+
+
+N8N = _automation("n8n", "n8n", "Production-URL des Webhook-Knotens (nicht die Test-URL).",
+                  "https://n8n.firma.de/webhook/…")
+MAKE = _automation("make", "Make", "Adresse des Moduls „Custom webhook“.", "https://hook.eu1.make.com/…")
+
+
+CATALOG: dict[str, Template] = {t.id: t for t in (ZAMMAD, TEAMS, N8N, MAKE)}
 
 
 # Zugriff -----------------------------------------------------------------------------------
