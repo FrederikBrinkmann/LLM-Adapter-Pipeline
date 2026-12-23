@@ -3,6 +3,8 @@
 Postfächer werden im Admin-Frontend angelegt (Zugangsdaten verschlüsselt in der DB).
 Jedes Postfach merkt sich, bis wohin es gelesen hat (sync_cursor); doppelte Mails erkennt die
 Pipeline zusätzlich an (Postfach, Message-ID).
+
+Abgerufen werden nur Postfächer freigeschalteter Mandanten (LLM_PIPELINE_MAIL_TENANT_IDS).
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from sqlmodel import select  # noqa: E402
 
+from backend.app.config import settings  # noqa: E402
 from backend.app.db import Mailbox, get_session, init_db, utcnow  # noqa: E402
 from backend.app.llm.setup import initialize_models  # noqa: E402
 from backend.app.services.mail import poll_mailbox  # noqa: E402
@@ -35,7 +38,8 @@ def due_mailboxes() -> list[int]:
         return [
             b.id
             for b in boxes
-            if b.last_polled_at is None or b.last_polled_at + timedelta(seconds=b.poll_interval_seconds) <= now
+            if settings.mail_allowed_for(b.tenant_id)
+            and (b.last_polled_at is None or b.last_polled_at + timedelta(seconds=b.poll_interval_seconds) <= now)
         ]
 
 

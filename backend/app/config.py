@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, computed_field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# Listen aus Umgebungsvariablen: JSON-Liste, kommagetrennt oder leer (docker compose reicht leere Werte durch)
+TextList = Annotated[list[str], NoDecode]
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = ROOT_DIR / "data"
@@ -64,6 +67,10 @@ class Settings(BaseSettings):
     oidc_kunden_issuer: str = "https://raum5.tech/auth/realms/kunden"
     oidc_kunden_client_id: str = "inbound"
     oidc_kunden_client_secret: str | None = None
+    # Kunden-Realm: Konten über diese Identitätsanbieter (Claim identity_provider) oder mit dieser
+    # Realm-Rolle (Claim raum5_rollen) erhalten keinen Zugang, z. B. über Google verknüpfte Konten
+    oidc_kunden_blocked_idps: TextList = Field(default_factory=lambda: ["google"])
+    oidc_kunden_blocked_role: str = "google-konto"
     oidc_staff_issuer: str = "https://raum5.tech/auth/realms/raum5"
     oidc_staff_client_id: str = "inbound-staff"
     oidc_staff_client_secret: str | None = None
@@ -88,6 +95,7 @@ class Settings(BaseSettings):
     max_pending_invites: int = 20
     max_members: int = 10
     max_mailboxes: int = 3
+    max_mailboxes_sandbox: int = Field(default=1, description="Postfächer in Sandbox-Mandanten")
     max_email_bytes: int = 100_000
     max_request_bytes: int = 1_000_000
     rate_limit_auth_per_minute: int = 30
@@ -99,12 +107,55 @@ class Settings(BaseSettings):
     rate_limit_replies_per_minute: int = Field(default=5, description="Antworten senden oder als Entwurf ablegen")
     rate_limit_reply_drafts_per_minute: int = Field(default=20, description="Antwortentwürfe vom Sprachmodell")
     rate_limit_mailbox_tests_per_minute: int = 10
+    # Schutz fremder Mailserver: Verbindungstests je Mandant und Stunde, fehlgeschlagene Anmeldungen je
+    # Zielserver und Tag (über alle Mandanten), Pause eines Postfachs nach Fehlversuchen in Folge
+    mailbox_tests_per_hour: int = 5
+    mail_auth_failures_per_host_per_day: int = 10
+    mail_auth_failures_before_pause: int = 3
+    mail_require_verified_email: bool = Field(
+        default=True, description="Postfächer anlegen nur mit bestätigter E-Mail-Adresse (Anmeldung über OIDC)"
+    )
     # Was Postfächer im Postfach selbst tun dürfen. Ohne Freischaltung nur lesen: Entwürfe ablegen und
     # Senden erst, wenn Betrieb und Rechtstexte dafür bereit sind.
     mail_access_modes: list[Literal["read_only", "drafts", "send_with_approval"]] = Field(
         default=["read_only"],
         description="Erlaubte Zugriffsmodi für Postfächer, z. B. [\"read_only\",\"drafts\",\"send_with_approval\"]",
     )
+    mail_tenant_ids: TextList = Field(
+        default_factory=list,
+        description="Mandanten (IDs), die Postfächer anlegen und abrufen lassen dürfen, z. B. [\"1\"]; "
+        "leer = niemand, \"*\" = alle (nur Entwicklung und Tests)",
+    )
+
+    # Sicherheit der Eingänge (siehe docs/sicherheit.md)
+    injection_threshold: float = Field(
+        default=0.5, ge=0, le=1, description="Ab dieser Punktzahl gilt eine Mail als Versuch, dem Modell Anweisungen zu geben"
+    )
+    pseudonymize_models: Literal["off", "third_country", "external", "all"] = Field(
+        default="external",
+        description="Personenbezogene Angaben vor dem Modell ersetzen: external = alle Modelle außer lokalen",
+    )
+    dns_enabled: bool = Field(default=True, description="DNS-Abfragen der Absenderdomain (DKIM, SPF, DMARC ...)")
+    dns_resolver: TextList = Field(default_factory=list, description="Resolver-Adressen; leer = System-Resolver")
+    dns_timeout_seconds: float = 2.0
+    dns_cache_seconds: int = 3600
+    trusted_authserv_ids: TextList = Field(
+        default_factory=list,
+        description="authserv-id des eigenen Mailservers in Authentication-Results; leer = nur der oberste Kopf zählt",
+    )
+    # Spam und unerwünschte Inhalte (Voreinstellung je Mandant in tenant.settings.spam_filter)
+    spam_threshold: int = Field(default=70, ge=1, le=100, description="Ab hier Spam: kein Sprachmodell, keine Zustellung")
+    spam_suspect_threshold: int = Field(default=40, ge=1, le=100, description="Ab hier verdächtig: Prüfung durch Menschen")
+    spam_feeds_dir: str | None = Field(default=None, description="Ablage der Sperrlisten; leer = data/feeds")
+    spam_provider_headers: bool = Field(default=True, description="Spam-Urteil des Mailservers (X-Spam-*) berücksichtigen")
+    dnsbl_enabled: bool = Field(default=False, description="DNS-Sperrlisten abfragen (Spamhaus, SURBL ...); Nutzungsbedingungen beachten")
+    dnsbl_ip_zones: TextList = Field(default_factory=lambda: ["zen.spamhaus.org"])
+    dnsbl_domain_zones: TextList = Field(default_factory=lambda: ["dbl.spamhaus.org"])
+    dnsbl_dqs_key_file: str | None = Field(default=None, description="Datei mit dem Spamhaus-DQS-Schlüssel (wird nie geloggt)")
+    allow_password_auth_in_production: bool = Field(
+        default=False, description="Passwort-Anmeldung in Produktion ausdrücklich erlauben (nur Notfall)"
+    )
+
     max_use_case_versions: int = Field(
         default=50, description="Versionen je Use-Case; ältere ohne Vorgänge werden beim Speichern gelöscht"
     )
@@ -157,6 +208,11 @@ class Settings(BaseSettings):
     # Worker
     worker_poll_interval: float = 1.0
     worker_max_attempts: int = 4
+    # Sandbox-Mandanten haben meist nur eine Person: dort ausnahmsweise eine Freigabe genügen lassen (Standard: nein)
+    four_eyes_sandbox_exception: bool = False
+    # Jobs in PROCESSING und Zustellungen in DELIVERING, die so lange nicht fertig wurden (Absturz,
+    # Neustart), gehen zurück in die Warteschlange; nach der letzten Wiederholung gelten sie als fehlgeschlagen
+    worker_stuck_minutes: int = Field(default=15, ge=1)
     delivery_max_attempts: int = 6
     retry_base_seconds: float = 5.0
 
@@ -175,6 +231,7 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
 
     @field_validator("backend_cors_origins", "llm_model_ids", "superadmin_staff_usernames", "superadmin_staff_subjects",
+                     "dns_resolver", "trusted_authserv_ids", "oidc_kunden_blocked_idps", "dnsbl_ip_zones", "dnsbl_domain_zones",
                      mode="before")
     @classmethod
     def _parse_list(cls, value: Any) -> Any:
@@ -184,6 +241,19 @@ class Settings(BaseSettings):
                 return json.loads(text)
             return [item.strip() for item in text.split(",") if item.strip()]
         return value
+
+    @field_validator("mail_tenant_ids", mode="after")
+    @classmethod
+    def _ids_as_text(cls, value: list[Any]) -> list[str]:
+        return [str(v).strip() for v in value]
+
+    @field_validator("mail_tenant_ids", mode="before")
+    @classmethod
+    def _ids_before(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            text = value.strip()
+            value = json.loads(text) if text.startswith("[") else [v for v in text.split(",") if v.strip()]
+        return [str(v) for v in value] if isinstance(value, list) else value
 
     @field_validator("cookie_secure", mode="before")
     @classmethod
@@ -199,6 +269,15 @@ class Settings(BaseSettings):
         if self.database_url_override:
             return self.database_url_override
         return f"sqlite:///{self.database_path}"
+
+    def mail_allowed_for(self, tenant_id: int | None) -> bool:
+        """Darf dieser Mandant Postfächer anlegen und abrufen lassen?"""
+        allowed = {str(v).strip() for v in self.mail_tenant_ids}
+        return "*" in allowed or (tenant_id is not None and str(tenant_id) in allowed)
+
+    @property
+    def feeds_dir(self) -> Path:
+        return Path(self.spam_feeds_dir) if self.spam_feeds_dir else DATA_DIR / "feeds"
 
     @property
     def is_production(self) -> bool:

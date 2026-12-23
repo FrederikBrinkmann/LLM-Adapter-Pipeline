@@ -1,24 +1,14 @@
 """Sitzungen widerrufen, Superadmin nach sub, Einladungen nur mit bestätigter E-Mail-Adresse."""
 from __future__ import annotations
 
-import pytest
-import respx
 from sqlmodel import select
 
 from backend.app.config import settings
 from backend.app.db import Role, Tenant, User, get_session
 from backend.app.routes.members import create_invite
 
-from .oidc_helpers import CSRF, FakeIdP, configure, login
+from .oidc_helpers import CSRF, login
 
-
-@pytest.fixture
-def idp(monkeypatch):
-    configure(monkeypatch)
-    fake = FakeIdP()
-    with respx.mock(assert_all_called=False) as router:
-        fake.install(router)
-        yield fake
 
 
 def _token(link: str) -> str:

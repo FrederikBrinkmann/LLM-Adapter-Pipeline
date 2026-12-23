@@ -32,6 +32,8 @@ class JobStatus(str, Enum):
     DELIVERED = "delivered"
     REJECTED = "rejected"
     FAILED = "failed"
+    # Spam/Unerwünscht: vor dem Sprachmodell aussortiert; "Kein Spam" setzt auf queued zurück
+    SPAM = "spam"
 
 
 class DeliveryStatus(str, Enum):
@@ -201,6 +203,12 @@ class Mailbox(SQLModel, table=True):
     smtp_host: Optional[str] = None
     smtp_port: int = 465
     smtp_tls_mode: str = "ssl"
+    # Mindestversion für eigene Verbindungen: "1.2" (Standard) oder "1.3" (nur TLS 1.3)
+    tls_min_version: str = "1.2"
+    # Zuletzt ausgehandelt, je Verbindung: {"inbound": {"version", "cipher", "at"}, "smtp": {...}}
+    tls_info: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSON))
+    # Kennungen (authserv-id) des eigenen Mailservers, dessen Authentication-Results zählen; leer = keiner
+    trusted_authserv_ids: Optional[list[str]] = Field(default=None, sa_column=Column(JSON))
     smtp_username: Optional[str] = None  # leer = wie beim Eingang
     smtp_password_encrypted: Optional[str] = Field(default=None, sa_column=Column(Text))  # leer = wie beim Eingang
     from_email: Optional[str] = None
@@ -217,7 +225,27 @@ class Mailbox(SQLModel, table=True):
     poll_interval_seconds: int = 60
     last_polled_at: Optional[datetime] = None
     last_error: Optional[str] = None
+    # Fehlgeschlagene Anmeldungen beim Abruf in Folge; ab LLM_PIPELINE_MAIL_AUTH_FAILURES_BEFORE_PAUSE pausiert
+    # das Postfach, bis jemand das Passwort neu eingibt
+    auth_failures: int = 0
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class MailConnectionAttempt(SQLModel, table=True):
+    """Verbindungstests und fehlgeschlagene Anmeldungen, für Grenzen je Mandant und je Zielserver.
+
+    Verhindert, dass dieser Dienst zum Durchprobieren fremder Zugangsdaten dient. Kein Benutzername,
+    kein Passwort, nur Server und Ergebnis. Einträge werden nach zwei Tagen gelöscht (Aufbewahrung).
+    """
+
+    __tablename__ = "mail_connection_attempts"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(index=True)
+    host: str = Field(index=True)
+    kind: str = "test"  # test | poll
+    auth_failed: bool = False
+    created_at: datetime = Field(default_factory=utcnow, index=True)
 
 
 class Job(SQLModel, table=True):
@@ -250,6 +278,10 @@ class Job(SQLModel, table=True):
     llm_usage: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     # Anhänge nur als Angaben (Name, Typ, Größe); Inhalte werden nie gespeichert oder ans Modell gegeben
     attachments: Optional[list[dict[str, Any]]] = Field(default=None, sa_column=Column(JSON))
+    # Prüfungen vor und nach dem Modell (docs/sicherheit.md): Bereinigung, Anweisungsversuche,
+    # Absender-Vertrauen, Spam, Hochrisiko, Prüfung der Werte. Nur Zählwerte und Ergebnisse, keine Inhalte.
+    security: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    injection_suspected: bool = Field(default=False, index=True)
 
     attempts: int = 0
     next_attempt_at: datetime = Field(default_factory=utcnow, index=True)
@@ -326,6 +358,7 @@ __all__ = [
     "Job",
     "JobStatus",
     "Mailbox",
+    "MailConnectionAttempt",
     "Membership",
     "Role",
     "Tenant",

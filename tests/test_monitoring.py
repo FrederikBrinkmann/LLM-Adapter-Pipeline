@@ -1,4 +1,4 @@
-"""Monitoring-Ereignisse (Vertrag v1): jede geschriebene Zeile muss einer erlaubten Form entsprechen."""
+"""Monitoring-Ereignisse (Vertrag v1 bis v3): jede geschriebene Zeile muss einer erlaubten Form entsprechen."""
 from __future__ import annotations
 
 import json
@@ -23,6 +23,10 @@ ALLOWED = {
     "auth": {"outcome": {"login", "signup", "invite_accepted", "denied", "logout"}},
     "http": {"window_s": {60}, "requests": int, "server_errors": int, "slow": int},
     "queue": {"pending": int, "oldest_s": int},
+    # v3: Sicherheitsschichten (nur Codes)
+    "guard": {"signal": {"injection_suspected", "spam", "spam_suspect", "sender_caution", "high_risk",
+                         "check_failed"}},
+    "dlp_blocked": {"action": {"draft", "send", "followup"}},
 }
 ORDER = {
     "job": ["v", "event", "outcome", "duration_ms", "provider"],
@@ -30,18 +34,21 @@ ORDER = {
     "auth": ["v", "event", "outcome"],
     "http": ["v", "event", "window_s", "requests", "server_errors", "slow"],
     "queue": ["v", "event", "pending", "oldest_s"],
+    "guard": ["v", "event", "signal"],
+    "dlp_blocked": ["v", "event", "action"],
 }
-COMPONENT = {"job": "worker", "delivery": "worker", "queue": "worker", "auth": "api", "http": "api"}
+COMPONENT = {"job": {"worker"}, "delivery": {"worker"}, "queue": {"worker"}, "auth": {"api"}, "http": {"api"},
+             "guard": {"api", "worker"}, "dlp_blocked": {"api"}}
 
 
 def check_line(line: str, component: str) -> dict:
     assert len(line.encode()) <= 256
     assert re.fullmatch(r'\{[a-z_":,0-9]*\}', line), line  # nur Kleinbuchstaben, Ziffern, Struktur
     record = json.loads(line)
-    assert record["v"] == 1
     event = record["event"]
+    assert record["v"] == monitoring.EVENT_VERSIONS.get(event, 1)
     assert list(record) == ORDER[event], line
-    assert COMPONENT[event] == component
+    assert component in COMPONENT[event]
     for key, rule in ALLOWED[event].items():
         value = record[key]
         if rule is int:
@@ -113,7 +120,9 @@ def test_all_emitted_lines_match_the_contract(client, seeded, events_dir, monkey
     respx.post(url__regex=r"http://demo-target\.test/collections/.*/records").mock(side_effect=lambda r: next(responses))
     for sample in (SAMPLES["kundenservice"][0], SAMPLES["versicherung-schaden"][2]):
         slug = "kundenservice" if sample in SAMPLES["kundenservice"] else "versicherung-schaden"
-        client.post("/ingest", headers=headers, json={"use_case": slug, "text": sample["text"]})
+        client.post("/ingest", headers=headers, json={"use_case": slug, "text": sample["text"],
+                                                      "sender_email": sample["sender_email"],
+                                                      "sender_name": sample["sender_name"]})
     emit_queue()
     run_worker_until_idle()
     emit_queue()

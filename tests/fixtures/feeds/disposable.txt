@@ -1,0 +1,5 @@
+wegwerf-mail.example
+trashmail.test
+10minuten.example
+einmal-adresse.test
+spam-box.example

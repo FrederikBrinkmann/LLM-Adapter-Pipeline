@@ -102,6 +102,14 @@ def _config_ratelimit(principal) -> None:
     ratelimit.hit("config-save", f"tenant:{principal.tenant_id}", settings.rate_limit_config_saves_per_minute)
 
 
+def review_first(config: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(config, dict) or not isinstance(config.get("categories"), list):
+        return config
+    categories = [{**c, "auto_deliver": c.get("auto_deliver", False)} if isinstance(c, dict) else c
+                  for c in config["categories"]]
+    return {**config, "categories": categories}
+
+
 @router.post("", status_code=201)
 def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbSession) -> dict:
     _config_ratelimit(principal)
@@ -112,6 +120,9 @@ def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbS
     ).first()
     if exists:
         raise HTTPException(409, f"Kürzel '{slug}' ist schon vergeben")
+    # Neue Anwendungsfälle: erst prüfen, dann automatisch zustellen. Ohne ausdrückliche Angabe steht
+    # auto_deliver deshalb auf false; gespeicherte Konfigurationen behalten den bisherigen Standard (true).
+    body.config = review_first(body.config)
     try:
         validate_config(body.config)
     except ValidationError as exc:

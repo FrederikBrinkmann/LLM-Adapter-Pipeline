@@ -16,7 +16,10 @@ from .. import monitoring, ratelimit
 from ..audit import audit_principal
 from ..channels import ChannelError
 from ..config import settings
+from ..db import Tenant
 from ..deps import DbSession, ReviewerPrincipal
+from ..security import dlp
+from ..security.sanitize import strip_invisible
 from ..services import replies
 from ..services.usecases import load_config
 from .jobs import get_job_for
@@ -35,7 +38,12 @@ class ReplyIn(BaseModel):
     def _one_line(cls, value: str) -> str:
         if any(c in value for c in "\r\n\x00"):
             raise ValueError("Der Betreff muss eine Zeile sein")
-        return value
+        return strip_invisible(value)
+
+    @field_validator("body")
+    @classmethod
+    def _visible(cls, value: str) -> str:
+        return strip_invisible(value)  # was Prüfer nicht sehen, geht nicht hinaus
 
 
 class ReplySend(ReplyIn):
@@ -50,6 +58,19 @@ def _forbidden(exc: replies.ReplyNotAllowed) -> HTTPException:
 def _check_recipient(body: ReplyIn, recipient: str | None) -> None:
     if body.recipient_email and recipient and body.recipient_email.strip().lower() != recipient.lower():
         raise HTTPException(422, {"code": "recipient_mismatch", "message": "Antworten gehen nur an den Absender des Vorgangs"})
+
+
+def check_outgoing(session, principal, job, mailbox, text: str, action: str) -> None:
+    """Datenabfluss-Prüfung: blockiert mit Erklärung, der Mensch kann den Text ändern."""
+    tenant = session.get(Tenant, job.tenant_id)
+    config = load_config(session, job.use_case_id, job.use_case_version)
+    _, signature = replies.sender_identity(tenant, config, mailbox)
+    violations = dlp.check(session, job, text, mailbox=mailbox, signature=signature)
+    if violations:
+        monitoring.emit("api", "dlp_blocked", action=action)
+        audit_principal(session, principal, "reply.blocked", target_type="job", target_id=job.id,
+                        details={"action": action, "violations": sorted({v.code for v in violations})})
+        raise HTTPException(422, dlp.explain(violations))
 
 
 def _audit_details(mailbox_id: int, body: str, **extra) -> dict:
@@ -97,6 +118,7 @@ async def save_draft(job_id: int, body: ReplyIn, principal: ReviewerPrincipal, s
         message = replies.compose(job, mailbox, caps.recipient or "", body.subject, body.body)
     except replies.ReplyNotAllowed as exc:
         raise _forbidden(exc) from exc
+    check_outgoing(session, principal, job, mailbox, f"{body.subject}\n{body.body}", "draft")
     try:
         folder = await asyncio.to_thread(replies.save_draft, mailbox, message)
     except ChannelError as exc:
@@ -121,6 +143,7 @@ async def send_reply(job_id: int, body: ReplySend, principal: ReviewerPrincipal,
         message = replies.compose(job, mailbox, caps.recipient, body.subject, body.body)
     except replies.ReplyNotAllowed as exc:
         raise _forbidden(exc) from exc
+    check_outgoing(session, principal, job, mailbox, f"{body.subject}\n{body.body}", "send")
     try:
         result = await asyncio.to_thread(replies.send, mailbox, message, caps.recipient)
     except ChannelError as exc:

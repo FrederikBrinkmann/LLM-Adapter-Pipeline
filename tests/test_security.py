@@ -111,7 +111,9 @@ def test_demo_connector_is_exempt_by_type(client, admin_headers, strict_targets)
 
     respx.post("http://demo-target.test/collections/tickets/records").mock(return_value=httpx.Response(201, json={"id": 1}))
     sample = SAMPLES["kundenservice"][0]
-    job_id = client.post("/ingest", headers=admin_headers, json={"use_case": "kundenservice", "text": sample["text"]}).json()["job_id"]
+    body = {"use_case": "kundenservice", "text": sample["text"], "sender_email": sample["sender_email"],
+            "sender_name": sample["sender_name"]}  # Absender gehört zur Mail (Belegprüfung der E-Mail-Adresse)
+    job_id = client.post("/ingest", headers=admin_headers, json=body).json()["job_id"]
     run_worker_until_idle()
     assert client.get(f"/jobs/{job_id}", headers=admin_headers).json()["status"] == "delivered"
 
@@ -292,3 +294,19 @@ def test_production_requires_oidc_secrets(monkeypatch):
     problems = " ".join(check_production_settings())
     for name in ("PUBLIC_BASE_URL", "KUNDEN_CLIENT_SECRET", "STAFF_CLIENT_SECRET", "DEMO_TARGET_TOKEN"):
         assert name in problems
+
+
+def test_production_refuses_password_login_without_override(monkeypatch):
+    from backend.app.security import check_production_settings
+
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "secret_key", "x" * 40)
+    monkeypatch.setattr(settings, "encryption_key", "k")
+    monkeypatch.setattr(settings, "auth_mode", "password")
+    monkeypatch.setattr(settings, "allow_password_auth_in_production", False)
+    assert any("Passwort-Anmeldung" in p for p in check_production_settings())
+    monkeypatch.setattr(settings, "allow_password_auth_in_production", True)
+    assert check_production_settings() == []
+    monkeypatch.setattr(settings, "environment", "test")
+    monkeypatch.setattr(settings, "allow_password_auth_in_production", False)
+    assert check_production_settings() == []

@@ -127,8 +127,8 @@ def test_connection_test_is_read_only_and_reports_folders(client, admin_headers,
     created = client.post("/mailboxes", headers=admin_headers, json=posteo(
         use_case_id, access_mode="send_with_approval", smtp_host="posteo.de", from_email="ich@posteo.de")).json()
     result = client.post(f"/mailboxes/{created['id']}/test", headers=admin_headers).json()
-    assert result == {"ok": True, "messages": 2, "folders": ["INBOX", "Drafts", "Sent"], "drafts_folder": "Drafts",
-                      "sent_folder": "Sent", "smtp": {"ok": True}}
+    assert result == {"ok": True, "tls": None, "messages": 2, "folders": ["INBOX", "Drafts", "Sent"],
+                      "drafts_folder": "Drafts", "sent_folder": "Sent", "smtp": {"ok": True, "tls": None}}
     assert fake_imap.mutating_commands() == [] and fake_smtp.sent == []
     assert fake_smtp.config.username == "ich@posteo.de" and fake_smtp.config.password == SECRET  # wie Eingang
     fake_imap.login_error = f"[AUTHENTICATIONFAILED] {SECRET}"
@@ -181,7 +181,8 @@ def test_write_modes_need_to_be_enabled(client, admin_headers, use_case_id, monk
     send = client.post("/mailboxes", headers=admin_headers,
                        json=posteo(use_case_id, access_mode="send_with_approval", **smtp)).json()
     monkeypatch.setattr(settings, "mail_access_modes", ["read_only"])
-    assert client.get("/mailboxes/options", headers=admin_headers).json() == {"access_modes": ["read_only"]}
+    assert client.get("/mailboxes/options", headers=admin_headers).json() == {"access_modes": ["read_only"], "enabled": True,
+                                                                               "message": None}
     for mode in ("drafts", "send_with_approval"):
         response = client.post("/mailboxes", headers=admin_headers, json=posteo(use_case_id, access_mode=mode, **smtp))
         assert response.status_code == 422 and response.json()["detail"]["code"] == "mode_disabled"

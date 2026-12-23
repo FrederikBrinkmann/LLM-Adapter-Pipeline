@@ -188,6 +188,11 @@ class StartResult:
     state: dict[str, Any]
 
 
+
+def google_allowed() -> bool:
+    """Anmeldung über Google im Kunden-Realm: aus, solange "google" in LLM_PIPELINE_OIDC_KUNDEN_BLOCKED_IDPS steht."""
+    return "google" not in {str(v).strip().lower() for v in settings.oidc_kunden_blocked_idps}
+
 async def start(provider: Provider, next_path: str | None, idp: str | None) -> StartResult:
     doc = await discovery(provider)
     verifier = secrets.token_urlsafe(64)
@@ -208,7 +213,7 @@ async def start(provider: Provider, next_path: str | None, idp: str | None) -> S
         "code_challenge": _b64(hashlib.sha256(verifier.encode("ascii")).digest()),
         "code_challenge_method": "S256",
     }
-    if provider.name == "kunden" and idp == "google":
+    if provider.name == "kunden" and idp == "google" and google_allowed():
         params["kc_idp_hint"] = "google"
     return StartResult(doc["authorization_endpoint"] + "?" + urlencode(params), state)
 

@@ -1,0 +1,6 @@
+# Testdaten, keine echte Liste (Domains unter .example / .test sind reserviert)
+login-sparkasse-sicherheit.example
+paypal-konto-check.example
+bank-verify.test
+konto-update.example
+secure-login.test

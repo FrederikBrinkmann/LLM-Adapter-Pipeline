@@ -24,7 +24,8 @@ FIXED_TIME = "2026-12-20T09:30:00+00:00"
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
 MESSAGE_ID = re.compile(r"^<[^@>]+@")
 # Inhalt frei gestaltbar: nur der Typ zählt
-OPAQUE = {"config", "payload", "llm_usage", "fields", "field_confidence", "result", "sync_cursor", "attachments"}
+OPAQUE = {"config", "payload", "llm_usage", "fields", "field_confidence", "result", "sync_cursor", "attachments",
+          "security", "tls_info"}
 
 
 def _normalize(value: Any, key: str = "") -> Any:

@@ -13,7 +13,7 @@ import bcrypt
 import jwt
 from cryptography.fernet import Fernet, InvalidToken
 
-from .config import settings
+from ..config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +126,12 @@ def check_production_settings() -> list[str]:
             problems.append("LLM_PIPELINE_ENCRYPTION_KEY ist nicht gesetzt")
         if len(settings.secret_key) < 32:
             problems.append("LLM_PIPELINE_SECRET_KEY ist kürzer als 32 Zeichen")
+        if settings.auth_mode == "password" and not settings.allow_password_auth_in_production:
+            problems.append("Passwort-Anmeldung ist in Produktion nicht erlaubt (LLM_PIPELINE_AUTH_MODE=oidc setzen "
+                            "oder ausdrücklich LLM_PIPELINE_ALLOW_PASSWORD_AUTH_IN_PRODUCTION=true)")
+        if settings.llm_fallback_to_mock:
+            problems.append("LLM_PIPELINE_LLM_FALLBACK_TO_MOCK ist in Produktion nicht erlaubt (Ersatzantworten "
+                            "statt echter Auswertung)")
         if settings.auth_mode == "oidc":
             if not settings.public_base.startswith("https://"):
                 problems.append("LLM_PIPELINE_PUBLIC_BASE_URL muss mit https:// beginnen")

@@ -23,6 +23,7 @@ from ..pipeline.analyze import (
     evaluate,
     mapping_context,
 )
+from ..security import intake, policy
 from .usecases import load_config
 
 logger = logging.getLogger(__name__)
@@ -65,7 +66,10 @@ def create_job(
     mailbox_id: int | None = None,
     source: str = "api",
     attachments: list[dict[str, Any]] | None = None,
+    mail: intake.MailContext | None = None,
 ) -> Job:
+    """Legt einen Vorgang an. Vorher laufen die Eingangsprüfungen (security/intake.py): Bereinigung,
+    Absender-Vertrauen, Spamfilter, Anweisungsversuche. Spam geht nicht ans Modell (Status spam)."""
     if not use_case.active:
         raise ValueError("Use-Case ist deaktiviert")
     config = load_config(session, use_case.id, use_case.current_version)
@@ -77,6 +81,8 @@ def create_job(
         ).first()
         if existing:
             raise DuplicateMessage(existing.id)
+    screened = intake.screen(session, tenant_id=tenant_id, text=text, subject=subject, sender_name=sender_name,
+                             sender_email=sender_email, injection_threshold=config.injection_threshold, mail=mail)
     job = Job(
         tenant_id=tenant_id,
         use_case_id=use_case.id,
@@ -86,12 +92,18 @@ def create_job(
         message_id=message_id,
         in_reply_to=in_reply_to,
         sender_email=sender_email,
-        sender_name=sender_name,
-        subject=subject,
-        input_text=text,
+        sender_name=screened.sender_name,
+        subject=screened.subject,
+        input_text=screened.text,
         model_id=chosen,
         attachments=attachments or None,
+        security=screened.security,
+        injection_suspected=screened.injection_suspected,
     )
+    if screened.spam:
+        job.status = JobStatus.SPAM
+        job.review_reasons = ["spam"]
+        job.completed_at = utcnow()
     session.add(job)
     try:
         session.commit()
@@ -99,7 +111,23 @@ def create_job(
         session.rollback()
         raise DuplicateMessage(None) from exc
     session.refresh(job)
+    if screened.spam:
+        monitoring.emit("worker" if source == "mail" else "api", "guard", signal="spam")
+    elif screened.injection_suspected:
+        monitoring.emit("worker" if source == "mail" else "api", "guard", signal="injection_suspected")
     return job
+
+
+def apply_security(session: Session, job: Job, analysis: Analysis) -> None:
+    """Prüfung der Werte und Prüfgründe aus den Sicherheitsregeln (security/policy.py)."""
+    config = load_config(session, job.use_case_id, job.use_case_version)
+    security = dict(job.security or {})
+    security.pop("approvals", None)  # neu bewertet: frühere Teil-Freigaben gelten nicht mehr
+    fallback = policy.used_fallback(analysis.usage or job.llm_usage)  # nie automatisch zustellen
+    security["policy"] = policy.apply(analysis, config, security, known=policy.known_ibans(session, job),
+                                      fallback=fallback)
+    job.security = security
+    job.injection_suspected = bool(security["policy"]["quarantine"])
 
 
 # Worker: Jobs ----------------------------------------------------------------------------
@@ -153,7 +181,8 @@ async def process_job(session: Session, job: Job) -> Job:
     except (LLMError, KeyError) as exc:
         job.error_message = str(exc)[:2000]
         job.updated_at = utcnow()
-        if job.attempts < settings.worker_max_attempts:
+        retryable = isinstance(exc, LLMError) and exc.retryable  # unbekanntes Modell (KeyError): kein neuer Versuch
+        if retryable and job.attempts < settings.worker_max_attempts:
             job.status = JobStatus.QUEUED
             job.next_attempt_at = utcnow() + backoff(job.attempts)
             logger.warning("Job %s: Versuch %s fehlgeschlagen (%s), neuer Versuch geplant",
@@ -169,6 +198,7 @@ async def process_job(session: Session, job: Job) -> Job:
             emit_job_event(job, "failed")
         return job
 
+    apply_security(session, job, analysis)
     _store_analysis(job, analysis)
     job.error_message = None
     job.llm_usage = analysis.usage
@@ -179,6 +209,11 @@ async def process_job(session: Session, job: Job) -> Job:
         session.add(job)
         session.commit()
         emit_job_event(job, "review")
+        for reason in ("sender_caution", "high_risk", "check_failed", "spam_suspect"):
+            if reason in analysis.review_reasons:
+                monitoring.emit("worker", "guard", signal=reason)
+        if job.injection_suspected and not (job.security.get("injection") or {}).get("suspected"):
+            monitoring.emit("worker", "guard", signal="injection_suspected")  # nur vom Modell gemeldet
     else:
         job.status = JobStatus.READY
         session.add(job)
@@ -244,6 +279,52 @@ def schedule_deliveries(session: Session, job: Job, connector_ids: list[int]) ->
     session.add(job)
     session.commit()
     return created
+
+
+STUCK_MESSAGE = "Verarbeitung abgebrochen (Worker beendet oder abgestürzt)"
+
+
+def recover_stuck(session: Session, now: datetime | None = None) -> tuple[int, int]:
+    """Holt hängengebliebene Jobs und Zustellungen zurück. Liefert (Jobs, Zustellungen).
+
+    Zustellungen tragen einen Idempotenzschlüssel: ein zweiter Versuch legt im Zielsystem nichts doppelt an.
+    """
+    now = now or utcnow()
+    cutoff = now - timedelta(minutes=settings.worker_stuck_minutes)
+    jobs = session.exec(select(Job).where(Job.status == JobStatus.PROCESSING, Job.updated_at < cutoff)
+                        .with_for_update(skip_locked=True)).all()
+    for job in jobs:
+        job.error_message = STUCK_MESSAGE
+        job.updated_at = now
+        if job.attempts < settings.worker_max_attempts:
+            job.status = JobStatus.QUEUED
+            job.next_attempt_at = now
+        else:
+            job.status = JobStatus.FAILED
+            job.completed_at = now
+            audit(session, "job.failed", tenant_id=job.tenant_id, target_type="job", target_id=job.id,
+                  details={"error": "stuck"}, commit=False)
+        session.add(job)
+    deliveries = session.exec(select(Delivery).where(Delivery.status == DeliveryStatus.DELIVERING,
+                                                     Delivery.updated_at < cutoff)
+                              .with_for_update(skip_locked=True)).all()
+    failed_jobs = set()
+    for delivery in deliveries:
+        delivery.last_error = STUCK_MESSAGE
+        delivery.updated_at = now
+        if delivery.attempts < settings.delivery_max_attempts:
+            delivery.status = DeliveryStatus.PENDING
+            delivery.next_attempt_at = now
+        else:
+            delivery.status = DeliveryStatus.FAILED
+            failed_jobs.add(delivery.job_id)
+        session.add(delivery)
+    session.commit()
+    for job_id in failed_jobs:
+        _update_job_after_delivery(session, job_id)
+    if jobs or deliveries:
+        logger.warning("Hängengeblieben und zurückgeholt: %s Jobs, %s Zustellungen", len(jobs), len(deliveries))
+    return len(jobs), len(deliveries)
 
 
 def acquire_next_delivery(session: Session) -> Delivery | None:
@@ -378,7 +459,8 @@ def reevaluate(session: Session, job: Job, overrides: dict[str, Any], category: 
         "confidence_value": 1.0 if category else stored.get("classification_confidence", 0.45),
         "reason": stored.get("classification_reason", ""),
     }
-    extraction = {"summary": overrides.get("summary", stored.get("summary", "")), "fields": raw_fields}
+    extraction = {"summary": overrides.get("summary", stored.get("summary", "")), "fields": raw_fields,
+                  "injection_suspected": stored.get("llm_injection", False)}
     analysis = evaluate(config, classification["category"], classification, extraction, stored.get("text", job.input_text))
     use_case = session.get(UseCase, job.use_case_id)
     context = mapping_context(
@@ -390,6 +472,7 @@ def reevaluate(session: Session, job: Job, overrides: dict[str, Any], category: 
         source=job.source,
     )
     apply_mapping(analysis, config, context)
+    apply_security(session, job, analysis)
     return analysis
 
 
@@ -402,6 +485,7 @@ __all__ = [
     "DuplicateMessage",
     "acquire_next_delivery",
     "acquire_next_job",
+    "apply_security",
     "backoff",
     "config_connector_ids",
     "create_job",

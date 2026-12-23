@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 from pathlib import Path
 
 from ..config import settings
+from ..privacy.pii import patterns_from_examples
+from ..privacy.pseudonymize import Pseudonymizer, should_pseudonymize
 from .base import LLMError, LLMResult, StructuredRequest
 from .model_config import ModelConfig, get_model_config
 from .providers import PROVIDERS, mock
@@ -22,6 +25,10 @@ class LLMAdapter:
     complete_json() liefert ein JSON-Objekt nach Schema. Ist LLM_PIPELINE_LLM_RECORD_DIR gesetzt,
     werden Antworten als Aufnahme für den Mock-Provider gespeichert. Mit
     LLM_PIPELINE_LLM_FALLBACK_TO_MOCK fällt die Demo bei Fehlern auf Aufnahmen zurück.
+
+    Pseudonymisierung: Für externe Modelle (LLM_PIPELINE_PSEUDONYMIZE_MODELS) ersetzt der Adapter
+    personenbezogene Angaben in system, prompt und context durch Platzhalter und setzt die Originale
+    in der Antwort wieder ein. Die Zuordnung lebt nur während dieses Aufrufs.
     """
 
     def __init__(self, config: ModelConfig) -> None:
@@ -32,7 +39,27 @@ class LLMAdapter:
         self.display_name = config.display_name
         self.provider = config.provider
 
+    @property
+    def pseudonymizes(self) -> bool:
+        return should_pseudonymize(self.config.data_location)
+
+    def _pseudonymizer(self, context: dict) -> Pseudonymizer:
+        return Pseudonymizer(names=[str(n) for n in context.get("pii_names") or []],
+                             id_patterns=patterns_from_examples([str(e) for e in context.get("pii_examples") or []]))
+
     async def complete_json(self, request: StructuredRequest) -> LLMResult:
+        if not self.pseudonymizes:
+            return await self._complete_json(request)
+        masker = self._pseudonymizer(request.context)
+        context = {key: masker.mask(value) if isinstance(value, str) else value
+                   for key, value in request.context.items() if key not in ("pii_names", "pii_examples")}
+        masked = replace(request, system=masker.mask(request.system), prompt=masker.mask(request.prompt), context=context)
+        result = await self._complete_json(masked)
+        result.data = masker.unmask(result.data)
+        result.usage = {**result.usage, "pseudonymized": masker.replaced}
+        return result
+
+    async def _complete_json(self, request: StructuredRequest) -> LLMResult:
         module = PROVIDERS[self.provider]
         try:
             result = await module.complete_json(self.config, request)
@@ -46,8 +73,12 @@ class LLMAdapter:
         self._maybe_record(request, result)
         return result
 
-    async def complete_text(self, *, system: str, prompt: str) -> str:
-        return await PROVIDERS[self.provider].complete_text(self.config, system, prompt)
+    async def complete_text(self, *, system: str, prompt: str, names: list[str] | None = None) -> str:
+        if not self.pseudonymizes:
+            return await PROVIDERS[self.provider].complete_text(self.config, system, prompt)
+        masker = Pseudonymizer(names=names)
+        text = await PROVIDERS[self.provider].complete_text(self.config, masker.mask(system), masker.mask(prompt))
+        return masker.unmask(text)
 
     def _maybe_record(self, request: StructuredRequest, result: LLMResult) -> None:
         record_dir = settings.llm_record_dir

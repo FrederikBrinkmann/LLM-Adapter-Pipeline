@@ -1,7 +1,9 @@
 """Verbindungen zu Mail-Servern: nur TLS, nur geprüfte Adressen, mit Zeitlimit und Befehlssperre.
 
 - TLS immer mit ssl.create_default_context() (Zertifikat und Hostname werden geprüft), mindestens
-  TLS 1.2. „starttls“ bricht ab, wenn der Server kein STARTTLS kann; Klartext gibt es nicht.
+  TLS 1.2, ohne Kompression, für TLS 1.2 nur ECDHE mit AEAD (AES-GCM, ChaCha20); je Postfach
+  optional nur TLS 1.3. „starttls“ bricht ab, wenn der Server kein STARTTLS kann; Klartext gibt es nicht.
+- Ausgehandelte Version und Cipher liest tls_info() aus der Verbindung (Anzeige am Postfach).
 - Der Hostname wird einmal über net_guard aufgelöst und geprüft; verbunden wird mit genau dieser
   Adresse, TLS (Zertifikat, SNI) läuft weiter auf den Hostnamen.
 - IMAP: Befehle, die das Postfach verändern (STORE, EXPUNGE, MOVE, COPY, DELETE, SELECT statt
@@ -29,10 +31,29 @@ IMAP_FORBIDDEN_UID = frozenset({"STORE", "EXPUNGE", "MOVE", "COPY"})
 POP3_FORBIDDEN = frozenset({"DELE"})
 
 
-def tls_context() -> ssl.SSLContext:
-    context = ssl.create_default_context()
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
+TLS12_CIPHERS = "ECDHE+AESGCM:ECDHE+CHACHA20:!aNULL:!eNULL:!MD5:!SHA1:!DSS"
+
+
+def tls_context(tls13_only: bool = False) -> ssl.SSLContext:
+    context = ssl.create_default_context()  # prüft Zertifikat und Hostname
+    context.minimum_version = ssl.TLSVersion.TLSv1_3 if tls13_only else ssl.TLSVersion.TLSv1_2
+    context.options |= ssl.OP_NO_COMPRESSION
+    context.set_ciphers(TLS12_CIPHERS)  # betrifft nur TLS 1.2; die Cipher von TLS 1.3 sind alle AEAD
     return context
+
+
+def tls_info(connection: object) -> dict[str, str] | None:
+    """Ausgehandelte TLS-Version und Cipher einer offenen Verbindung (IMAP, POP3, SMTP)."""
+    sock = getattr(connection, "sock", None)
+    if sock is None:
+        sock = getattr(connection, "socket", None)
+    if not isinstance(sock, ssl.SSLSocket):
+        return None
+    cipher = sock.cipher()
+    version = sock.version()
+    if not version:
+        return None
+    return {"version": version, "cipher": cipher[0] if cipher else ""}
 
 
 def check_imap_command(name: str, args: tuple, allow_append: bool) -> None:
@@ -71,8 +92,17 @@ class GuardedIMAP4(_ImapGuard, imaplib.IMAP4):
         return socket.create_connection((self._pinned_address or self.host, self.port), timeout)
 
 
-class GuardedIMAP4_SSL(_ImapGuard, net_guard.PinnedIMAP4_SSL):  # noqa: N801 - Name wie in imaplib
-    pass
+class GuardedIMAP4_SSL(_ImapGuard, imaplib.IMAP4_SSL):  # noqa: N801 - Name wie in imaplib
+    """IMAP über TLS an genau die geprüfte Adresse; das Zertifikat wird weiter für den Hostnamen geprüft."""
+
+    def __init__(self, host: str, address: str | None, port: int, *, timeout: float,
+                 tls13_only: bool = False) -> None:
+        self._pinned_address = address
+        super().__init__(host, port, ssl_context=tls_context(tls13_only), timeout=timeout)
+
+    def _create_socket(self, timeout):  # type: ignore[override]
+        sock = socket.create_connection((self._pinned_address or self.host, self.port), timeout)
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
 
 
 class GuardedPOP3(poplib.POP3):
@@ -89,8 +119,9 @@ class GuardedPOP3(poplib.POP3):
 
 
 class GuardedPOP3_SSL(GuardedPOP3):  # noqa: N801 - Name wie in poplib
-    def __init__(self, host: str, address: str | None, port: int, *, timeout: float) -> None:
-        self.context = tls_context()
+    def __init__(self, host: str, address: str | None, port: int, *, timeout: float,
+                 tls13_only: bool = False) -> None:
+        self.context = tls_context(tls13_only)
         super().__init__(host, address, port, timeout=timeout)
 
     def _create_socket(self, timeout):  # type: ignore[override]
@@ -122,9 +153,10 @@ class GuardedSMTP(_PinnedSMTPMixin, smtplib.SMTP):
 
 
 class GuardedSMTP_SSL(_PinnedSMTPMixin, smtplib.SMTP_SSL):  # noqa: N801 - Name wie in smtplib
-    def __init__(self, host: str, address: str | None, port: int, *, timeout: float) -> None:
+    def __init__(self, host: str, address: str | None, port: int, *, timeout: float,
+                 tls13_only: bool = False) -> None:
         self._pinned_address = address
-        super().__init__(timeout=timeout, context=tls_context())
+        super().__init__(timeout=timeout, context=tls_context(tls13_only))
         self._open(host, port)
 
 
@@ -142,10 +174,10 @@ def open_imap(config: ServerConfig) -> imaplib.IMAP4:
     _no_plaintext(config)
     host, address = _target(config)
     if config.tls == "ssl":
-        return GuardedIMAP4_SSL(host, address, config.port, timeout=config.timeout)
+        return GuardedIMAP4_SSL(host, address, config.port, timeout=config.timeout, tls13_only=config.tls13_only)
     imap = GuardedIMAP4(host, address, config.port, timeout=config.timeout)
     try:
-        imap.starttls(ssl_context=tls_context())  # wirft, wenn der Server kein STARTTLS kann
+        imap.starttls(ssl_context=tls_context(config.tls13_only))  # wirft, wenn der Server kein STARTTLS kann
     except BaseException:
         imap.shutdown()
         raise
@@ -156,10 +188,10 @@ def open_pop3(config: ServerConfig) -> poplib.POP3:
     _no_plaintext(config)
     host, address = _target(config)
     if config.tls == "ssl":
-        return GuardedPOP3_SSL(host, address, config.port, timeout=config.timeout)
+        return GuardedPOP3_SSL(host, address, config.port, timeout=config.timeout, tls13_only=config.tls13_only)
     pop = GuardedPOP3(host, address, config.port, timeout=config.timeout)
     try:
-        pop.stls(tls_context())
+        pop.stls(tls_context(config.tls13_only))
     except BaseException:
         pop.close()
         raise
@@ -170,11 +202,11 @@ def open_smtp(config: ServerConfig) -> smtplib.SMTP:
     _no_plaintext(config)
     host, address = _target(config)
     if config.tls == "ssl":
-        return GuardedSMTP_SSL(host, address, config.port, timeout=config.timeout)
+        return GuardedSMTP_SSL(host, address, config.port, timeout=config.timeout, tls13_only=config.tls13_only)
     smtp = GuardedSMTP(host, address, config.port, timeout=config.timeout)
     try:
         smtp.ehlo()
-        smtp.starttls(context=tls_context())  # SMTPNotSupportedError ohne STARTTLS
+        smtp.starttls(context=tls_context(config.tls13_only))  # SMTPNotSupportedError ohne STARTTLS
         smtp.ehlo()
     except BaseException:
         smtp.close()
@@ -196,4 +228,5 @@ __all__ = [
     "open_pop3",
     "open_smtp",
     "tls_context",
+    "tls_info",
 ]

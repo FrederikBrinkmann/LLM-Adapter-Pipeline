@@ -7,7 +7,7 @@ from email.message import EmailMessage
 from typing import Any
 
 from .base import ChannelError, ServerConfig
-from .connect import open_smtp
+from .connect import open_smtp, tls_info
 
 SMTP_FAILED = "Verbindung oder Anmeldung am SMTP-Server fehlgeschlagen"
 SMTP_SEND_FAILED = "Versand fehlgeschlagen"
@@ -22,15 +22,20 @@ class SmtpSender:
         self.config = config
         self.from_email = from_email
         self._connect = connect or open_smtp
+        self.last_tls: dict[str, str] | None = None
 
     def _open(self) -> Any:
         try:
             smtp = self._connect(self.config)
         except SMTP_ERRORS as exc:
             raise ChannelError(SMTP_FAILED) from exc
+        self.last_tls = tls_info(smtp)
         try:
             if self.config.username:
                 smtp.login(self.config.username, self.config.password)
+        except smtplib.SMTPAuthenticationError as exc:
+            _quit(smtp)
+            raise ChannelError(SMTP_FAILED, kind="auth") from exc
         except SMTP_ERRORS as exc:
             _quit(smtp)
             raise ChannelError(SMTP_FAILED) from exc
@@ -52,7 +57,7 @@ class SmtpSender:
 
     def check(self) -> dict[str, Any]:
         _quit(self._open())
-        return {"ok": True}
+        return {"ok": True, "tls": self.last_tls}
 
 
 def _quit(smtp: Any) -> None:

@@ -23,6 +23,7 @@ from ..db import (
     Delivery,
     Invite,
     Job,
+    MailConnectionAttempt,
     Membership,
     Tenant,
     User,
@@ -93,6 +94,9 @@ def run_retention(session: Session, now: datetime | None = None, *, clear_target
 
     result.invites = session.exec(select(func.count()).select_from(Invite).where(Invite.expires_at < now)).one()
     session.exec(delete(Invite).where(Invite.expires_at < now))  # type: ignore[call-overload]
+    # Zähler für die Grenzen bei Verbindungstests: nach zwei Tagen ohne Bedeutung
+    session.exec(delete(MailConnectionAttempt).where(  # type: ignore[call-overload]
+        MailConnectionAttempt.created_at < now - timedelta(days=2)))
     session.commit()
 
     inactive_cutoff = now - timedelta(days=settings.retention_sandbox_inactive_days)

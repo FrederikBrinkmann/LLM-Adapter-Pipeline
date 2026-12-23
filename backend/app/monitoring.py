@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 VERSION = 1
 # Ereignisse, die erst mit v2 dazugekommen sind; die Formen aus v1 bleiben unverändert v1
-EVENT_VERSIONS = {"mail_poll": 2, "mail_out": 2}
+EVENT_VERSIONS = {"mail_poll": 2, "mail_out": 2, "guard": 3, "dlp_blocked": 3, "feed_update": 3}
 COMPONENTS = frozenset({"api", "worker"})
 MAX_BYTES = 5 * 1024 * 1024
 MAX_LINE = 256
@@ -62,6 +62,17 @@ SHAPES: dict[str, tuple[tuple[str, Any], ...]] = {
     "mail_out": (
         ("action", frozenset({"draft", "send"})),
         ("outcome", frozenset({"ok", "failed"})),
+    ),
+    # v3: Sicherheitsprüfungen (ein Ereignis je auslösendem Signal und Vorgang)
+    "guard": (
+        ("signal", frozenset({"injection_suspected", "spam", "spam_suspect", "sender_caution", "high_risk",
+                              "check_failed"})),
+    ),
+    "dlp_blocked": (("action", frozenset({"draft", "send", "followup"})),),
+    "feed_update": (
+        ("feed", frozenset({"phishing", "malware", "adult", "disposable"})),
+        ("outcome", frozenset({"ok", "failed"})),
+        ("entries", INT),
     ),
 }
 

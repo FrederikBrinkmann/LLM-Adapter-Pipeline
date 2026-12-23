@@ -29,6 +29,12 @@ os.environ.update(
         "LLM_PIPELINE_MONITORING_EVENTS_DIR": "",
         # Standard ist nur lesen; die Tests decken alle Modi ab (Sperre: tests/test_mailboxes_api.py)
         "LLM_PIPELINE_MAIL_ACCESS_MODES": '["read_only", "drafts", "send_with_approval"]',
+        # Alle Mandanten dürfen Postfächer nutzen; die Sperre prüft tests/test_mail_gate.py
+        "LLM_PIPELINE_MAIL_TENANT_IDS": '["*"]',
+        # Keine echten DNS-Abfragen in Tests; Prüfungen mit festen Antworten über set_resolver()
+        "LLM_PIPELINE_DNS_ENABLED": "false",
+        "LLM_PIPELINE_SPAM_FEEDS_DIR": str(_TMP / "feeds"),
+        "LLM_PIPELINE_PSEUDONYMIZE_MODELS": "external",
     }
 )
 
@@ -84,3 +90,18 @@ def admin_headers(client, seeded):
 @pytest.fixture
 def superadmin_headers(client, seeded):
     return {**login(client, "admin@inbound.local"), "X-Tenant": "demo"}
+
+
+@pytest.fixture
+def idp(monkeypatch):
+    """Nachgebauter Keycloak (tests/oidc_helpers.py) für Anmeldungen über OIDC."""
+    import respx
+
+    from .oidc_helpers import FakeIdP, configure
+
+    configure(monkeypatch)
+    fake = FakeIdP()
+    with respx.mock(assert_all_called=False) as router:
+        fake.install(router)
+        yield fake
+

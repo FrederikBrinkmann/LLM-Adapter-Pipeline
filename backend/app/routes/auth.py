@@ -1,6 +1,7 @@
 """Anmeldung: Keycloak (OIDC) im Betrieb, Passwort nur für die lokale Entwicklung."""
 from __future__ import annotations
 
+import hashlib
 import logging
 from typing import Any, Optional
 
@@ -11,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlmodel import select
 
-from .. import monitoring, ratelimit
+from .. import monitoring, oidc, ratelimit
 from ..audit import audit
 from ..config import settings
 from ..db import Tenant, User, get_session, utcnow
@@ -59,6 +60,7 @@ ERROR_PAGES = {
     "state_missing": "abgelaufen",
     "state_mismatch": "abgelaufen",
     "provider_unavailable": "nicht-verfuegbar",
+    "google_denied": "google",
 }
 
 
@@ -116,7 +118,7 @@ def auth_config() -> dict:
     return {
         "mode": settings.auth_mode,
         "providers": ["kunden", "staff"] if settings.auth_mode == "oidc" else [],
-        "google": settings.auth_mode == "oidc",
+        "google": settings.auth_mode == "oidc" and oidc.google_allowed(),
         "account_url": settings.oidc_kunden_issuer.rstrip("/") + KEYCLOAK_ACCOUNT_PATH,
         "terms_version": settings.terms_version,
     }
@@ -264,9 +266,43 @@ def _display_name(claims: dict[str, Any]) -> str:
     return str(name or "")[:120]
 
 
+def blocked_identity(provider_name: str, claims: dict[str, Any]) -> str | None:
+    """Nur Kunden-Realm: über Google (oder andere gesperrte Anbieter) verknüpfte Konten erhalten keinen Zugang.
+
+    Keycloak liefert identity_provider (Anbieter dieser Anmeldung) und raum5_rollen (Realm-Rollen). Die Rolle
+    google-konto hat jedes einmal mit Google verknüpfte Konto, auch wenn es sich später mit Passwort anmeldet.
+    """
+    if provider_name != "kunden":
+        return None
+    idp = str(claims.get("identity_provider") or "").strip().lower()
+    blocked = {str(v).strip().lower() for v in settings.oidc_kunden_blocked_idps}
+    roles = claims.get("raum5_rollen")
+    roles = [str(r) for r in roles] if isinstance(roles, list) else []
+    if idp and idp in blocked:
+        return idp
+    if settings.oidc_kunden_blocked_role and settings.oidc_kunden_blocked_role in roles:
+        return settings.oidc_kunden_blocked_role
+    return None
+
+
+def _deny_blocked_identity(issuer: str, claims: dict[str, Any], reason: str) -> None:
+    """Kein Benutzer, kein Mandant, keine Sitzung. Gibt es schon ein Konto, enden dessen Sitzungen."""
+    with get_session() as session:
+        user = session.exec(select(User).where(User.issuer == issuer, User.subject == claims["sub"])).first()
+        if user is not None:
+            revoke_sessions(session, user.id)
+        sub_hash = hashlib.sha256(f"{issuer}|{claims['sub']}".encode()).hexdigest()[:16]
+        audit(session, "login_denied", user_id=user.id if user else None, actor="oidc",
+              details={"provider": "kunden", "reason": "google", "idp": reason, "subject_sha256": sub_hash})
+
+
 def _upsert_user(provider_name: str, issuer: str, claims: dict[str, Any]) -> tuple[int | None, str, dict[str, Any]]:
     """Legt den Benutzer an oder aktualisiert ihn. Liefert (user_id, Ergebnis, Angaben fürs Sitzungs-Token)."""
     sub = claims["sub"]
+    blocked = blocked_identity(provider_name, claims)
+    if blocked:
+        _deny_blocked_identity(issuer, claims, blocked)
+        return None, "google_denied", {}
     # Nur die E-Mail-Adresse selbst, nie preferred_username (den kann man in Keycloak frei wählen)
     email = str(claims.get("email") or "").strip().lower()[:254]
     verified = claims.get("email_verified") is True and bool(email)

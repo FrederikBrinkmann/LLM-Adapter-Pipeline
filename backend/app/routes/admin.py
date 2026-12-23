@@ -97,10 +97,43 @@ def update_tenant(tenant_id: int, body: TenantUpdate, principal: SuperadminPrinc
     return tenant_out(tenant)
 
 
-@router.patch("/tenant/settings", summary="Einstellungen des eigenen Mandanten (Absendername, Signatur)")
+class SpamFilterSettings(BaseModel):
+    enabled: bool = True
+    threshold: int = Field(default=70, ge=10, le=100)
+    suspect_threshold: int = Field(default=40, ge=5, le=100)
+
+
+DOMAIN = re.compile(r"^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def _url_allowlist(value: Any) -> list[str]:
+    items = value if isinstance(value, list) else str(value or "").replace(",", "\n").split("\n")
+    domains = []
+    for item in items[:100]:
+        domain = str(item).strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0]
+        if not domain:
+            continue
+        if not DOMAIN.match(domain):
+            raise HTTPException(422, f"Keine gültige Domain: {domain[:80]}")
+        domains.append(domain)
+    return sorted(set(domains))
+
+
+@router.patch("/tenant/settings", summary="Einstellungen des eigenen Mandanten (Absendername, Signatur, Spamfilter)")
 def update_own_settings(body: dict[str, Any], principal: AdminPrincipal, session: DbSession) -> dict:
     tenant = session.get(Tenant, principal.tenant_id)
-    allowed = {k: str(v)[:2000] for k, v in body.items() if k in {"sender_name", "signature", "sender_email", "language"}}
+    allowed: dict[str, Any] = {k: str(v)[:2000] for k, v in body.items()
+                               if k in {"sender_name", "signature", "sender_email", "language"}}
+    if "spam_filter" in body:
+        try:
+            spam = SpamFilterSettings.model_validate(body["spam_filter"] or {})
+        except ValueError as exc:
+            raise HTTPException(422, "Spamfilter: ungültige Werte") from exc
+        if spam.suspect_threshold > spam.threshold:
+            raise HTTPException(422, "Spamfilter: Verdachts-Schwelle muss unter der Spam-Schwelle liegen")
+        allowed["spam_filter"] = spam.model_dump()
+    if "url_allowlist" in body:
+        allowed["url_allowlist"] = _url_allowlist(body["url_allowlist"])
     tenant.settings = {**(tenant.settings or {}), **allowed}
     session.add(tenant)
     session.commit()

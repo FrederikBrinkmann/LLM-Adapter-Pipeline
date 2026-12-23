@@ -8,7 +8,6 @@ from __future__ import annotations
 import email
 import hashlib
 import logging
-import re
 from contextlib import closing
 from dataclasses import dataclass, field
 from email.header import decode_header, make_header
@@ -19,6 +18,7 @@ from typing import Any
 from sqlmodel import Session
 
 from .. import monitoring
+from ..audit import audit
 from ..channels import (
     IMAP_FAILED,
     ChannelError,
@@ -33,6 +33,9 @@ from ..channels import (
 from ..config import settings
 from ..db import Mailbox, Tenant, UseCase, utcnow
 from ..security import decrypt_secret
+from ..security.intake import MailContext
+from ..security.sanitize import Sanitized, sanitize_html
+from . import mail_guard
 from .jobs import DuplicateMessage, create_job
 from .limits import COUNTERS, limit_for
 
@@ -41,6 +44,16 @@ MAIL_TIMEOUT_SECONDS = 30.0
 MAX_ATTACHMENTS = 50
 # Kennzeichnet eine selbst gebildete Kennung für Mails ohne Message-ID (nur für Duplikate)
 NO_MESSAGE_ID_DOMAIN = "ohne-message-id.invalid"
+MAIL_NOT_ENABLED = "Postfächer sind für diesen Mandanten noch nicht freigeschaltet"
+
+
+def record_tls(mailbox: Mailbox, role: str, info: dict[str, Any] | None) -> None:
+    """Zuletzt ausgehandelte TLS-Version und Cipher am Postfach merken (inbound oder smtp)."""
+    if not info:
+        return
+    data = dict(mailbox.tls_info or {})
+    data[role] = {**info, "at": utcnow().isoformat(timespec="seconds")}
+    mailbox.tls_info = data
 
 
 @dataclass
@@ -53,6 +66,10 @@ class ParsedMail:
     text: str
     # Nur Angaben zu Anhängen (Name, Typ, Größe); die Inhalte bleiben unberührt
     attachments: list[dict[str, Any]] = field(default_factory=list)
+    # Bereinigung des HTML-Teils (nur Zählwerte) und Link-Ziele für den Spamfilter
+    removed: dict[str, int] = field(default_factory=dict)
+    links: list[str] = field(default_factory=list)
+    hidden_text: str = field(default="", repr=False)  # nur für die Prüfung, nie gespeichert
 
 
 def _decode(value: str | None) -> str:
@@ -64,31 +81,9 @@ def _decode(value: str | None) -> str:
         return value.strip()
 
 
-MAX_HTML_CHARS = 1_000_000
-_BLOCK_START = re.compile(r"<(script|style)\b")
-
-
-def _drop_script_style(html: str) -> str:
-    """Entfernt <script>- und <style>-Blöcke in einem Durchgang (ohne Rückverweise im Muster)."""
-    lower = html.lower()
-    parts, pos = [], 0
-    while (match := _BLOCK_START.search(lower, pos)) is not None:
-        parts += [html[pos:match.start()], " "]
-        end = lower.find("</" + match.group(1), match.end())
-        close = lower.find(">", end) if end != -1 else -1
-        pos = len(html) if close == -1 else close + 1
-    parts.append(html[pos:])
-    return "".join(parts)
-
-
 def strip_html(html: str) -> str:
-    # Fremdes HTML: begrenzte Größe, alle Muster linear (kein Ansetzen über den ganzen Rest)
-    text = _drop_script_style(html[:MAX_HTML_CHARS])
-    text = re.sub(r"(?i)<br\s{0,10}/?>|</p>|</div>|</li>", "\n", text)
-    text = re.sub(r"<[^<>]*>", " ", text)
-    text = re.sub(r"&nbsp;", " ", text)
-    text = re.sub(r"[ \t]+", " ", text)
-    return re.sub(r"\n\s*\n+", "\n\n", text).strip()
+    """Sichtbarer Text einer HTML-Mail (versteckte Inhalte entfernt, siehe security/sanitize.py)."""
+    return sanitize_html(html).text
 
 
 def _payload_text(part: Message) -> str:
@@ -100,22 +95,39 @@ def _payload_text(part: Message) -> str:
         return payload.decode("utf-8", errors="replace")
 
 
-def extract_body(msg: Message) -> str:
+def extract_body_info(msg: Message) -> tuple[str, Sanitized | None]:
+    """Text der Mail, dazu die Bereinigung des HTML-Teils (entfernte Inhalte, Link-Ziele)."""
     if not msg.is_multipart():
         text = _payload_text(msg)
-        return strip_html(text) if msg.get_content_type() == "text/html" else text.strip()
+        if msg.get_content_type() == "text/html":
+            clean = sanitize_html(text)
+            return clean.text, clean
+        return text.strip(), None
     html = None
+    plain = None
     for part in msg.walk():
         if part.get_content_disposition() == "attachment":
             continue
         ctype = part.get_content_type()
-        if ctype == "text/plain":
+        if ctype == "text/plain" and plain is None:
             text = _payload_text(part).strip()
             if text:
-                return text
+                plain = text
         elif ctype == "text/html" and html is None:
             html = _payload_text(part)
-    return strip_html(html) if html else ""
+    clean = sanitize_html(html) if html else None
+    if plain is not None:
+        # Text-Teil wird gelesen; aus dem HTML-Teil zählen nur Links und versteckte Anweisungen
+        if clean is not None:
+            clean = Sanitized(plain, {}, clean.links, clean.hidden_text)
+        return plain, clean
+    if clean is not None:
+        return clean.text, clean
+    return "", None
+
+
+def extract_body(msg: Message) -> str:
+    return extract_body_info(msg)[0]
 
 
 def attachment_info(msg: Message) -> list[dict[str, Any]]:
@@ -143,14 +155,18 @@ def parse_message(raw: bytes) -> ParsedMail:
     reply = getaddresses([msg.get("Reply-To", "")])
     if reply and reply[0][1]:
         address = address or reply[0][1]
+    text, clean = extract_body_info(msg)
     return ParsedMail(
         message_id=(msg.get("Message-ID") or "").strip() or None,
         in_reply_to=(msg.get("In-Reply-To") or "").strip() or None,
         subject=_decode(msg.get("Subject")),
         sender_email=address or None,
         sender_name=name or None,
-        text=extract_body(msg),
+        text=text,
         attachments=attachment_info(msg),
+        removed=clean.removed if clean else {},
+        links=clean.links if clean else [],
+        hidden_text=clean.hidden_text if clean else "",
     )
 
 
@@ -165,6 +181,7 @@ def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail, raw: byt
     erneuter Abgleich (z. B. nach neuer UIDVALIDITY) keine Duplikate anlegt.
     """
     use_case = session.get(UseCase, mailbox.use_case_id)
+    raw_message = raw
     if not mail.message_id and raw is not None:
         mail.message_id = f"<{hashlib.sha256(raw).hexdigest()[:40]}@{NO_MESSAGE_ID_DOMAIN}>"
     if not mail.text.strip():
@@ -187,6 +204,9 @@ def ingest_parsed(session: Session, mailbox: Mailbox, mail: ParsedMail, raw: byt
             mailbox_id=mailbox.id,
             source="mail",
             attachments=mail.attachments,
+            mail=MailContext(raw=raw_message[: settings.max_email_bytes * 10] if raw_message else None,
+                             removed=mail.removed, links=mail.links, hidden_text=mail.hidden_text,
+                             trusted_authserv_ids=frozenset(mailbox.trusted_authserv_ids or [])),
         )
     except DuplicateMessage:
         return None
@@ -202,7 +222,8 @@ def _password(token: str | None) -> str:
 
 def inbound_config(mailbox: Mailbox) -> ServerConfig:
     return ServerConfig(mailbox.host, mailbox.port, mailbox.tls_mode, mailbox.username,
-                        _password(mailbox.password_encrypted), timeout=MAIL_TIMEOUT_SECONDS)
+                        _password(mailbox.password_encrypted), timeout=MAIL_TIMEOUT_SECONDS,
+                        tls13_only=mailbox.tls_min_version == "1.3")
 
 
 def smtp_config(mailbox: Mailbox) -> ServerConfig:
@@ -211,7 +232,8 @@ def smtp_config(mailbox: Mailbox) -> ServerConfig:
         raise ChannelError("Für dieses Postfach ist kein SMTP-Server eingerichtet", kind="config")
     password = mailbox.smtp_password_encrypted or mailbox.password_encrypted
     return ServerConfig(mailbox.smtp_host, mailbox.smtp_port, mailbox.smtp_tls_mode,
-                        mailbox.smtp_username or mailbox.username, _password(password), timeout=MAIL_TIMEOUT_SECONDS)
+                        mailbox.smtp_username or mailbox.username, _password(password), timeout=MAIL_TIMEOUT_SECONDS,
+                        tls13_only=mailbox.tls_min_version == "1.3")
 
 
 def build_source(mailbox: Mailbox) -> Source:
@@ -247,14 +269,33 @@ def _quota_left(session: Session, mailbox: Mailbox) -> bool:
     return COUNTERS["max_jobs_per_day"](session, tenant) < limit_for(tenant, "max_jobs_per_day")
 
 
+def _skip_unreadable(session: Session, mailbox: Mailbox, item: Any, exc: Exception) -> int:
+    """Nachricht überspringen und protokollieren (ohne Inhalt); der Abruf geht mit der nächsten weiter."""
+    session.rollback()
+    logger.warning("Postfach %s: Nachricht %s nicht lesbar (%s), übersprungen", mailbox.id, item.ref,
+                   exc.__class__.__name__)
+    audit(session, "mail.unreadable", tenant_id=mailbox.tenant_id, target_type="mailbox", target_id=mailbox.id,
+          details={"ref": str(item.ref)[:100], "size": len(item.raw or b""), "error": exc.__class__.__name__},
+          commit=False)
+    return 1
+
+
 def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
     """Holt neue Mails ab dem Cursor und legt Vorgänge an. Das Postfach selbst bleibt unverändert.
 
     Liefert die Zahl neu angelegter Vorgänge.
     """
-    created = skipped = 0
+    created = skipped = unreadable = 0
     error: str | None = None
     failed = False
+    if not settings.mail_allowed_for(mailbox.tenant_id) or mail_guard.host_blocked(session, mailbox.host):
+        mailbox.last_error = MAIL_NOT_ENABLED if not settings.mail_allowed_for(mailbox.tenant_id) \
+            else mail_guard.HOST_BLOCKED
+        mailbox.last_polled_at = utcnow()
+        session.add(mailbox)
+        session.commit()
+        return 0
+    auth_failed = False
     try:
         source = build_source(mailbox)
         with closing(source.fetch(mailbox.sync_cursor, fetch_limits(mailbox))) as items:
@@ -263,8 +304,18 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
                     if not _quota_left(session, mailbox):
                         error = "Tageslimit für Vorgänge erreicht; weitere Mails folgen später"
                         break
-                    mail = parse_message(item.raw)
-                    job_id = ingest_parsed(session, mailbox, mail, item.raw)
+                    job_id = None
+                    try:
+                        mail = parse_message(item.raw)  # auch UnicodeError/ValueError betreffen nur diese Nachricht
+                    except Exception as exc:  # noqa: BLE001 - eine kaputte Nachricht darf das Postfach nicht blockieren
+                        unreadable += _skip_unreadable(session, mailbox, item, exc)
+                    else:
+                        try:
+                            job_id = ingest_parsed(session, mailbox, mail, item.raw)
+                        except (KeyError, ValueError):
+                            raise  # betrifft das ganze Postfach (Anwendungsfall aus, Modell fehlt): nicht weiterzählen
+                        except Exception as exc:  # noqa: BLE001
+                            unreadable += _skip_unreadable(session, mailbox, item, exc)
                     if job_id:
                         created += 1
                         logger.info("Postfach %s: Mail als Vorgang %s angelegt", mailbox.id, job_id)
@@ -274,10 +325,14 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
                 mailbox.sync_cursor = item.cursor
                 session.add(mailbox)
                 session.commit()
+        record_tls(mailbox, "inbound", getattr(source, "last_tls", None))
         if skipped and error is None:
             error = f"{skipped} Nachricht(en) übersprungen (größer als erlaubt oder nicht lesbar)"
+        if unreadable and error is None:
+            error = f"{unreadable} Nachricht(en) nicht lesbar und übersprungen (siehe Protokoll)"
     except ChannelError as exc:
         failed = True
+        auth_failed = exc.kind == "auth"
         error = exc.message[:500]
         logger.warning("Postfach %s: %s", mailbox.id, exc.message)
     except (KeyError, ValueError) as exc:  # Use-Case deaktiviert, Modell unbekannt
@@ -292,6 +347,8 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
         logger.exception("Postfach %s: unerwarteter Fehler (%s)", mailbox.id, exc.__class__.__name__)
     mailbox.last_error = error
     mailbox.last_polled_at = utcnow()
+    if mail_guard.after_poll(session, mailbox, auth_failed=auth_failed):
+        logger.warning("Postfach %s pausiert nach %s fehlgeschlagenen Anmeldungen", mailbox.id, mailbox.auth_failures)
     session.add(mailbox)
     session.commit()
     monitoring.emit("worker", "mail_poll", outcome="failed" if failed else "ok",
@@ -299,6 +356,6 @@ def poll_mailbox(session: Session, mailbox: Mailbox) -> int:
     return created
 
 
-__all__ = ["IMAP_FAILED", "ParsedMail", "attachment_info", "build_sender", "build_source", "build_store",
+__all__ = ["IMAP_FAILED", "MAIL_NOT_ENABLED", "ParsedMail", "record_tls", "attachment_info", "build_sender", "build_source", "build_store",
            "extract_body", "fetch_limits", "inbound_config", "ingest_parsed", "is_synthetic_message_id",
            "parse_message", "poll_mailbox", "smtp_config", "strip_html"]

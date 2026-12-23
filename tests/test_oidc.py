@@ -6,7 +6,6 @@ from urllib.parse import parse_qs, urlsplit
 
 import jwt
 import pytest
-import respx
 from sqlmodel import select
 
 from backend.app.config import settings
@@ -17,20 +16,11 @@ from .oidc_helpers import (
     KUNDEN,
     PUBLIC,
     FakeIdP,
-    configure,
     login,
     pkce_ok,
     start,
 )
 
-
-@pytest.fixture
-def idp(monkeypatch):
-    configure(monkeypatch)
-    fake = FakeIdP()
-    with respx.mock(assert_all_called=False) as router:
-        fake.install(router)
-        yield fake
 
 
 def _fehler(response) -> str | None:
@@ -57,7 +47,12 @@ def test_start_builds_pkce_request_and_state_cookie(client, idp):
     assert pkce_ok(stored["verifier"], query["code_challenge"][0])
 
 
-def test_google_hint_only_for_customers(client, idp):
+def test_google_hint_only_for_customers(client, idp, monkeypatch):
+    _, query, _ = start(client, "kunden", idp="google")
+    assert "kc_idp_hint" not in query  # Standard: Google im Kunden-Realm gesperrt
+    assert client.get("/auth/config").json()["google"] is False
+    monkeypatch.setattr(settings, "oidc_kunden_blocked_idps", [])
+    assert client.get("/auth/config").json()["google"] is True
     _, query, _ = start(client, "kunden", idp="google")
     assert query["kc_idp_hint"] == ["google"]
     _, query, _ = start(client, "staff", idp="google")

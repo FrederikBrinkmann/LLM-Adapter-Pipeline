@@ -5,7 +5,15 @@ from typing import Any
 
 
 class LLMError(RuntimeError):
-    """Das Modell konnte die Anfrage nicht erfüllen (Netz, API, ungültiges JSON)."""
+    """Das Modell konnte die Anfrage nicht erfüllen (Netz, API, ungültiges JSON).
+
+    retryable=False: ein neuer Versuch ändert nichts (Konfiguration fehlt, 4xx außer 408/409/425/429,
+    Ablehnung durch das Modell); der Worker gibt dann sofort auf statt mehrfach zu wiederholen.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass

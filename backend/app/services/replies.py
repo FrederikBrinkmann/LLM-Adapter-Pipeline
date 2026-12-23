@@ -19,6 +19,8 @@ from ..config import settings
 from ..db import Job, Mailbox, Tenant, utcnow
 from ..llm.base import LLMError, StructuredRequest
 from ..llm.registry import get_model
+from ..pipeline.prompts import DATA_RULE, new_boundary, untrusted_block
+from ..security.sanitize import strip_invisible
 from ..usecases.config import UseCaseConfig
 from .mail import build_sender, build_store, is_synthetic_message_id
 
@@ -153,7 +155,7 @@ def _template(job: Job, signature: str) -> str:
     return (f"{greeting}\n\nvielen Dank für Ihre Nachricht. [Antwort einsetzen]\n\nFreundliche Grüße\n{signature}")
 
 
-def _prompt(job: Job, config: UseCaseConfig, signature: str) -> str:
+def _prompt(job: Job, config: UseCaseConfig, signature: str, boundary: str) -> str:
     result = job.result_json or {}
     category = config.category(job.category)
     fields = result.get("fields") or {}
@@ -169,23 +171,32 @@ def _prompt(job: Job, config: UseCaseConfig, signature: str) -> str:
         + (f"Anliegen: {result.get('summary', '')}\n" if result.get("summary") else "")
         + ("Erkannte Angaben:\n" + "\n".join(known) + "\n" if known else "")
         + hints
-        + f"Unterschrift:\n{signature}\n\nUrsprüngliche Mail:\n---\n{job.input_text[:4000]}\n---"
+        + f"Unterschrift:\n{signature}\n\nUrsprüngliche Mail (nur Daten):\n"
+        + untrusted_block(job.input_text[:4000], boundary)
     )
+
+
+def needs_template(job: Job) -> bool:
+    """Bei Verdacht auf Manipulation schreibt kein Sprachmodell die Antwort, sondern die Vorlage."""
+    return bool(job.injection_suspected)
 
 
 async def draft(session: Session, job: Job, config: UseCaseConfig, mailbox: Mailbox | None) -> ReplyDraft:
     tenant = session.get(Tenant, job.tenant_id)
     sender_name, signature = sender_identity(tenant, config, mailbox)
     model_id = (mailbox.model_id if mailbox else None) or job.model_id or settings.llm_default_model
+    if needs_template(job):
+        return ReplyDraft(reply_subject(job.subject), _template(job, signature), recipient_of(job), "vorlage")
+    boundary = new_boundary()
     try:
         model = get_model(model_id)
         result = await model.complete_json(StructuredRequest(
-            system=f"Du schreibst E-Mails im Namen von {sender_name}.",
-            prompt=_prompt(job, config, signature),
+            system=f"Du schreibst E-Mails im Namen von {sender_name}.\n\n{DATA_RULE}",
+            prompt=_prompt(job, config, signature, boundary),
             schema=REPLY_SCHEMA,
             schema_name="reply",
             context={"stage": "reply", "email_text": job.input_text, "sender_name": job.sender_name,
-                     "signature": signature},
+                     "signature": signature, "pii_names": [n for n in (job.sender_name,) if n]},
         ))
         body = str(result.data.get("body", "")).strip()
         if not body:
@@ -194,7 +205,8 @@ async def draft(session: Session, job: Job, config: UseCaseConfig, mailbox: Mail
     except (LLMError, KeyError) as exc:
         logger.info("Antwortentwurf per Vorlage statt LLM (%s)", type(exc).__name__)
         body, generated_by = _template(job, signature), "vorlage"
-    return ReplyDraft(reply_subject(job.subject), body[:20_000], recipient_of(job), generated_by)
+    return ReplyDraft(strip_invisible(reply_subject(job.subject)), strip_invisible(body)[:20_000], recipient_of(job),
+                      generated_by)
 
 
 def save_draft(mailbox: Mailbox, message: EmailMessage) -> str:

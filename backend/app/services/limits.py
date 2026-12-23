@@ -40,6 +40,8 @@ def limit_for(tenant: Tenant | None, name: str) -> int:
     default = int(getattr(settings, name))
     if tenant is None:
         return default
+    if name == "max_mailboxes" and tenant.is_sandbox:
+        default = settings.max_mailboxes_sandbox
     override = (tenant.settings or {}).get("limits", {}).get(name)
     return int(override) if isinstance(override, int) and override >= 0 else default
 

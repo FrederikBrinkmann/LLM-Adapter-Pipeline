@@ -101,7 +101,7 @@ def test_imap_errors_are_sanitized():
 def test_imap_check_lists_folders_without_changes():
     fake = FakeImap({1: mail(1)})
     result = ImapSource(CONFIG, connect=fake).check()
-    assert result == {"ok": True, "messages": 1, "folders": ["INBOX", "Drafts", "Sent"],
+    assert result == {"ok": True, "tls": None, "messages": 1, "folders": ["INBOX", "Drafts", "Sent"],
                       "drafts_folder": "Drafts", "sent_folder": "Sent"}
     assert fake.mutating_commands() == []
 

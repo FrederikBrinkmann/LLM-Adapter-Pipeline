@@ -4,8 +4,9 @@ Mehrere Worker dürfen parallel laufen: Jobs und Zustellungen werden mit
 SELECT ... FOR UPDATE SKIP LOCKED geholt (Postgres). Fehler werden mit Backoff
 wiederholt, nach der letzten Wiederholung gilt der Vorgang als fehlgeschlagen.
 
-Nebenbei: Aufbewahrungsfristen durchsetzen (stündlich) und einmal pro Minute die
-Länge der Warteschlange ans Monitoring melden.
+Nebenbei: Aufbewahrungsfristen durchsetzen (stündlich), einmal pro Minute die Länge der
+Warteschlange ans Monitoring melden und hängengebliebene Jobs und Zustellungen zurückholen
+(LLM_PIPELINE_WORKER_STUCK_MINUTES).
 """
 from __future__ import annotations
 
@@ -41,6 +42,7 @@ from backend.app.services.jobs import (  # noqa: E402
     acquire_next_job,
     process_delivery,
     process_job,
+    recover_stuck,
 )
 from backend.app.services.retention import run_retention  # noqa: E402
 
@@ -92,6 +94,11 @@ def retention_once() -> None:
         run_retention(session)
 
 
+def recover_once() -> None:
+    with get_session() as session:
+        recover_stuck(session)
+
+
 async def main() -> None:
     init_db()
     initialize_models()
@@ -105,12 +112,16 @@ async def main() -> None:
     logger.info("Worker gestartet (Abfrage alle %ss)", settings.worker_poll_interval)
     next_queue = 0.0
     next_retention = time.monotonic() + 30  # kurz nach dem Start, dann im Intervall
+    next_recover = 0.0
     while not stop.is_set():
         now = time.monotonic()
         try:
             if settings.monitoring_events_dir and now >= next_queue:
                 next_queue = now + 60
                 await asyncio.to_thread(emit_queue)
+            if now >= next_recover:
+                next_recover = now + 60
+                await asyncio.to_thread(recover_once)
             if now >= next_retention:
                 next_retention = now + settings.retention_interval_seconds
                 await asyncio.to_thread(retention_once)

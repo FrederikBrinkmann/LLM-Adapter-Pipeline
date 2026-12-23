@@ -10,7 +10,7 @@ import httpx
 from ...config import settings
 from ..base import LLMError, LLMResult, StructuredRequest
 from ..model_config import ModelConfig
-from .common import format_http_error, parse_json_text
+from .common import format_http_error, is_retryable_http_error, parse_json_text
 
 _PASSTHROUGH = ("temperature", "top_p", "frequency_penalty", "presence_penalty", "stop", "seed")
 
@@ -22,14 +22,14 @@ def _endpoint_and_key(config: ModelConfig) -> tuple[str, str | None]:
     else:
         base = config.base_url or ""
         if not base:
-            raise LLMError(f"Modell '{config.model_id}': base_url fehlt")
+            raise LLMError(f"Modell '{config.model_id}': base_url fehlt", retryable=False)
         name = config.api_key_env or ""
         if not name:
             # Ohne api_key_env: lokaler Server (llama.cpp, vLLM) ohne Anmeldung
             return f"{base.rstrip('/')}/chat/completions", None
         key = os.environ.get(name)
     if not key:
-        raise LLMError(f"Modell '{config.model_id}': API-Key fehlt ({name})")
+        raise LLMError(f"Modell '{config.model_id}': API-Key fehlt ({name})", retryable=False)
     return f"{base.rstrip('/')}/chat/completions", key
 
 
@@ -52,7 +52,8 @@ async def _post(config: ModelConfig, payload: dict[str, Any]) -> dict[str, Any]:
             response = await client.post(url, headers=headers, json=payload)
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise LLMError(format_http_error(config.display_name, exc)) from exc
+            raise LLMError(format_http_error(config.display_name, exc),
+                           retryable=is_retryable_http_error(exc)) from exc
     try:
         return response.json()
     except ValueError as exc:
@@ -65,7 +66,7 @@ def _message_text(data: dict[str, Any], provider: str) -> str:
     except (KeyError, IndexError, TypeError) as exc:
         raise LLMError(f"{provider}: Antwort ohne message") from exc
     if message.get("refusal"):
-        raise LLMError(f"{provider}: Modell hat abgelehnt: {message['refusal']}")
+        raise LLMError(f"{provider}: Modell hat abgelehnt: {message['refusal']}", retryable=False)
     content = message.get("content")
     if isinstance(content, list):
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))

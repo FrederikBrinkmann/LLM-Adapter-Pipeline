@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any
 
 from ..config import settings
+from ..security import sender_trust
+from ..services import mail_guard
 from ..db import (
     ApiKey,
     AuditLog,
@@ -31,7 +33,8 @@ def _dt(value: Any) -> str | None:
 
 def tenant_out(t: Tenant) -> dict:
     return {"id": t.id, "name": t.name, "slug": t.slug, "active": t.active, "settings": t.settings,
-            "is_sandbox": t.is_sandbox, "created_at": _dt(t.created_at)}
+            "is_sandbox": t.is_sandbox, "mail_enabled": settings.mail_allowed_for(t.id),
+            "created_at": _dt(t.created_at)}
 
 
 def login_provider(u: User) -> str:
@@ -94,7 +97,9 @@ def connector_out(c: Connector) -> dict:
 def mailbox_out(m: Mailbox) -> dict:
     """Passwörter nie, nur ob sie gesetzt sind."""
     return {"id": m.id, "name": m.name, "protocol": m.protocol, "host": m.host, "port": m.port,
-            "tls_mode": m.tls_mode, "username": m.username, "password_set": bool(m.password_encrypted),
+            "tls_mode": m.tls_mode, "tls_min_version": m.tls_min_version,
+            "trusted_authserv_ids": m.trusted_authserv_ids or [], "tls_info": m.tls_info or {},
+            "username": m.username, "password_set": bool(m.password_encrypted),
             "folder": m.folder, "access_mode": m.access_mode, "drafts_folder": m.drafts_folder,
             "sent_folder": m.sent_folder, "smtp_host": m.smtp_host, "smtp_port": m.smtp_port,
             "smtp_tls_mode": m.smtp_tls_mode, "smtp_username": m.smtp_username,
@@ -103,7 +108,8 @@ def mailbox_out(m: Mailbox) -> dict:
             "max_messages_per_poll": m.max_messages_per_poll, "max_message_bytes": m.max_message_bytes,
             "synced": bool(m.sync_cursor), "use_case_id": m.use_case_id, "model_id": m.model_id,
             "active": m.active, "poll_interval_seconds": m.poll_interval_seconds,
-            "last_polled_at": _dt(m.last_polled_at), "last_error": m.last_error, "created_at": _dt(m.created_at)}
+            "last_polled_at": _dt(m.last_polled_at), "last_error": m.last_error, "created_at": _dt(m.created_at),
+            "auth_failures": m.auth_failures, "paused_for_auth": mail_guard.paused_for_auth(m)}
 
 
 def delivery_out(d: Delivery) -> dict:
@@ -121,14 +127,27 @@ def job_summary(j: Job) -> dict:
             "confidence": j.confidence, "summary": (j.result_json or {}).get("summary"),
             "review_reasons": j.review_reasons, "missing_fields": j.missing_fields, "model_id": j.model_id,
             "attempts": j.attempts, "error_message": j.error_message, "created_at": _dt(j.created_at),
-            "completed_at": _dt(j.completed_at), "updated_at": _dt(j.updated_at)}
+            "completed_at": _dt(j.completed_at), "updated_at": _dt(j.updated_at),
+            "injection_suspected": j.injection_suspected, **security_summary(j.security or {})}
+
+
+def security_summary(security: dict) -> dict:
+    """Kurzfassung für Listen: Absender-Vertrauen und Spam-Urteil."""
+    trust = security.get("sender_trust")
+    spam = security.get("spam") or {}
+    return {
+        "sender_trust": sender_trust.badge(trust) if trust else None,
+        "spam": ({"verdict": spam.get("verdict"), "score": spam.get("score"),
+                  "reasons": [s.get("text") for s in spam.get("signals") or []][:5]}
+                 if spam and spam.get("enabled", True) else None),
+    }
 
 
 def job_detail(j: Job, deliveries: list[Delivery]) -> dict:
     return {**job_summary(j), "input_text": j.input_text, "message_id": j.message_id,
             "in_reply_to": j.in_reply_to, "result": j.result_json, "payload": j.payload_json,
             "classification_confidence": j.classification_confidence, "llm_usage": j.llm_usage,
-            "reviewed_by": j.reviewed_by, "reviewed_at": _dt(j.reviewed_at),
+            "reviewed_by": j.reviewed_by, "reviewed_at": _dt(j.reviewed_at), "security": j.security or {},
             "deliveries": [delivery_out(d) for d in deliveries]}
 
 

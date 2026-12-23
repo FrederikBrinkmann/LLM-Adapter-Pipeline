@@ -23,7 +23,7 @@ class ChannelError(Exception):
     def __init__(self, message: str, *, kind: str = "connection") -> None:
         super().__init__(message)
         self.message = message
-        self.kind = kind  # connection | folder | not_allowed | config
+        self.kind = kind  # connection | auth | folder | not_allowed | config
 
 
 class ReadOnlyViolation(ChannelError):
@@ -44,6 +44,8 @@ class ServerConfig:
     username: str
     password: str = field(repr=False)
     timeout: float = 30.0
+    # Nur TLS 1.3 aushandeln (Option je Postfach); sonst mindestens TLS 1.2
+    tls13_only: bool = False
 
     def __post_init__(self) -> None:
         if self.tls not in TLS_MODES:

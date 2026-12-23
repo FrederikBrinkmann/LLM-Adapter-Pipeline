@@ -11,7 +11,7 @@ from email.utils import parsedate_to_datetime
 from typing import Any
 
 from .base import ChannelError, Cursor, FetchLimits, InboundItem, ServerConfig
-from .connect import open_pop3
+from .connect import open_pop3, tls_info
 
 logger = logging.getLogger(__name__)
 
@@ -56,12 +56,17 @@ class Pop3Source:
     def __init__(self, config: ServerConfig, connect: Callable[[ServerConfig], Any] | None = None) -> None:
         self.config = config
         self._connect = connect or open_pop3
+        self.last_tls: dict[str, str] | None = None
 
     def _open(self) -> Any:
         pop = self._connect(self.config)
+        self.last_tls = tls_info(pop)
         try:
             pop.user(self.config.username)
             pop.pass_(self.config.password)
+        except poplib.error_proto as exc:
+            _quit(pop)
+            raise ChannelError(POP3_FAILED, kind="auth") from exc
         except BaseException:
             _quit(pop)
             raise
@@ -124,9 +129,11 @@ class Pop3Source:
                 count, _ = pop.stat()
             finally:
                 _quit(pop)
+        except ChannelError:
+            raise
         except POP3_ERRORS as exc:
             raise ChannelError(POP3_FAILED) from exc
-        return {"ok": True, "messages": int(count), "folders": [], "drafts_folder": None, "sent_folder": None}
+        return {"ok": True, "tls": self.last_tls, "messages": int(count), "folders": [], "drafts_folder": None, "sent_folder": None}
 
 
 def _quit(pop: Any) -> None:

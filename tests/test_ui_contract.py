@@ -32,7 +32,8 @@ SAMPLE_LINK = "http://testserver/einladung#BEISPIEL-TOKEN"
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
 # Inhalt frei gestaltbar (Konfiguration, Zähler je Status, Felder je Kategorie): nur der Typ zählt
 OPAQUE = {"config", "settings", "details", "by_status", "by_category", "fields", "payload", "request_payload",
-          "llm_usage", "usage", "field_confidence", "mapping", "default_mapping", "categories_config"}
+          "llm_usage", "usage", "field_confidence", "mapping", "default_mapping", "categories_config", "security",
+          "tls_info"}
 
 
 def _normalize(value: Any, key: str = "") -> Any:
@@ -44,8 +45,6 @@ def _normalize(value: Any, key: str = "") -> Any:
     if isinstance(value, str):
         if key == "idempotency_key":
             return "ilab-BEISPIEL"
-        if key == "prefix" and value.startswith("ilab_"):
-            return "ilab_BEISPL"
         if ISO.match(value):
             return FIXED_TIME
     return value
@@ -116,6 +115,12 @@ def _collect(client) -> dict[str, Any]:
     out["GET /jobs/{id}"] = get(f"/jobs/{delivered}")
     out["GET /connectors"] = get("/connectors")
 
+    out["GET /mailboxes/options"] = get("/mailboxes/options")
+    send("POST", "/mailboxes", {"name": "Posteingang", "protocol": "imap", "host": "imap.example.org", "port": 993,
+                                "tls_mode": "ssl", "username": "eingang@example.org", "password": "geheim-123",
+                                "use_case_id": uc_id})
+    out["GET /mailboxes"] = get("/mailboxes")
+
     out["POST /api-keys"] = {**send("POST", "/api-keys", {"name": "Mailserver"}), "key": SAMPLE_KEY}
     revoked = send("POST", "/api-keys", {"name": "Altes System"})
     send("DELETE", f"/api-keys/{revoked['id']}")
@@ -130,7 +135,11 @@ def _collect(client) -> dict[str, Any]:
     out["GET /audit"] = get("/audit", limit=20)
     out["GET /account"] = get("/account")
     out["GET /tenants"] = get("/tenants", headers=superadmin)
-    return _normalize(out)
+    data = _normalize(out)
+    # Präfixe der API-Keys sind zufällig: fest, aber je Key verschieden (die Oberfläche zeigt sie nebeneinander)
+    for item in [data["POST /api-keys"], *data["GET /api-keys"]]:
+        item["prefix"] = f"ilab_BSPL{item['id']:02d}"
+    return data
 
 
 def test_ui_contract_matches_api(client, seeded):

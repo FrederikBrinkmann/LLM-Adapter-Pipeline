@@ -15,3 +15,8 @@ bcrypt>=4.1,<5
 pyjwt>=2.15,<3
 cryptography>=50
 python-dotenv>=1.2.2
+# Absender-Vertrauen: DNS-Abfragen der Absenderdomain, eigene DKIM-Prüfung, Organisationsdomain
+# nach der Public Suffix List (Liste im Paket, kein Download zur Laufzeit)
+dnspython>=2.6,<3
+dkimpy>=1.1,<2
+publicsuffixlist>=1.0,<2

@@ -81,12 +81,17 @@ def list_jobs(
     status: Optional[list[JobStatus]] = Query(default=None),
     use_case_id: Optional[int] = None,
     q: Optional[str] = None,
+    quarantine: Optional[bool] = Query(default=None, description="Nur Vorgänge mit Verdacht auf Manipulation"),
     limit: int = Query(default=50, le=200),
     offset: int = 0,
 ) -> dict:
     query = select(Job).where(Job.tenant_id == principal.tenant_id)
     if status:
         query = query.where(Job.status.in_(status))
+    else:
+        query = query.where(Job.status != JobStatus.SPAM)  # Spam nur in der eigenen Ansicht
+    if quarantine is not None:
+        query = query.where(Job.injection_suspected == quarantine)
     if use_case_id:
         query = query.where(Job.use_case_id == use_case_id)
     if q:

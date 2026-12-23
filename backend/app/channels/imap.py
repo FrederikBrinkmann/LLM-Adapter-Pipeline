@@ -13,7 +13,7 @@ from email.policy import SMTP as SMTP_POLICY
 from typing import Any, Literal
 
 from .base import ChannelError, Cursor, FetchLimits, InboundItem, ServerConfig
-from .connect import open_imap
+from .connect import open_imap, tls_info
 
 logger = logging.getLogger(__name__)
 
@@ -180,11 +180,17 @@ class ImapSource:
         self.config = config
         self.folder = folder or "INBOX"
         self._connect = connect or open_imap
+        self.last_tls: dict[str, str] | None = None
 
     def _open(self) -> Any:
         imap = self._connect(self.config)
+        self.last_tls = tls_info(imap)
         try:
             imap.login(self.config.username, self.config.password)
+        except imaplib.IMAP4.error as exc:
+            _close(imap)
+            # Anmeldung abgelehnt: eigene Art, damit wiederholte Fehlversuche zählen (Sperre gegen Durchprobieren)
+            raise ChannelError(IMAP_FAILED, kind="auth") from exc
         except BaseException:
             _close(imap)
             raise
@@ -269,6 +275,7 @@ class ImapSource:
             _close(imap)
         return {
             "ok": True,
+            "tls": self.last_tls,
             "messages": messages,
             "folders": [name for name, _ in folders][:200],
             "drafts_folder": find_folder(folders, "drafts"),

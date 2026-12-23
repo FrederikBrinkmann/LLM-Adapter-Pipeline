@@ -6,7 +6,7 @@ rufen sie gleichermaßen auf.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -16,11 +16,13 @@ from ..usecases.config import UseCaseConfig
 from ..usecases.mapping import build_payload
 from ..usecases.rules import evaluate_priority
 from ..usecases.schema_builder import classification_schema, extraction_schema
+from . import quotes
 from .evidence import find_span
 from .prompts import (
     classification_prompt,
     email_block,
     extraction_prompt,
+    new_boundary,
     system_message,
 )
 from .values import InvalidValue, coerce, is_empty
@@ -58,6 +60,8 @@ class FieldResult:
     error: str | None = None
     required: bool = False
     corrected: bool = False
+    # Hinweise der deterministischen Prüfung (security/validation.py), z. B. iban_checksum
+    flags: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -77,6 +81,10 @@ class Analysis:
     payload: dict[str, Any] | None = None
     mapping_error: str | None = None
     usage: dict[str, Any] = field(default_factory=dict)
+    # Das Modell selbst meldet einen Manipulationsversuch (Feld injection_suspected im Schema)
+    llm_injection: bool = False
+    # Vor dem Modell abgeschnitten (Zeichen): zitierter Verlauf, Signatur; text ist dann der gekürzte Text
+    trimmed: dict[str, int] = field(default_factory=dict)
 
     @property
     def needs_review(self) -> bool:
@@ -108,19 +116,27 @@ def score_field(value: Any, evidence: str | None, label: str, text: str) -> tupl
     return round(base * EVIDENCE_NOT_FOUND_FACTOR, 3), None, False
 
 
+def privacy_context(config: UseCaseConfig, email: EmailInput) -> dict[str, Any]:
+    """Hinweise für die Pseudonymisierung: Name des Absenders, Beispiele für Nummern im Anwendungsfall."""
+    examples = [f.example for c in config.categories for f in [*config.common_fields, *c.fields] if f.example]
+    return {"pii_names": [n for n in (email.sender_name,) if n], "pii_examples": examples[:50]}
+
+
 async def classify(model: LLMAdapter, config: UseCaseConfig, email: EmailInput, text: str) -> dict[str, Any]:
     if len(config.categories) == 1:
         only = config.categories[0]
         return {"category": only.key, "confidence": "high", "reason": "Nur eine Kategorie konfiguriert"}
+    boundary = new_boundary()
     request = StructuredRequest(
-        system=system_message(config),
-        prompt=classification_prompt(config, text),
+        system=system_message(config, guarded=True),
+        prompt=classification_prompt(config, text, boundary),
         schema=classification_schema(config),
         schema_name="classification",
         context={
             "stage": "classify",
             "email_text": email.text,
             "categories": [c.model_dump(include={"key", "label", "description", "keywords"}) for c in config.categories],
+            **privacy_context(config, email),
         },
     )
     result = await model.complete_json(request)
@@ -131,9 +147,10 @@ async def extract(
     model: LLMAdapter, config: UseCaseConfig, category: str, email: EmailInput, text: str, today: date | None
 ) -> dict[str, Any]:
     fields = config.fields_for(category)
+    boundary = new_boundary()
     request = StructuredRequest(
-        system=system_message(config),
-        prompt=extraction_prompt(config, category, text, today),
+        system=system_message(config, guarded=True),
+        prompt=extraction_prompt(config, category, text, today, boundary),
         schema=extraction_schema(config, category),
         schema_name="extraction",
         context={
@@ -141,6 +158,7 @@ async def extract(
             "category": category,
             "email_text": email.text,
             "fields": [{"name": f.name, "type": f.type} for f in fields],
+            **privacy_context(config, email),
         },
     )
     result = await model.complete_json(request)
@@ -239,6 +257,7 @@ def evaluate(
         confidence=confidence,
         priority=priority,
         review_reasons=reasons,
+        llm_injection=extraction.get("injection_suspected") is True,
     )
 
 
@@ -297,6 +316,9 @@ async def analyze(
     today: date | None = None,
     forced_category: str | None = None,
 ) -> Analysis:
+    trimmed = quotes.trim(email.text)
+    if trimmed.changed:  # gespeichert bleibt der volle Text (job.input_text), ans Modell geht der gekürzte
+        email = replace(email, text=trimmed.text)
     text = email_block(email.text, email.subject, email.sender)
     if forced_category:
         classification = {"category": forced_category, "confidence": "high", "reason": "Von Hand gewählt"}
@@ -312,6 +334,8 @@ async def analyze(
     # Prüfen und Mappen kosten Rechenzeit: nicht in der Ereignisschleife (das Mapping selbst läuft
     # zusätzlich in einem eigenen Prozess mit Zeitlimit, siehe usecases/render_worker.py)
     analysis = await asyncio.to_thread(evaluate, config, category, classification, extraction, text)
+    if trimmed.changed:
+        analysis.trimmed = {"quoted_chars": trimmed.quoted_chars, "signature_chars": trimmed.signature_chars}
     analysis.usage = {
         "classify": classification.get("_usage", {}),
         "extract": extraction.get("_usage", {}),

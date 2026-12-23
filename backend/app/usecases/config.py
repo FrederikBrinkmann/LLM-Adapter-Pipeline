@@ -147,6 +147,11 @@ class UseCaseConfig(_Strict):
     default_mapping: Optional[dict[str, Any]] = None
     sender_name: str = ""
     signature: str = ""
+    # Ab dieser Punktzahl (0–1) gilt eine Mail als Anweisungsversuch; leer = LLM_PIPELINE_INJECTION_THRESHOLD
+    injection_threshold: Optional[float] = Field(default=None, ge=0.1, le=1)
+    # Vier-Augen-Prinzip: Hochrisiko-Vorgänge (Bankverbindung, Zahlung, Löschung) brauchen zwei Freigaben
+    # von zwei verschiedenen Personen des Mandanten
+    four_eyes: bool = True
 
     @model_validator(mode="before")
     @classmethod

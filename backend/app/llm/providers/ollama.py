@@ -8,7 +8,7 @@ import httpx
 from ...config import settings
 from ..base import LLMError, LLMResult, StructuredRequest
 from ..model_config import ModelConfig
-from .common import format_http_error, parse_json_text
+from .common import format_http_error, is_retryable_http_error, parse_json_text
 
 
 def _options(params: dict[str, Any]) -> dict[str, Any]:
@@ -25,7 +25,8 @@ async def _chat(config: ModelConfig, payload: dict[str, Any]) -> dict[str, Any]:
             response = await client.post(url, json=payload)
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise LLMError(format_http_error(config.display_name, exc)) from exc
+            raise LLMError(format_http_error(config.display_name, exc),
+                           retryable=is_retryable_http_error(exc)) from exc
     try:
         return response.json()
     except ValueError as exc:
