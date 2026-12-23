@@ -18,10 +18,10 @@ from ..channels import ChannelError
 from ..config import settings
 from ..db import Job, Mailbox, Tenant, utcnow
 from ..llm.base import LLMError, StructuredRequest
-from ..llm.registry import get_model
 from ..pipeline.prompts import DATA_RULE, new_boundary, untrusted_block
 from ..security.sanitize import strip_invisible
 from ..usecases.config import UseCaseConfig
+from . import model_access
 from .mail import build_sender, build_store, is_synthetic_message_id
 
 logger = logging.getLogger(__name__)
@@ -133,7 +133,35 @@ def sender_identity(tenant: Tenant, config: UseCaseConfig, mailbox: Mailbox | No
     return name, signature
 
 
-def compose(job: Job, mailbox: Mailbox, recipient: str, subject: str, body: str) -> EmailMessage:
+# KI-Kennzeichnung (Art. 50 Abs. 2 KI-Verordnung): maschinenlesbar im Header, sichtbar nur auf Wunsch
+AI_HEADER = "X-RAUM5-AI-Assisted"
+AI_FOOTER = "Mit KI-Unterstützung erstellt"
+_MODEL_ID = re.compile(r"^[A-Za-z0-9._:/-]{1,100}$")
+
+
+def ai_model(generated_by: str | None) -> str | None:
+    """Modell, von dem der Entwurf stammt; None bei Vorlage oder ungültiger Angabe."""
+    if not generated_by or generated_by == "vorlage" or not _MODEL_ID.match(generated_by):
+        return None
+    return generated_by
+
+
+def with_ai_footer(tenant: Tenant | None, model: str | None, body: str) -> str:
+    if model and tenant is not None and (tenant.settings or {}).get("ai_footer") is True:
+        return f"{body.rstrip()}\n\n{AI_FOOTER}\n"
+    return body
+
+
+def mark_ai(message: EmailMessage, tenant: Tenant | None, model: str | None) -> None:
+    """Header für KI-Entwürfe, die ein Mensch freigegeben hat (abschaltbar je Mandant: ai_header=false)."""
+    if not model or (tenant is not None and (tenant.settings or {}).get("ai_header") is False):
+        return
+    message[AI_HEADER] = f"draft-generated; model={model}; human-approved=true"
+    message["Auto-Submitted"] = "no"  # von einem Menschen bestätigt, also nicht automatisch erzeugt
+
+
+def compose(job: Job, mailbox: Mailbox, recipient: str, subject: str, body: str, *,
+            tenant: Tenant | None = None, generated_by: str | None = None) -> EmailMessage:
     from_email = mailbox.from_email or (mailbox.username if "@" in mailbox.username else None)
     if not from_email:
         raise ReplyNotAllowed("no_from", "Für dieses Postfach ist keine Absenderadresse eingerichtet")
@@ -146,7 +174,9 @@ def compose(job: Job, mailbox: Mailbox, recipient: str, subject: str, body: str)
     message["Message-ID"] = make_msgid(domain=from_email.rsplit("@", 1)[-1])
     for key, value in thread_headers(job).items():
         message[key] = value
-    message.set_content(body)
+    model = ai_model(generated_by)
+    mark_ai(message, tenant, model)
+    message.set_content(with_ai_footer(tenant, model, body))
     return message
 
 
@@ -189,7 +219,7 @@ async def draft(session: Session, job: Job, config: UseCaseConfig, mailbox: Mail
         return ReplyDraft(reply_subject(job.subject), _template(job, signature), recipient_of(job), "vorlage")
     boundary = new_boundary()
     try:
-        model = get_model(model_id)
+        model = model_access.require(tenant, model_id)
         result = await model.complete_json(StructuredRequest(
             system=f"Du schreibst E-Mails im Namen von {sender_name}.\n\n{DATA_RULE}",
             prompt=_prompt(job, config, signature, boundary),
@@ -202,7 +232,7 @@ async def draft(session: Session, job: Job, config: UseCaseConfig, mailbox: Mail
         if not body:
             raise LLMError("leere Antwort")
         generated_by = model.model_id
-    except (LLMError, KeyError) as exc:
+    except (LLMError, KeyError, model_access.ModelNotAllowed) as exc:
         logger.info("Antwortentwurf per Vorlage statt LLM (%s)", type(exc).__name__)
         body, generated_by = _template(job, signature), "vorlage"
     return ReplyDraft(strip_invisible(reply_subject(job.subject)), strip_invisible(body)[:20_000], recipient_of(job),

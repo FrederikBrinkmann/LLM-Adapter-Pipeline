@@ -19,8 +19,6 @@ from sqlmodel import Session, select
 from ..config import settings
 from ..db import (
     AuditLog,
-    Correction,
-    Delivery,
     Invite,
     Job,
     MailConnectionAttempt,
@@ -30,6 +28,7 @@ from ..db import (
     as_utc,
     utcnow,
 )
+from .jobs import delete_jobs
 from .tenants import clear_demo_records, delete_tenant, delete_user_record
 
 logger = logging.getLogger(__name__)
@@ -51,13 +50,7 @@ class RetentionResult:
 
 
 def _delete_old_jobs(session: Session, cutoff: datetime) -> int:
-    old_jobs = select(Job.id).where(Job.created_at < cutoff)
-    count = session.exec(select(func.count()).select_from(Job).where(Job.created_at < cutoff)).one()
-    if count:
-        session.exec(delete(Correction).where(Correction.job_id.in_(old_jobs)))  # type: ignore[call-overload]
-        session.exec(delete(Delivery).where(Delivery.job_id.in_(old_jobs)))  # type: ignore[call-overload]
-        session.exec(delete(Job).where(Job.created_at < cutoff))  # type: ignore[call-overload]
-    return count
+    return delete_jobs(session, Job.created_at < cutoff)
 
 
 def _inactive_sandboxes(session: Session, cutoff: datetime) -> list[Tenant]:

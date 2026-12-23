@@ -118,7 +118,7 @@ def test_send_with_approval_needs_confirmation_and_goes_only_to_the_sender(clien
     assert (folder, flags) == ('"Sent"', "(\\Seen)")
     with get_session() as session:
         entry = session.exec(select(AuditLog).where(AuditLog.action == "reply.sent")).one()
-    assert entry.details == {"mailbox_id": entry.details["mailbox_id"], "sent_copy": True, "body_chars": len(BODY),
+    assert entry.details == {"mailbox_id": entry.details["mailbox_id"], "sent_copy": True, "ai_generated": False, "body_chars": len(BODY),
                              "body_sha256": hashlib.sha256(BODY.encode()).hexdigest()}
     assert SENDER not in json.dumps(entry.details) and "Anfrage" not in json.dumps(entry.details)
 
@@ -174,7 +174,7 @@ def test_model_sees_mail_text_but_no_attachment(client, admin_headers, fakes, mo
             seen.append(request)
             return LLMResult({"body": "Antwort"}, "spy")
 
-    monkeypatch.setattr(replies_service, "get_model", lambda model_id: Spy())
+    monkeypatch.setattr(replies_service.model_access, "require", lambda tenant, model_id: Spy())
     job_id = ingest_from_mailbox(setup_mailbox(client, admin_headers, "read_only"))
     draft = client.post(f"/jobs/{job_id}/reply/draft", headers=admin_headers).json()
     assert draft["body"] == "Antwort" and draft["generated_by"] == "spy"
@@ -206,7 +206,7 @@ def test_followup_uses_the_mailbox_smtp_when_allowed(client, admin_headers, fake
     monkeypatch.setattr(followup, "_send_smtp", global_sent.append)
     job_id = ingest_from_mailbox(setup_mailbox(client, admin_headers, "send_with_approval"))
     response = client.post(f"/jobs/{job_id}/followup/send", headers=admin_headers,
-                           json={"subject": "Rückfrage", "body": "Bitte Vertragsnummer nennen"})
+                           json={"subject": "Rückfrage", "body": "Bitte Vertragsnummer nennen", "confirm": True})
     assert response.status_code == 200, response.text
     assert global_sent == [] and fakes["smtp"].sent[0][2] == [SENDER]
 
@@ -243,7 +243,14 @@ def test_disabled_write_modes_neither_store_nor_send(client, admin_headers, fake
     body = {"subject": "Re: Anfrage 1", "body": "Text", "confirm": True}
     assert client.post(f"/jobs/{job_id}/reply/save-draft", headers=admin_headers, json=body).status_code == 403
     assert client.post(f"/jobs/{job_id}/reply/send", headers=admin_headers, json=body).status_code == 403
-    # Nachfragen fallen auf den globalen SMTP-Zugang zurück, der in den Tests fehlt
-    assert client.post(f"/jobs/{job_id}/followup/send", headers=admin_headers,
-                       json={"subject": "Rückfrage", "body": "Text"}).status_code != 200
+    # Nachfragen weichen nicht auf den globalen SMTP-Zugang aus: Zugriffsmodus und Freischaltung gelten auch hier
+    global_sent = []
+    monkeypatch.setattr(followup, "_send_smtp", global_sent.append)
+    for name, value in {"smtp_host": "smtp.example.org", "smtp_user": "u", "smtp_password": "p",
+                        "smtp_from_email": "lab@example.org"}.items():
+        monkeypatch.setattr(settings, name, value)
+    blocked = client.post(f"/jobs/{job_id}/followup/send", headers=admin_headers,
+                          json={"subject": "Rückfrage", "body": "Text", "confirm": True})
+    assert blocked.status_code == 403 and blocked.json()["detail"]["code"] == "send_not_allowed"
+    assert global_sent == []
     assert fakes["imap"].mutating_commands() == [] and fakes["smtp"].sent == []

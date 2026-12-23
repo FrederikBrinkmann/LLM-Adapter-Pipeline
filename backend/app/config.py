@@ -83,7 +83,7 @@ class Settings(BaseSettings):
         default_factory=list,
         description="preferred_username aus dem Mitarbeiter-Realm; nur Rückfall ohne sub-Liste oder zusätzliche Bedingung",
     )
-    terms_version: str = Field(default="2026-12-21", description="Aktuelle Fassung der Nutzungsbedingungen")
+    terms_version: str = Field(default="2026-12-24", description="Aktuelle Fassung der Nutzungsbedingungen")
     sandbox_model_id: str = Field(default="mock", description="Standardmodell der Use-Cases einer neuen Sandbox")
     invite_days: int = 7
 
@@ -106,6 +106,8 @@ class Settings(BaseSettings):
     rate_limit_followups_per_minute: int = 5
     rate_limit_replies_per_minute: int = Field(default=5, description="Antworten senden oder als Entwurf ablegen")
     rate_limit_reply_drafts_per_minute: int = Field(default=20, description="Antwortentwürfe vom Sprachmodell")
+    mapping_max_model_chars: int = Field(default=2000, ge=100, le=100_000,
+                                         description="Höchstlänge je Text des Modells im Mapping; länger: gekürzt und zur Prüfung")
     rate_limit_mailbox_tests_per_minute: int = 10
     # Schutz fremder Mailserver: Verbindungstests je Mandant und Stunde, fehlgeschlagene Anmeldungen je
     # Zielserver und Tag (über alle Mandanten), Pause eines Postfachs nach Fehlversuchen in Folge
@@ -179,7 +181,8 @@ class Settings(BaseSettings):
     monitoring_events_dir: str | None = None
 
     # LLM
-    llm_default_model: str = "gpt-5.2"
+    # Standard: Aufzeichnungen ohne Netz. Externe Modelle nur, wenn konfiguriert UND vom Mandanten freigegeben.
+    llm_default_model: str = "mock"
     llm_model_ids: list[str] = Field(default_factory=lambda: ["gpt-5.2", "gpt-5-mini", "mock"])
     llm_model_overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
     openai_api_key: str | None = None

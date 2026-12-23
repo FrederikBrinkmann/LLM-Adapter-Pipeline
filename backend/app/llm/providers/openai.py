@@ -66,7 +66,7 @@ def _message_text(data: dict[str, Any], provider: str) -> str:
     except (KeyError, IndexError, TypeError) as exc:
         raise LLMError(f"{provider}: Antwort ohne message") from exc
     if message.get("refusal"):
-        raise LLMError(f"{provider}: Modell hat abgelehnt: {message['refusal']}", retryable=False)
+        raise LLMError(f"{provider}: Modell hat abgelehnt", retryable=False)  # Begründung nicht speichern
     content = message.get("content")
     if isinstance(content, list):
         content = "".join(part.get("text", "") for part in content if isinstance(part, dict))

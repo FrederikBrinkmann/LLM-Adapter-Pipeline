@@ -32,6 +32,8 @@ class ReplyIn(BaseModel):
     recipient_email: str | None = Field(default=None, max_length=254)
     subject: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=20_000)
+    # Woher der Entwurf stammt (Modell-ID oder "vorlage"); für die KI-Kennzeichnung beim Versand
+    generated_by: str | None = Field(default=None, max_length=100)
 
     @field_validator("subject")
     @classmethod
@@ -73,10 +75,12 @@ def check_outgoing(session, principal, job, mailbox, text: str, action: str) -> 
         raise HTTPException(422, dlp.explain(violations))
 
 
-def _audit_details(mailbox_id: int, body: str, **extra) -> dict:
+def _audit_details(mailbox_id: int, body: str, generated_by: str | None = None, **extra) -> dict:
     # Kein Mail-Text, kein Betreff, kein Empfänger im Protokoll: nur Prüfsumme und Länge
+    model = replies.ai_model(generated_by)
     return {"mailbox_id": mailbox_id, "body_sha256": hashlib.sha256(body.encode()).hexdigest(),
-            "body_chars": len(body), **extra}
+            "body_chars": len(body), "ai_generated": model is not None, **({"model": model} if model else {}),
+            **extra}
 
 
 @router.get("/{job_id}/reply", summary="Was mit einer Antwort auf diesen Vorgang möglich ist")
@@ -115,7 +119,8 @@ async def save_draft(job_id: int, body: ReplyIn, principal: ReviewerPrincipal, s
         _check_recipient(body, caps.recipient)
         ratelimit.hit("reply", f"tenant:{principal.tenant_id}", settings.rate_limit_replies_per_minute)
         # Ein Entwurf darf auch ohne Absenderadresse entstehen; dann bleibt To leer
-        message = replies.compose(job, mailbox, caps.recipient or "", body.subject, body.body)
+        message = replies.compose(job, mailbox, caps.recipient or "", body.subject, body.body,
+                                  tenant=session.get(Tenant, job.tenant_id), generated_by=body.generated_by)
     except replies.ReplyNotAllowed as exc:
         raise _forbidden(exc) from exc
     check_outgoing(session, principal, job, mailbox, f"{body.subject}\n{body.body}", "draft")
@@ -126,7 +131,7 @@ async def save_draft(job_id: int, body: ReplyIn, principal: ReviewerPrincipal, s
         raise HTTPException(502, {"code": "mail_failed", "message": exc.message}) from exc
     monitoring.emit("api", "mail_out", action="draft", outcome="ok")
     audit_principal(session, principal, "reply.draft_saved", target_type="job", target_id=job.id,
-                    details=_audit_details(mailbox.id, body.body, folder=folder))
+                    details=_audit_details(mailbox.id, body.body, body.generated_by, folder=folder))
     return {"ok": True, "folder": folder, "message_id": message["Message-ID"]}
 
 
@@ -140,7 +145,8 @@ async def send_reply(job_id: int, body: ReplySend, principal: ReviewerPrincipal,
         if not body.confirm:
             raise HTTPException(422, {"code": "confirm_required", "message": "Bitte den Versand ausdrücklich bestätigen"})
         ratelimit.hit("reply", f"tenant:{principal.tenant_id}", settings.rate_limit_replies_per_minute)
-        message = replies.compose(job, mailbox, caps.recipient, body.subject, body.body)
+        message = replies.compose(job, mailbox, caps.recipient, body.subject, body.body,
+                                  tenant=session.get(Tenant, job.tenant_id), generated_by=body.generated_by)
     except replies.ReplyNotAllowed as exc:
         raise _forbidden(exc) from exc
     check_outgoing(session, principal, job, mailbox, f"{body.subject}\n{body.body}", "send")
@@ -151,6 +157,7 @@ async def send_reply(job_id: int, body: ReplySend, principal: ReviewerPrincipal,
         raise HTTPException(502, {"code": "mail_failed", "message": exc.message}) from exc
     monitoring.emit("api", "mail_out", action="send", outcome="ok")
     audit_principal(session, principal, "reply.sent", target_type="job", target_id=job.id,
-                    details=_audit_details(mailbox.id, body.body, sent_copy=bool(result.sent_copy_folder)))
+                    details=_audit_details(mailbox.id, body.body, body.generated_by,
+                                           sent_copy=bool(result.sent_copy_folder)))
     return {"ok": True, "message_id": message["Message-ID"], "sent_copy_folder": result.sent_copy_folder,
             "warning": result.warning}

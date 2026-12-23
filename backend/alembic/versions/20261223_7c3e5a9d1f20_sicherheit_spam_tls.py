@@ -5,6 +5,9 @@
 - mailboxes.tls_min_version ("1.2" oder "1.3"), mailboxes.tls_info (zuletzt ausgehandelt)
 - mailboxes.trusted_authserv_ids (vertrauenswürdige Mailserver-Kennungen für Authentication-Results)
 - mailboxes.auth_failures und Tabelle mail_connection_attempts (Schutz fremder Mailserver)
+- jobs.ingest_key (Idempotenz beim Einliefern per API, eindeutig je Mandant)
+- Externe Sprachmodelle nur nach Freigabe je Modell durch einen Admin (services/model_access.py). Auch
+  bestehende Mandanten bekommen keine Freigabe: ohne Freigabe laufen nur lokale Modelle.
 
 Revision ID: 7c3e5a9d1f20
 Revises: 4f2a9c1e7b3d
@@ -34,6 +37,8 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("security", sa.JSON(), nullable=False, server_default="{}"))
         batch_op.add_column(sa.Column("injection_suspected", sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.create_index(batch_op.f("ix_jobs_injection_suspected"), ["injection_suspected"], unique=False)
+        batch_op.add_column(sa.Column("ingest_key", _STR(), nullable=True))
+        batch_op.create_unique_constraint("uq_job_tenant_ingest_key", ["tenant_id", "ingest_key"])
     with op.batch_alter_table("mailboxes", schema=None) as batch_op:
         batch_op.add_column(sa.Column("tls_min_version", _STR(), nullable=False, server_default="1.2"))
         batch_op.add_column(sa.Column("tls_info", sa.JSON(), nullable=True))
@@ -69,6 +74,8 @@ def downgrade() -> None:
         batch_op.drop_column("tls_info")
         batch_op.drop_column("tls_min_version")
     with op.batch_alter_table("jobs", schema=None) as batch_op:
+        batch_op.drop_constraint("uq_job_tenant_ingest_key", type_="unique")
+        batch_op.drop_column("ingest_key")
         batch_op.drop_index(batch_op.f("ix_jobs_injection_suspected"))
         batch_op.drop_column("injection_suspected")
         batch_op.drop_column("security")

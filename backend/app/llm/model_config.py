@@ -31,6 +31,8 @@ class ModelConfig:
     api_model_name: str | None = None  # falls die API einen anderen Namen erwartet
     experimental: bool = False
     data_location: DataLocation | None = None
+    # Grundlage der Übermittlung in ein Drittland, z. B. "Standardvertragsklauseln" (Anzeige, services/model_access.py)
+    transfer_basis: str | None = None
 
     @property
     def request_model_name(self) -> str:
@@ -154,6 +156,7 @@ def resolve_model_config(model_id: str, overrides: dict[str, Any] | None) -> Mod
         "api_model_name": overrides.get("api_model_name", base.api_model_name),
         "experimental": overrides.get("experimental", base.experimental),
         "data_location": overrides.get("data_location", base.data_location),
+        "transfer_basis": overrides.get("transfer_basis", base.transfer_basis),
     }
     if fields["json_mode"] not in ("json_schema", "json_object"):
         raise ValueError(f"Modell '{model_id}': json_mode muss json_schema oder json_object sein")

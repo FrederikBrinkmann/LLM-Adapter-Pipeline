@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 from typing import Any
 
+from ..config import settings
 from ..llm.adapter import LLMAdapter
 from ..llm.base import LLMError, StructuredRequest
 from ..usecases.config import UseCaseConfig
@@ -261,6 +262,18 @@ def evaluate(
     )
 
 
+def _cap(value: Any, limit: int, cut: list[bool]) -> Any:
+    """Texte des Modells für das Mapping kürzen (Länge je Wert begrenzt, auch in Listen und Objekten)."""
+    if isinstance(value, str) and len(value) > limit:
+        cut.append(True)
+        return value[:limit]
+    if isinstance(value, list):
+        return [_cap(v, limit, cut) for v in value]
+    if isinstance(value, dict):
+        return {k: _cap(v, limit, cut) for k, v in value.items()}
+    return value
+
+
 def mapping_context(
     analysis: Analysis,
     config: UseCaseConfig,
@@ -270,13 +283,20 @@ def mapping_context(
     email: EmailInput,
     source: str = "api",
 ) -> dict[str, Any]:
+    # Werte des Modells sind begrenzt (settings.mapping_max_model_chars); gekürzt heißt: Prüfung durch einen Menschen
+    cut: list[bool] = []
+    limit = settings.mapping_max_model_chars
+    summary = _cap(analysis.summary, limit, cut)
+    fields = _cap(analysis.values(), limit, cut)
+    if cut and "value_truncated" not in analysis.review_reasons:
+        analysis.review_reasons.append("value_truncated")
     return {
-        "summary": analysis.summary,
+        "summary": summary,
         "category": analysis.category,
         "category_label": analysis.category_label,
         "priority": analysis.priority,
         "confidence": analysis.confidence,
-        "fields": analysis.values(),
+        "fields": fields,
         "field_confidence": {k: v.confidence for k, v in analysis.fields.items()},
         "missing_fields": analysis.missing_fields,
         "job": {"id": job_id, "source": source},

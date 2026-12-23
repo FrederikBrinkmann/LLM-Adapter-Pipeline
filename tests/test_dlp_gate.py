@@ -86,7 +86,7 @@ def test_followup_is_checked_too(client, admin_headers, monkeypatch):
     _fakes(monkeypatch)
     job_id = ingest_from_mailbox(setup_mailbox(client, admin_headers, "send_with_approval"))
     response = client.post(f"/jobs/{job_id}/followup/send", headers=admin_headers,
-                           json={"subject": "Rückfrage", "body": "Bitte an fremd@irgendwo.example schreiben."})
+                           json={"confirm": True, "subject": "Rückfrage", "body": "Bitte an fremd@irgendwo.example schreiben."})
     assert response.status_code == 422 and response.json()["detail"]["code"] == "dlp_blocked"
 
 

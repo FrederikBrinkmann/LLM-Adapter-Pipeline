@@ -13,6 +13,8 @@ from ..config import settings
 from ..db import ApiKey, Membership, Role, Tenant, User, utcnow
 from ..deps import AdminPrincipal, DbSession, PasswordMode, SuperadminPrincipal
 from ..security import generate_api_key, hash_password
+from ..llm.registry import get_model
+from ..services import model_access
 from ..services.limits import enforce, limits_overview
 from ..services.tenants import clear_demo_records, delete_tenant, new_namespace, revoke_sessions
 from .members import EMAIL_PATTERN, create_invite
@@ -134,11 +136,57 @@ def update_own_settings(body: dict[str, Any], principal: AdminPrincipal, session
         allowed["spam_filter"] = spam.model_dump()
     if "url_allowlist" in body:
         allowed["url_allowlist"] = _url_allowlist(body["url_allowlist"])
+    for flag in ("professional_secrecy", "ai_header", "ai_footer"):
+        # professional_secrecy: Berufsgeheimnisträger, nur lokale Modelle (services/model_access.py)
+        # ai_header / ai_footer: Kennzeichnung von KI-Entwürfen beim Versand (services/replies.py)
+        if flag in body:
+            if not isinstance(body[flag], bool):
+                raise HTTPException(422, f"{flag}: true oder false")
+            allowed[flag] = body[flag]
     tenant.settings = {**(tenant.settings or {}), **allowed}
     session.add(tenant)
     session.commit()
     audit_principal(session, principal, "tenant.settings_updated", target_type="tenant", target_id=tenant.id,
-                    details={"keys": sorted(allowed)})
+                    details={"keys": sorted(allowed),
+                             **{k: allowed[k] for k in ("professional_secrecy", "ai_header", "ai_footer") if k in allowed}})
+    return tenant_out(tenant)
+
+
+class ModelOptIn(BaseModel):
+    acknowledged: bool = Field(description="Muss true sein: der Hinweistext aus GET /models wurde bestätigt")
+
+
+@router.post("/tenant/model-opt-ins/{model_id}", summary="Externes Sprachmodell für den Mandanten freigeben")
+def opt_in_model(model_id: str, body: ModelOptIn, principal: AdminPrincipal, session: DbSession) -> dict:
+    tenant = session.get(Tenant, principal.tenant_id)
+    try:
+        model = get_model(model_id)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    if model.config.data_location == "local":
+        raise HTTPException(422, "Lokale Modelle brauchen keine Freigabe")
+    if model_access.professional_secrecy(tenant):
+        raise HTTPException(409, {"code": "professional_secrecy",
+                                  "message": "Berufsgeheimnisträger: externe Modelle sind ausgeschlossen"})
+    if not body.acknowledged:
+        raise HTTPException(422, {"code": "acknowledgement_required", "message": model_access.opt_in_text(model.config)})
+    entry = model_access.record_opt_in(tenant, model.config, principal.user_id)
+    session.add(tenant)
+    session.commit()
+    audit_principal(session, principal, "tenant.model_opt_in", target_type="tenant", target_id=tenant.id,
+                    details={"model_id": model_id, "location": entry["location"], "text": entry["text"]})
+    return tenant_out(tenant)
+
+
+@router.delete("/tenant/model-opt-ins/{model_id}", summary="Freigabe eines externen Sprachmodells zurücknehmen")
+def withdraw_model(model_id: str, principal: AdminPrincipal, session: DbSession) -> dict:
+    tenant = session.get(Tenant, principal.tenant_id)
+    if not model_access.withdraw_opt_in(tenant, model_id):
+        raise HTTPException(404, "Keine Freigabe für dieses Modell")
+    session.add(tenant)
+    session.commit()
+    audit_principal(session, principal, "tenant.model_opt_out", target_type="tenant", target_id=tenant.id,
+                    details={"model_id": model_id})
     return tenant_out(tenant)
 
 

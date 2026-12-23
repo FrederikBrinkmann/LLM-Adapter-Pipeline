@@ -24,11 +24,10 @@ from ..config import settings
 from ..db import Tenant
 from ..deps import DbSession, ReviewerPrincipal
 from ..llm.base import LLMError, StructuredRequest
-from ..llm.registry import get_model
 from ..pipeline.prompts import DATA_RULE, new_boundary, untrusted_block
 from ..security import dlp
 from ..security.sanitize import strip_invisible
-from ..services import replies
+from ..services import model_access, replies
 from ..services.usecases import load_config
 from .jobs import get_job_for
 
@@ -55,6 +54,8 @@ class FollowupSend(BaseModel):
     recipient_email: str | None = Field(default=None, max_length=254)
     subject: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=20_000)
+    confirm: bool = Field(default=False, description="Muss true sein: ein Mensch hat den Versand bestätigt")
+    generated_by: str | None = Field(default=None, max_length=100, description="Modell-ID des Entwurfs oder 'vorlage'")
 
     @field_validator("subject")
     @classmethod
@@ -118,7 +119,8 @@ async def draft(job_id: int, principal: ReviewerPrincipal, session: DbSession) -
         + untrusted_block(job.input_text[:4000], boundary)
     )
     try:
-        model = get_model(job.model_id if job.model_id != "mock" else config.default_model or settings.llm_default_model)
+        # Immer das Modell des Vorgangs (gleicher Ort der Verarbeitung), nie ein anderes Standardmodell
+        model = model_access.require(tenant, job.model_id)
         result = await model.complete_json(
             StructuredRequest(system=f"Du schreibst E-Mails im Namen von {sender_name}.\n\n{DATA_RULE}",
                               prompt=prompt, schema=SCHEMA, schema_name="followup",
@@ -129,7 +131,7 @@ async def draft(job_id: int, principal: ReviewerPrincipal, session: DbSession) -
         generated_by = model.model_id
         if not body.strip():
             raise LLMError("leere Antwort")
-    except (LLMError, KeyError) as exc:
+    except (LLMError, KeyError, model_access.ModelNotAllowed) as exc:
         logger.info("Nachfrage-Mail per Vorlage statt LLM (%s)", type(exc).__name__)
         subject, body = _fallback(job.sender_name, labels, signature, job.id)
         generated_by = "vorlage"
@@ -157,9 +159,19 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
     if body.recipient_email and body.recipient_email.strip().lower() != recipient.lower():
         raise HTTPException(422, {"code": "recipient_mismatch",
                                   "message": "Nachfragen gehen nur an den Absender des Vorgangs"})
+    if not body.confirm:
+        raise HTTPException(422, {"code": "confirm_required", "message": "Bitte den Versand ausdrücklich bestätigen"})
     caps = replies.capabilities(session, job)
     config = load_config(session, job.use_case_id, job.use_case_version)
     tenant = session.get(Tenant, job.tenant_id)
+    # Vorgänge aus einem Postfach: nur über dieses Postfach und nur, wenn sein Zugriffsmodus Senden erlaubt.
+    # Der globale SMTP-Zugang ist kein Umweg um Zugriffsmodus und Freischaltung.
+    if job.mailbox_id is not None and not (caps.can_send and caps.mailbox is not None):
+        raise HTTPException(403, {"code": "send_not_allowed",
+                                  "message": caps.reason or "Das Postfach dieses Vorgangs erlaubt kein Senden"})
+    if job.mailbox_id is None and not settings.mail_allowed_for(tenant.id):
+        raise HTTPException(403, {"code": "mail_not_enabled",
+                                  "message": "Mail-Versand ist für diesen Mandanten nicht freigeschaltet"})
     _, signature = _sender(tenant, config.sender_name)
     violations = dlp.check(session, job, f"{body.subject}\n{body.body}", mailbox=caps.mailbox, signature=signature)
     if violations:
@@ -167,8 +179,8 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
         audit_principal(session, principal, "followup.blocked", target_type="job", target_id=job.id,
                         details={"violations": sorted({v.code for v in violations})})
         raise HTTPException(422, dlp.explain(violations))
-    if caps.can_send and caps.mailbox is not None:
-        return await _send_via_mailbox(job, caps.mailbox, recipient, body, principal, session)
+    if job.mailbox_id is not None:
+        return await _send_via_mailbox(job, caps.mailbox, recipient, body, principal, session, tenant)
     if not (settings.smtp_host and settings.smtp_user and settings.smtp_password and settings.smtp_from_email):
         raise HTTPException(503, "SMTP ist nicht eingerichtet (LLM_PIPELINE_SMTP_*)")
     ratelimit.hit("followup-send", f"tenant:{principal.tenant_id}", settings.rate_limit_followups_per_minute)
@@ -182,7 +194,9 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
         message["In-Reply-To"] = job.message_id
         message["References"] = job.message_id
     message["X-Inbound-Job"] = str(job.id)
-    message.set_content(body.body)
+    model = replies.ai_model(body.generated_by)
+    replies.mark_ai(message, tenant, model)
+    message.set_content(replies.with_ai_footer(tenant, model, body.body))
     try:
         await asyncio.to_thread(_send_smtp, message)
     except smtplib.SMTPAuthenticationError as exc:
@@ -192,15 +206,22 @@ async def send(job_id: int, body: FollowupSend, principal: ReviewerPrincipal, se
         raise HTTPException(502, "Versand fehlgeschlagen") from exc
     # Kein Mail-Text im Protokoll: nur Prüfsumme und Länge
     audit_principal(session, principal, "followup.sent", target_type="job", target_id=job.id,
-                    details={"body_sha256": hashlib.sha256(body.body.encode()).hexdigest(),
-                             "body_chars": len(body.body)})
+                    details=_details(body))
     return {"ok": True, "message_id": message["Message-ID"]}
 
 
-async def _send_via_mailbox(job, mailbox, recipient: str, body: FollowupSend, principal, session) -> dict:
+def _details(body: FollowupSend, **extra) -> dict:
+    # Kein Mail-Text im Protokoll: nur Prüfsumme und Länge, dazu die KI-Kennzeichnung
+    model = replies.ai_model(body.generated_by)
+    return {"body_sha256": hashlib.sha256(body.body.encode()).hexdigest(), "body_chars": len(body.body),
+            "ai_generated": model is not None, **({"model": model} if model else {}), **extra}
+
+
+async def _send_via_mailbox(job, mailbox, recipient: str, body: FollowupSend, principal, session, tenant) -> dict:
     ratelimit.hit("followup-send", f"tenant:{principal.tenant_id}", settings.rate_limit_followups_per_minute)
     try:
-        message = replies.compose(job, mailbox, recipient, body.subject, body.body)
+        message = replies.compose(job, mailbox, recipient, body.subject, body.body, tenant=tenant,
+                                  generated_by=body.generated_by)
     except replies.ReplyNotAllowed as exc:
         raise HTTPException(409, {"code": exc.code, "message": exc.message}) from exc
     try:
@@ -210,6 +231,5 @@ async def _send_via_mailbox(job, mailbox, recipient: str, body: FollowupSend, pr
         raise HTTPException(502, {"code": "mail_failed", "message": exc.message}) from exc
     monitoring.emit("api", "mail_out", action="send", outcome="ok")
     audit_principal(session, principal, "followup.sent", target_type="job", target_id=job.id,
-                    details={"body_sha256": hashlib.sha256(body.body.encode()).hexdigest(),
-                             "body_chars": len(body.body), "mailbox_id": mailbox.id})
+                    details=_details(body, mailbox_id=mailbox.id))
     return {"ok": True, "message_id": message["Message-ID"], "warning": result.warning}

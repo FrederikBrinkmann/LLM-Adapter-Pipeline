@@ -9,6 +9,7 @@ from ..config import settings
 from ..db import AuditLog
 from ..deps import AdminPrincipal, DbSession, UserPrincipal
 from ..llm.registry import list_models
+from ..services import model_access
 from .serializers import audit_out
 
 router = APIRouter(tags=["misc"])
@@ -31,6 +32,8 @@ def models(principal: UserPrincipal) -> list[dict]:
             "data_location": m.config.data_location,
             "third_country": m.config.third_country,
             "is_default": m.model_id == settings.llm_default_model,
+            # Darf der aktuelle Mandant das Modell nutzen? Externe Modelle nur mit Freigabe (services/model_access.py)
+            **model_access.describe(principal.tenant, m),
         }
         for m in list_models()
     ]

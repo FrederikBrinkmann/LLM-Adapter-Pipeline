@@ -353,12 +353,17 @@
   },
   "GET /models": [
     {
+      "allowed": true,
       "data_location": "local",
       "display_name": "Demo-Aufzeichnung (offline)",
       "experimental": false,
+      "external": false,
       "is_default": true,
+      "location_note": "eigener Server",
       "model_id": "mock",
+      "opt_in_text": null,
       "provider": "mock",
+      "test_data_only": false,
       "third_country": false
     }
   ],

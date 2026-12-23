@@ -12,7 +12,6 @@ from ..config import settings
 from ..db import Correction, Job, JobStatus, Membership, Tenant, UseCase, utcnow
 from ..deps import DbSession, ReviewerPrincipal
 from ..llm.base import LLMError
-from ..llm.registry import get_model
 from ..pipeline.analyze import analyze
 from ..security import risk
 from ..services.jobs import (
@@ -23,8 +22,9 @@ from ..services.jobs import (
     schedule_deliveries,
     store_reviewed,
 )
+from ..services import model_access
 from ..services.usecases import load_config
-from .jobs import deliveries_for, get_job_for
+from .jobs import audit_staff_read, deliveries_for, get_job_for
 from .serializers import job_detail, job_summary
 
 router = APIRouter(prefix="/review", tags=["review"])
@@ -88,6 +88,7 @@ def queue(principal: ReviewerPrincipal, session: DbSession, use_case_id: Optiona
     rows = session.exec(query.order_by(Job.created_at)).all()
     order = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
     rows = sorted(rows, key=lambda j: (order.get(j.priority or "medium", 2), j.created_at))
+    audit_staff_read(session, principal, "review")
     return [job_summary(j) for j in rows]
 
 
@@ -129,12 +130,14 @@ async def reclassify(job_id: int, body: Reclassify, principal: ReviewerPrincipal
     before = job.category
     try:
         analysis = await analyze(
-            get_model(job.model_id), config, email_input(job), job_id=job.id,
+            model_access.require(session.get(Tenant, job.tenant_id), job.model_id), config, email_input(job), job_id=job.id,
             use_case={"id": use_case.id, "slug": use_case.slug, "name": use_case.name},
             source=job.source, forced_category=body.category,
         )
     except LLMError as exc:
         raise HTTPException(502, f"Sprachmodell: {exc}") from exc
+    except model_access.ModelNotAllowed as exc:
+        raise HTTPException(403, {"code": "model_not_allowed", "message": str(exc)}) from exc
     apply_security(session, job, analysis)
     store_reviewed(job, analysis)
     session.add(Correction(tenant_id=job.tenant_id, job_id=job.id, use_case_id=job.use_case_id,

@@ -250,7 +250,10 @@ class MailConnectionAttempt(SQLModel, table=True):
 
 class Job(SQLModel, table=True):
     __tablename__ = "jobs"
-    __table_args__ = (UniqueConstraint("mailbox_id", "message_id", name="uq_job_mailbox_message"),)
+    __table_args__ = (
+        UniqueConstraint("mailbox_id", "message_id", name="uq_job_mailbox_message"),
+        UniqueConstraint("tenant_id", "ingest_key", name="uq_job_tenant_ingest_key"),
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     tenant_id: int = Field(foreign_key="tenants.id", index=True)
@@ -259,6 +262,8 @@ class Job(SQLModel, table=True):
     mailbox_id: Optional[int] = Field(default=None, foreign_key="mailboxes.id")
     source: str = "api"  # api | mail | admin
     message_id: Optional[str] = None
+    # Idempotenz beim Einliefern per API: Hash aus Idempotency-Key oder Message-ID (je Mandant eindeutig)
+    ingest_key: Optional[str] = None
     in_reply_to: Optional[str] = None
     sender_email: Optional[str] = None
     sender_name: Optional[str] = None

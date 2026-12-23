@@ -5,7 +5,7 @@ import asyncio
 import re
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import AliasChoices, BaseModel, Field
 from sqlalchemy import update
 from sqlmodel import select
@@ -16,10 +16,9 @@ from ..channels import FAILED_MESSAGES, ChannelError
 from ..config import settings
 from ..db import Job, Mailbox
 from ..deps import AdminPrincipal, DbSession
-from ..llm.registry import get_model
 from ..net_guard import BlockedTarget, address_allowed, check_hostname
 from ..security import encrypt_secret
-from ..services import mail_guard
+from ..services import jobs as jobs_service, mail_guard, model_access
 from ..services.limits import enforce
 from ..services.mail import IMAP_FAILED, build_sender, build_source, record_tls
 from ..services.usecases import get_use_case
@@ -172,12 +171,18 @@ def _clean(data: dict[str, Any]) -> dict[str, Any]:
         data["smtp_host"] = _host(data["smtp_host"], "SMTP-Server")
     if data.get("from_email") and not EMAIL.match(data["from_email"]):
         raise _invalid("invalid_from", "Absenderadresse ist keine gültige E-Mail-Adresse")
-    if data.get("model_id"):
-        try:
-            get_model(data["model_id"])
-        except KeyError as exc:
-            raise _invalid("unknown_model", f"Modell '{data['model_id']}' ist nicht verfügbar") from exc
     return data
+
+
+def _check_model(tenant, data: dict[str, Any]) -> None:
+    if not data.get("model_id"):
+        return
+    try:
+        model_access.require_default(tenant, data["model_id"])
+    except KeyError as exc:
+        raise _invalid("unknown_model", f"Modell '{data['model_id']}' ist nicht verfügbar") from exc
+    except model_access.ModelNotAllowed as exc:
+        raise HTTPException(403, {"code": "model_not_allowed", "message": str(exc)}) from exc
 
 
 def _check_combination(mailbox: Mailbox, previous_mode: str | None = None) -> None:
@@ -227,6 +232,7 @@ def create_mailbox(body: MailboxCreate, principal: AdminPrincipal, session: DbSe
     enforce(session, principal.tenant, "max_mailboxes")
     get_use_case(session, principal.tenant_id, body.use_case_id)
     data = _clean(body.model_dump())
+    _check_model(principal.tenant, data)
     mailbox = Mailbox(tenant_id=principal.tenant_id, name=data["name"], host=data["host"], username=data["username"],
                       use_case_id=data["use_case_id"])
     _apply_passwords(mailbox, data)
@@ -250,6 +256,7 @@ def update_mailbox(mailbox_id: int, body: MailboxUpdate, principal: AdminPrincip
     sent = body.model_dump(exclude_unset=True)
     # null bei Pflichtfeldern heißt „unverändert“; bei optionalen Texten „leeren“
     data = _clean({k: v for k, v in sent.items() if v is not None or k in OPTIONAL_TEXT or k == "smtp_password"})
+    _check_model(principal.tenant, data)
     if "use_case_id" in data:
         get_use_case(session, principal.tenant_id, data["use_case_id"])
     before = {key: getattr(mailbox, key) for key in (*RESYNC_FIELDS, "access_mode")}
@@ -279,15 +286,20 @@ def update_mailbox(mailbox_id: int, body: MailboxUpdate, principal: AdminPrincip
 
 
 @router.delete("/{mailbox_id}", status_code=204)
-def delete_mailbox(mailbox_id: int, principal: AdminPrincipal, session: DbSession) -> None:
+def delete_mailbox(mailbox_id: int, principal: AdminPrincipal, session: DbSession,
+                   delete_jobs: bool = Query(default=False, description="Vorgänge aus diesem Postfach mitlöschen")) -> None:
     mailbox = _get(session, principal.tenant_id, mailbox_id)
-    # Vorgänge bleiben (mit ihrer Aufbewahrungsfrist), verlieren nur den Bezug zum Postfach
-    session.exec(update(Job).where(Job.mailbox_id == mailbox.id).values(mailbox_id=None))  # type: ignore[call-overload]
+    deleted = 0
+    if delete_jobs:
+        deleted = jobs_service.delete_jobs(session, Job.tenant_id == principal.tenant_id, Job.mailbox_id == mailbox.id)
+    else:
+        # Vorgänge bleiben (mit ihrer Aufbewahrungsfrist), verlieren nur den Bezug zum Postfach
+        session.exec(update(Job).where(Job.mailbox_id == mailbox.id).values(mailbox_id=None))  # type: ignore[call-overload]
     name = mailbox.name
     session.delete(mailbox)
     session.commit()
     audit_principal(session, principal, "mailbox.deleted", target_type="mailbox", target_id=mailbox_id,
-                    details={"name": name})
+                    details={"name": name, "jobs_deleted": deleted})
 
 
 def _check(mailbox: Mailbox) -> dict:

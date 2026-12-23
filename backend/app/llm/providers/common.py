@@ -9,11 +9,30 @@ import httpx
 from ..base import LLMError
 
 
+_ERROR_CODE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+
+
+def _error_type(response: httpx.Response) -> str | None:
+    """Nur die Fehlerart aus der Antwort (z. B. invalid_request_error), nie den Text: der kann Mail-Inhalt enthalten."""
+    try:
+        data = response.json()
+    except ValueError:
+        return None
+    error = data.get("error") if isinstance(data, dict) else None
+    if isinstance(error, dict):
+        for key in ("type", "code"):
+            value = error.get(key)
+            if isinstance(value, str) and _ERROR_CODE.match(value):
+                return value
+    return None
+
+
 def format_http_error(provider: str, exc: httpx.HTTPError) -> str:
+    """Fehlermeldung für Vorgang und Log: Status und Fehlerart, kein Antworttext des Anbieters."""
     if isinstance(exc, httpx.HTTPStatusError):
-        body = exc.response.text[:500]
-        return f"{provider}: HTTP {exc.response.status_code} {exc.response.reason_phrase}: {body}"
-    return f"{provider}: {exc.__class__.__name__}: {exc}"
+        kind = _error_type(exc.response)
+        return f"{provider}: HTTP {exc.response.status_code}" + (f" ({kind})" if kind else "")
+    return f"{provider}: {exc.__class__.__name__}"
 
 
 def is_retryable_http_error(exc: BaseException) -> bool:

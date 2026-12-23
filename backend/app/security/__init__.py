@@ -132,6 +132,9 @@ def check_production_settings() -> list[str]:
         if settings.llm_fallback_to_mock:
             problems.append("LLM_PIPELINE_LLM_FALLBACK_TO_MOCK ist in Produktion nicht erlaubt (Ersatzantworten "
                             "statt echter Auswertung)")
+        if settings.llm_record_dir:
+            problems.append("LLM_PIPELINE_LLM_RECORD_DIR ist in Produktion nicht erlaubt (schreibt Mail-Auszüge und "
+                            "Ergebnisse ohne Löschfrist auf die Platte)")
         if settings.auth_mode == "oidc":
             if not settings.public_base.startswith("https://"):
                 problems.append("LLM_PIPELINE_PUBLIC_BASE_URL muss mit https:// beginnen")

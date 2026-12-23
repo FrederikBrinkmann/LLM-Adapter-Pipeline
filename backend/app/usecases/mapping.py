@@ -15,6 +15,11 @@ Die Vorlagen schreibt der Kunde, also gelten sie als nicht vertrauenswürdig. Dr
 2. Rechenoperationen sind begrenzt: ganze Zahlen höchstens 2**64, Exponenten höchstens 64, Texte und
    Listen aus ``*``, ``+``, ``join`` und ``replace`` höchstens 64 kB, ``%`` nur für Zahlen. Das
    gerenderte Ergebnis darf höchstens 256 kB groß sein.
+Das Ergebnis ist immer JSON. Werte aus Mail und Modell landen nur als JSON-Werte im Ergebnis und werden
+beim Senden JSON-kodiert, nie als Text in JSON hineinkopiert; deshalb ``autoescape=False`` (HTML-Escaping
+würde die Werte verfälschen). Texte des Modells sind vorher gekürzt (analyze.mapping_context). Andere
+Formate (Formular, XML) gibt es nicht; kämen sie dazu, braucht jedes sein eigenes Escaping.
+
 3. Gerendert wird in einem eigenen, kleinen Prozess ohne Zugangsdaten, mit Speicher- und CPU-Grenze
    und hartem Zeitlimit (siehe render_worker.py). Was die ersten beiden Schichten nicht abfangen,
    kann so höchstens diesen Prozess beenden, nie die API oder den Worker.

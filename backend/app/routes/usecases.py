@@ -16,8 +16,8 @@ from ..config import settings
 from ..db import Correction, Job, UseCase, UseCaseVersion
 from ..deps import AdminPrincipal, DbSession, ReviewerPrincipal
 from ..llm.base import LLMError
-from ..llm.registry import get_model
 from ..pipeline.analyze import EmailInput, analyze
+from ..services import model_access
 from ..services.limits import check_email_size, enforce
 from ..services.usecases import (
     get_use_case,
@@ -110,6 +110,19 @@ def review_first(config: dict[str, Any]) -> dict[str, Any]:
     return {**config, "categories": categories}
 
 
+def _check_model(principal, config: Any) -> None:
+    """Standardmodell des Anwendungsfalls: nur Modelle, die der Mandant nutzen darf (model_access)."""
+    model_id = config.get("default_model") if isinstance(config, dict) else None
+    if not model_id:
+        return
+    try:
+        model_access.require_default(principal.tenant, str(model_id))
+    except KeyError:
+        return  # unbekannte Modelle meldet die Prüfung der Konfiguration bzw. der Vorgang selbst
+    except model_access.ModelNotAllowed as exc:
+        raise HTTPException(403, {"code": "model_not_allowed", "message": str(exc)}) from exc
+
+
 @router.post("", status_code=201)
 def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbSession) -> dict:
     _config_ratelimit(principal)
@@ -127,6 +140,7 @@ def create_use_case(body: UseCaseCreate, principal: AdminPrincipal, session: DbS
         validate_config(body.config)
     except ValidationError as exc:
         raise _validation_error(exc) from exc
+    _check_model(principal, body.config)
     use_case = UseCase(tenant_id=principal.tenant_id, name=body.name, slug=slug, description=body.description)
     session.add(use_case)
     session.commit()
@@ -187,6 +201,7 @@ def update_meta(use_case_id: int, body: UseCaseUpdate, principal: AdminPrincipal
 def update_config(use_case_id: int, body: ConfigUpdate, principal: AdminPrincipal, session: DbSession) -> dict:
     uc = get_use_case(session, principal.tenant_id, use_case_id)
     _config_ratelimit(principal)
+    _check_model(principal, body.config)
     try:
         version = save_version(session, uc, body.config, user_id=principal.user_id, note=body.note)
     except ValidationError as exc:
@@ -226,9 +241,11 @@ async def dry_run(use_case_id: int, body: DryRunRequest, principal: ReviewerPrin
         raise _validation_error(exc) from exc
     model_id = body.model_id or config.default_model or settings.llm_default_model
     try:
-        model = get_model(model_id)
+        model = model_access.require(principal.tenant, model_id)
     except KeyError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except model_access.ModelNotAllowed as exc:
+        raise HTTPException(403, {"code": "model_not_allowed", "message": str(exc)}) from exc
     email = EmailInput(text=body.text, subject=body.subject, sender_email=body.sender_email,
                        sender_name=body.sender_name)
     try:

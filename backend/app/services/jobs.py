@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+from sqlalchemy import delete, func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -12,7 +13,7 @@ from .. import monitoring
 from ..audit import audit
 from ..config import settings
 from ..connectors import DeliveryError, deliver
-from ..db import Connector, Delivery, DeliveryStatus, Job, JobStatus, UseCase, as_utc, utcnow
+from ..db import Connector, Correction, Delivery, DeliveryStatus, Job, JobStatus, Tenant, UseCase, as_utc, utcnow
 from ..llm.base import LLMError
 from ..llm.registry import get_model
 from ..pipeline.analyze import (
@@ -24,6 +25,7 @@ from ..pipeline.analyze import (
     mapping_context,
 )
 from ..security import intake, policy
+from . import model_access
 from .usecases import load_config
 
 logger = logging.getLogger(__name__)
@@ -33,6 +35,26 @@ class DuplicateMessage(Exception):
     def __init__(self, job_id: int | None):
         super().__init__("Mail wurde bereits verarbeitet")
         self.job_id = job_id
+
+
+def delete_jobs(session: Session, *conditions) -> int:
+    """Löscht Vorgänge samt Zustellungen und Korrekturen (Bedingungen auf Job). Commit macht der Aufrufer."""
+    ids = select(Job.id).where(*conditions)
+    count = session.exec(select(func.count()).select_from(Job).where(*conditions)).one()
+    if count:
+        session.exec(delete(Correction).where(Correction.job_id.in_(ids)))  # type: ignore[call-overload]
+        session.exec(delete(Delivery).where(Delivery.job_id.in_(ids)))  # type: ignore[call-overload]
+        session.exec(delete(Job).where(*conditions))  # type: ignore[call-overload]
+    return count
+
+
+def sender_condition(sender: str):
+    """Bedingung für "alle Daten von Absender X": genaue Adresse oder ganze Domain (z. B. @example.org)."""
+    value = sender.strip().lower()
+    if "@" in value and not value.startswith("@"):
+        return func.lower(Job.sender_email) == value
+    domain = value.lstrip("@")
+    return func.lower(Job.sender_email).like(f"%@{domain}")
 
 
 def backoff(attempt: int) -> timedelta:
@@ -67,6 +89,7 @@ def create_job(
     source: str = "api",
     attachments: list[dict[str, Any]] | None = None,
     mail: intake.MailContext | None = None,
+    ingest_key: str | None = None,
 ) -> Job:
     """Legt einen Vorgang an. Vorher laufen die Eingangsprüfungen (security/intake.py): Bereinigung,
     Absender-Vertrauen, Spamfilter, Anweisungsversuche. Spam geht nicht ans Modell (Status spam)."""
@@ -74,11 +97,16 @@ def create_job(
         raise ValueError("Use-Case ist deaktiviert")
     config = load_config(session, use_case.id, use_case.current_version)
     chosen = model_id or config.default_model or settings.llm_default_model
-    get_model(chosen)  # wirft KeyError bei unbekanntem Modell
+    # KeyError bei unbekanntem Modell, ModelNotAllowed bei Drittland-Modell ohne Freigabe des Mandanten
+    model_access.require(session.get(Tenant, tenant_id), chosen)
     if mailbox_id and message_id:
         existing = session.exec(
             select(Job).where(Job.mailbox_id == mailbox_id, Job.message_id == message_id)
         ).first()
+        if existing:
+            raise DuplicateMessage(existing.id)
+    if ingest_key:
+        existing = session.exec(select(Job).where(Job.tenant_id == tenant_id, Job.ingest_key == ingest_key)).first()
         if existing:
             raise DuplicateMessage(existing.id)
     screened = intake.screen(session, tenant_id=tenant_id, text=text, subject=subject, sender_name=sender_name,
@@ -90,6 +118,7 @@ def create_job(
         mailbox_id=mailbox_id,
         source=source,
         message_id=message_id,
+        ingest_key=ingest_key,
         in_reply_to=in_reply_to,
         sender_email=sender_email,
         sender_name=screened.sender_name,
@@ -169,7 +198,7 @@ async def process_job(session: Session, job: Job) -> Job:
     use_case = session.get(UseCase, job.use_case_id)
     config = load_config(session, job.use_case_id, job.use_case_version)
     try:
-        model = get_model(job.model_id)
+        model = model_access.require(session.get(Tenant, job.tenant_id), job.model_id)
         analysis = await analyze(
             model,
             config,
@@ -178,10 +207,11 @@ async def process_job(session: Session, job: Job) -> Job:
             use_case={"id": use_case.id, "slug": use_case.slug, "name": use_case.name},
             source=job.source,
         )
-    except (LLMError, KeyError) as exc:
+    except (LLMError, KeyError, model_access.ModelNotAllowed) as exc:
         job.error_message = str(exc)[:2000]
         job.updated_at = utcnow()
-        retryable = isinstance(exc, LLMError) and exc.retryable  # unbekanntes Modell (KeyError): kein neuer Versuch
+        # unbekanntes oder nicht freigegebenes Modell: kein neuer Versuch
+        retryable = isinstance(exc, LLMError) and exc.retryable
         if retryable and job.attempts < settings.worker_max_attempts:
             job.status = JobStatus.QUEUED
             job.next_attempt_at = utcnow() + backoff(job.attempts)

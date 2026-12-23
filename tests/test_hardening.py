@@ -187,6 +187,30 @@ def test_fallback_answer_forces_review_and_is_forbidden_in_production(monkeypatc
     assert any("FALLBACK_TO_MOCK" in p for p in check_production_settings())
 
 
+def test_record_dir_is_forbidden_in_production(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(settings, "llm_record_dir", str(tmp_path))
+    assert any("LLM_RECORD_DIR" in p for p in check_production_settings())
+
+
+def test_provider_error_bodies_are_not_stored():
+    import httpx
+
+    from backend.app.llm.providers.common import format_http_error
+
+    request = httpx.Request("POST", "https://llm.example/v1/chat/completions")
+    secret = "Kim Kunde, IBAN DE89 3704 0044 0532 0130 00"
+    response = httpx.Response(400, request=request, json={"error": {
+        "type": "invalid_request_error", "message": f"Fehler in: {secret}"}})
+    text = format_http_error("Anbieter", httpx.HTTPStatusError("x", request=request, response=response))
+    assert text == "Anbieter: HTTP 400 (invalid_request_error)" and "Kim" not in text
+    plain = httpx.Response(500, request=request, text=f"<html>{secret}</html>")
+    assert format_http_error("Anbieter", httpx.HTTPStatusError("x", request=request, response=plain)) == \
+        "Anbieter: HTTP 500"
+    transport = httpx.ConnectError(f"verbindung zu {secret}")
+    assert format_http_error("Anbieter", transport) == "Anbieter: ConnectError"
+
+
 # Wiederholungen ------------------------------------------------------------------------
 def test_non_retryable_llm_errors_fail_at_once(seeded, monkeypatch):
     async def broken(*args, **kwargs):
@@ -270,9 +294,9 @@ def test_followup_send_strips_invisible_and_blocks_images(client, seeded, admin_
         session.add(job)
         session.commit()
         url = f"/jobs/{job.id}/followup/send"
-    image = client.post(url, headers=admin_headers, json={"subject": "Frage", "body": "Bitte ![x](https://t.example/p)"})
+    image = client.post(url, headers=admin_headers, json={"confirm": True, "subject": "Frage", "body": "Bitte ![x](https://t.example/p)"})
     assert image.status_code == 422 and "remote_image" in {v["code"] for v in image.json()["detail"]["violations"]}
-    ok = client.post(url, headers=admin_headers, json={"subject": "Fra​ge", "body": "Bitte⁦ Angaben"})
+    ok = client.post(url, headers=admin_headers, json={"confirm": True, "subject": "Fra​ge", "body": "Bitte⁦ Angaben"})
     assert ok.status_code == 200, ok.text
     assert smtp[0]["Subject"] == "Frage" and "⁦" not in smtp[0].get_content()
 
@@ -477,3 +501,218 @@ def test_unreadable_message_does_not_block_the_mailbox(client, admin_headers, mo
         assert entry.details["error"] == "UnicodeError"
         # Der nächste Abruf holt die kaputte Nachricht nicht erneut
         assert mail_service.poll_mailbox(session, mailbox) == 0
+
+
+# Ort der Verarbeitung: externe Modelle nur mit Freigabe je Modell ----------------------------
+def _register(model_id: str, location: str, **extra):
+    import dataclasses
+
+    from backend.app.llm.adapter import LLMAdapter
+    from backend.app.llm.registry import get_model, register_model
+
+    base = get_model("mock")
+    register_model(LLMAdapter(dataclasses.replace(base.config, model_id=model_id, data_location=location, **extra)))
+
+
+@pytest.fixture()
+def external_models():
+    """Kopien des Mock-Modells, die angeblich in den USA, der EU bzw. China verarbeiten."""
+    from backend.app.llm.registry import REGISTERED_MODELS
+
+    _register("mock-us", "us", base_url="https://api.anthropic.com/v1")
+    _register("mock-eu", "eu")
+    _register("mock-cn", "cn")
+    yield
+    for model_id in ("mock-us", "mock-eu", "mock-cn"):
+        REGISTERED_MODELS.pop(model_id, None)
+
+
+def _tenant_admin(slug: str):
+    from backend.app.db import Role
+    from tests.helpers import add_member, bearer, make_user, new_tenant
+
+    tenant = new_tenant(slug)
+    user = make_user(f"admin@{slug}.example")
+    add_member(user, tenant.id, Role.ADMIN)
+    return tenant, bearer(user, slug), user
+
+
+SIMPLE = {"categories": [{"key": "a", "label": "A", "fields": [{"name": "kunde", "type": "string"}]}]}
+
+
+def _ingest(client, headers, uc, model_id):
+    return client.post("/ingest", headers=headers, json={"use_case": uc, "text": "Hallo", "model_id": model_id})
+
+
+def test_external_models_need_a_documented_opt_in_per_model(client, external_models):
+    tenant, headers, user = _tenant_admin("ort-eu")
+    created = client.post("/usecases", headers=headers, json={"name": "Ort", "config": SIMPLE})
+    assert created.status_code == 201, created.text
+    uc = created.json()["id"]
+    models = {m["model_id"]: m for m in client.get("/models", headers=headers).json()}
+    assert models["mock"]["allowed"] is True and models["mock"]["opt_in_text"] is None
+    assert models["mock-us"]["allowed"] is False and models["mock-us"]["location_note"] == "USA, Standardvertragsklauseln"
+    assert models["mock-eu"]["allowed"] is False  # auch EU-Anbieter sind extern
+    assert models["mock-cn"]["test_data_only"] and "Nur für Test- und Beispieldaten" in models["mock-cn"]["opt_in_text"]
+
+    ingest = _ingest(client, headers, uc, "mock-us")
+    assert ingest.status_code == 403 and ingest.json()["detail"]["code"] == "model_not_allowed"
+    assert client.post(f"/usecases/{uc}/dry-run", headers=headers,
+                       json={"text": "Hallo", "model_id": "mock-eu"}).status_code == 403
+    assert client.put(f"/usecases/{uc}/config", headers=headers,
+                      json={"config": {**SIMPLE, "default_model": "mock-us"}, "note": "US"}).status_code == 403
+    with get_session() as session:
+        assert not session.exec(select(Job).where(Job.tenant_id == tenant.id)).all()
+
+    # Freigabe nur mit Bestätigung des Hinweistexts; protokolliert mit wer, wann, welches Modell, welcher Text
+    refused = client.post("/tenant/model-opt-ins/mock-us", headers=headers, json={"acknowledged": False})
+    assert refused.status_code == 422 and "Standardvertragsklauseln" in refused.json()["detail"]["message"]
+    done = client.post("/tenant/model-opt-ins/mock-us", headers=headers, json={"acknowledged": True})
+    assert done.status_code == 200
+    entry = done.json()["settings"]["model_opt_ins"]["mock-us"]
+    assert entry["by_user_id"] == user.id and entry["at"] and entry["text"] == models["mock-us"]["opt_in_text"]
+    with get_session() as session:
+        log = session.exec(select(AuditLog).where(AuditLog.tenant_id == tenant.id,
+                                                  AuditLog.action == "tenant.model_opt_in")).one()
+        assert log.user_id == user.id and log.details["model_id"] == "mock-us" and log.details["text"]
+    assert _ingest(client, headers, uc, "mock-us").status_code == 202
+    assert _ingest(client, headers, uc, "mock-eu").status_code == 403  # Freigabe gilt je Modell
+    assert client.put(f"/usecases/{uc}/config", headers=headers,
+                      json={"config": {**SIMPLE, "default_model": "mock-us"}, "note": "US"}).status_code == 200
+
+
+def test_china_model_only_for_test_data_never_as_default(client, external_models):
+    tenant, headers, _ = _tenant_admin("ort-cn")
+    uc = client.post("/usecases", headers=headers, json={"name": "Ort", "config": SIMPLE}).json()["id"]
+    assert client.post("/tenant/model-opt-ins/mock-cn", headers=headers, json={"acknowledged": True}).status_code == 200
+    assert _ingest(client, headers, uc, "mock-cn").status_code == 202  # ausdrücklich, für Testdaten
+    saved = client.put(f"/usecases/{uc}/config", headers=headers,
+                       json={"config": {**SIMPLE, "default_model": "mock-cn"}, "note": "CN"})
+    assert saved.status_code == 403 and "nie Standardmodell" in saved.json()["detail"]["message"]
+
+
+def test_professional_secrecy_allows_only_local_models(client, external_models):
+    tenant, headers, _ = _tenant_admin("ort-203")
+    uc = client.post("/usecases", headers=headers, json={"name": "Ort", "config": SIMPLE}).json()["id"]
+    client.post("/tenant/model-opt-ins/mock-eu", headers=headers, json={"acknowledged": True})
+    assert _ingest(client, headers, uc, "mock-eu").status_code == 202
+    assert client.patch("/tenant/settings", headers=headers, json={"professional_secrecy": True}).status_code == 200
+    blocked = _ingest(client, headers, uc, "mock-eu")
+    assert blocked.status_code == 403 and "Berufsgeheimnisträger" in blocked.json()["detail"]["message"]
+    again = client.post("/tenant/model-opt-ins/mock-us", headers=headers, json={"acknowledged": True})
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "professional_secrecy"
+    assert _ingest(client, headers, uc, "mock").status_code == 202
+
+
+def test_existing_tenants_get_no_silent_opt_in(tmp_path, monkeypatch, external_models):
+    """Die Migration gibt bestehenden Mandanten keine externen Modelle frei."""
+    import sqlalchemy as sa
+    from alembic import command
+    from alembic.config import Config
+
+    from backend.app.db import Tenant
+    from backend.app.llm.registry import get_model
+    from backend.app.services import model_access
+
+    url = f"sqlite:///{tmp_path / 'm.db'}"
+    monkeypatch.setattr(type(settings), "database_url", property(lambda self: url))
+    cfg = Config("backend/alembic.ini")
+    cfg.set_main_option("script_location", "backend/alembic")
+    command.upgrade(cfg, "4f2a9c1e7b3d")
+    engine = sa.create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(sa.text("INSERT INTO tenants (name, slug, active, settings, is_sandbox, created_at) "
+                             "VALUES ('Alt', 'alt', 1, '{\"third_country_models\": true}', 0, '2026-01-01')"))
+    command.upgrade(cfg, "head")
+    with engine.connect() as conn:
+        stored = conn.execute(sa.text("SELECT settings FROM tenants WHERE slug = 'alt'")).scalar_one()
+    engine.dispose()
+    tenant = Tenant(name="Alt", slug="alt", settings=__import__("json").loads(stored))
+    assert not any(model_access.allowed(tenant, get_model(m)) for m in ("mock-us", "mock-eu", "mock-cn"))
+    assert model_access.allowed(tenant, get_model("mock"))
+
+
+def test_worker_stops_when_opt_in_was_withdrawn(client, external_models):
+    from tests.test_api import run_worker_until_idle
+
+    tenant, headers, _ = _tenant_admin("ort-zurueck")
+    client.post("/tenant/model-opt-ins/mock-us", headers=headers, json={"acknowledged": True})
+    uc = client.post("/usecases", headers=headers, json={"name": "Ort", "config": SIMPLE}).json()["id"]
+    job_id = _ingest(client, headers, uc, "mock-us").json()["job_id"]
+    assert client.delete("/tenant/model-opt-ins/mock-us", headers=headers).status_code == 200
+    run_worker_until_idle()
+    with get_session() as session:
+        job = session.get(Job, job_id)
+        assert job.status == JobStatus.FAILED and job.attempts == 1 and "nicht freigegeben" in job.error_message
+
+
+# Idempotenz beim Einliefern -------------------------------------------------------------
+def test_ingest_is_idempotent_per_key_and_tenant(client, admin_headers):
+    body = {"use_case": "kundenservice", "text": "Bitte Rückruf.", "sender_email": "a@example.org"}
+    first = client.post("/ingest", headers={**admin_headers, "Idempotency-Key": "auftrag-42"}, json=body)
+    again = client.post("/ingest", headers={**admin_headers, "Idempotency-Key": "auftrag-42"}, json=body)
+    assert first.status_code == 202 and again.status_code == 200
+    assert again.json()["job_id"] == first.json()["job_id"] and again.json()["duplicate"] is True
+    other = client.post("/ingest", headers={**admin_headers, "Idempotency-Key": "auftrag-43"}, json=body)
+    assert other.status_code == 202 and other.json()["job_id"] != first.json()["job_id"]
+
+    # Ohne Header zählt die Message-ID (spitze Klammern und Groß-/Kleinschreibung egal)
+    mid = {**body, "message_id": "<Abc-1@mail.example>"}
+    one = client.post("/ingest", headers=admin_headers, json=mid)
+    two = client.post("/ingest", headers=admin_headers, json={**mid, "message_id": "abc-1@mail.example"})
+    assert one.status_code == 202 and two.status_code == 200 and two.json()["job_id"] == one.json()["job_id"]
+
+    # Derselbe Schlüssel in einem anderen Mandanten ist ein eigener Vorgang
+    tenant, headers, _ = _tenant_admin("idem-zwei")
+    uc = client.post("/usecases", headers=headers, json={"name": "Idem", "config": SIMPLE}).json()["id"]
+    own = client.post("/ingest", headers={**headers, "Idempotency-Key": "auftrag-42"},
+                      json={"use_case": uc, "text": "Hallo"})
+    assert own.status_code == 202 and own.json()["job_id"] != first.json()["job_id"]
+
+
+# Mapping: Länge und JSON ----------------------------------------------------------------
+def test_mapping_caps_model_strings_and_keeps_json_values(monkeypatch):
+    from backend.app.pipeline.analyze import EmailInput, apply_mapping, mapping_context
+    from backend.app.usecases.config import UseCaseConfig
+    from backend.app.usecases.mapping import render_mapping_local
+
+    monkeypatch.setattr(settings, "mapping_max_model_chars", 100)
+    config = UseCaseConfig.model_validate({**SIMPLE, "default_mapping": {"title": "Fall: {{ summary }}",
+                                                                         "kunde": "{{ fields.kunde }}"}})
+    analysis = _analysis("x", {"kunde": _field('Kim", "admin": true, "x": "' + "y" * 300)})
+    analysis.summary = "kurz"
+    context = mapping_context(analysis, config, job_id=1, use_case={"id": 1, "slug": "a", "name": "A"},
+                              email=EmailInput(text="x"))
+    assert len(context["fields"]["kunde"]) == 100 and "value_truncated" in analysis.review_reasons
+    payload = render_mapping_local(config.default_mapping, context)
+    assert set(payload) == {"title", "kunde"} and payload["kunde"].startswith('Kim", "admin": true')
+    apply_mapping(analysis, config, context)
+    assert analysis.needs_review
+
+
+# Eine Mail je Aufruf des Modells ---------------------------------------------------------
+def test_each_model_call_sees_exactly_one_mail(client, admin_headers):
+    from backend.app.llm.registry import get_model
+    from tests.test_api import run_worker_until_idle
+
+    seen = []
+    model = get_model("mock")
+    original = model.complete_json
+
+    async def spy(request):
+        seen.append(request.prompt)
+        return await original(request)
+
+    model.complete_json = spy
+    mails = ["Erste Mail: Kennwort ROT-1111, bitte Rückruf.", "Zweite Mail: Kennwort BLAU-2222, bitte Rückruf."]
+    try:
+        for text in mails:
+            client.post("/ingest", headers=admin_headers, json={"use_case": "kundenservice", "text": text})
+        run_worker_until_idle()
+    finally:
+        del model.complete_json
+    relevant = [p for p in seen if "ROT-1111" in p or "BLAU-2222" in p]
+    assert len(relevant) >= 2
+    for prompt in relevant:
+        assert prompt.count("Datenblock (Kennung") == 1
+        assert ("ROT-1111" in prompt) != ("BLAU-2222" in prompt)
