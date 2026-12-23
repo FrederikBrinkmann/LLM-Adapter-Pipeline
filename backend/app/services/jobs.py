@@ -13,6 +13,7 @@ from .. import monitoring
 from ..audit import audit
 from ..config import settings
 from ..connectors import DeliveryError, deliver
+from ..connectors import templates as connector_templates
 from ..db import Connector, Correction, Delivery, DeliveryStatus, Job, JobStatus, Tenant, UseCase, as_utc, utcnow
 from ..llm.base import LLMError
 from ..llm.registry import get_model
@@ -281,27 +282,33 @@ def schedule_deliveries(session: Session, job: Job, connector_ids: list[int]) ->
     if not job.payload_json:
         raise ValueError("Kein Payload zum Zustellen")
     created = []
+    blocked = False
+    context: dict[str, Any] | None = None
     for cid in connector_ids:
         connector = session.get(Connector, cid)
         if connector is None or connector.tenant_id != job.tenant_id or not connector.active:
             continue
+        # Vorlagen bauen die Anfrage je Zielsystem (connectors/templates.py); gespeichert wird, was gesendet wird
+        payload, error = job.payload_json, None
+        if connector_templates.template_of(connector) is not None:
+            context = context or connector_templates.job_context(session, job)
+            try:
+                payload = connector_templates.request_for(connector, context)
+            except DeliveryError as exc:
+                payload, error = {}, str(exc)
+                blocked = True
         existing = session.exec(select(Delivery).where(Delivery.job_id == job.id, Delivery.connector_id == cid)).first()
-        if existing:
-            existing.request_payload = job.payload_json
-            existing.status = DeliveryStatus.PENDING
-            existing.next_attempt_at = utcnow()
-            existing.attempts = 0
-            existing.last_error = None
-            session.add(existing)
-            created.append(existing)
-            continue
-        delivery = Delivery(
+        delivery = existing or Delivery(
             tenant_id=job.tenant_id,
             job_id=job.id,
             connector_id=cid,
             idempotency_key=f"ilab-{job.tenant_id}-{job.id}-{cid}",
-            request_payload=job.payload_json,
         )
+        delivery.request_payload = payload
+        delivery.status = DeliveryStatus.FAILED if error else DeliveryStatus.PENDING
+        delivery.next_attempt_at = utcnow()
+        delivery.attempts = 0
+        delivery.last_error = error
         session.add(delivery)
         created.append(delivery)
     job.status = JobStatus.DELIVERING if created else JobStatus.NEEDS_REVIEW
@@ -310,6 +317,8 @@ def schedule_deliveries(session: Session, job: Job, connector_ids: list[int]) ->
     job.updated_at = utcnow()
     session.add(job)
     session.commit()
+    if blocked:
+        _update_job_after_delivery(session, job.id)
     return created
 
 
@@ -406,14 +415,19 @@ async def process_delivery(session: Session, delivery: Delivery) -> Delivery:
     try:
         if connector is None or not connector.active:
             raise DeliveryError("Konnektor fehlt oder ist deaktiviert", retryable=False)
-        result = await deliver(connector, delivery.request_payload, delivery.idempotency_key)
+        job = session.get(Job, delivery.job_id)
+        meta = connector_templates.job_meta_of(job) if job else None
+        result = await deliver(connector, delivery.request_payload, delivery.idempotency_key, job=meta)
     except DeliveryError as exc:
         delivery.last_error = str(exc)
         delivery.response_status = exc.status_code
         delivery.response_body = exc.body if isinstance(exc.body, dict) else None
         if exc.retryable and delivery.attempts < settings.delivery_max_attempts:
             delivery.status = DeliveryStatus.PENDING
-            delivery.next_attempt_at = utcnow() + backoff(delivery.attempts)
+            wait = backoff(delivery.attempts)
+            if exc.retry_after is not None:  # Retry-After des Zielsystems: nicht früher als verlangt
+                wait = max(wait, timedelta(seconds=exc.retry_after))
+            delivery.next_attempt_at = utcnow() + wait
             outcome = "retry"
         else:
             delivery.status = DeliveryStatus.FAILED

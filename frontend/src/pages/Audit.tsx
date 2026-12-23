@@ -42,6 +42,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "connector.created": "Zielsystem angelegt",
   "connector.updated": "Zielsystem geändert",
   "connector.tested": "Zielsystem getestet",
+  "connector.checked": "Verbindung zum Zielsystem getestet",
   "member.role_changed": "Rolle geändert",
   "member.removed": "Mitglied entfernt",
   "invite.created": "Einladung erstellt",

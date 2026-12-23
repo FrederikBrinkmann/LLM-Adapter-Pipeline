@@ -6,10 +6,11 @@ import hmac
 import json
 import time
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Literal, Optional
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, model_validator
 
 from ..config import settings
 from ..db import Connector, ConnectorType
@@ -21,6 +22,8 @@ AuthType = Literal["none", "bearer", "basic", "api_key", "oauth2_client_credenti
 SIGNATURE_HEADER = "X-Inbound-Signature"
 DEMO_MAX_PAYLOAD_BYTES = 64_000  # gleiche Grenze wie im ticket_service
 TIMESTAMP_HEADER = "X-Inbound-Timestamp"
+WEBHOOK_SCHEMA_VERSION = 1  # Aufbau des Webhook-Umschlags (docs/webhook.md); neue Felder erhöhen ihn nicht
+RETRY_AFTER_MAX_SECONDS = 3600
 
 
 class _Cfg(BaseModel):
@@ -30,14 +33,21 @@ class _Cfg(BaseModel):
 class AuthConfig(_Cfg):
     type: AuthType = "none"
     header_name: str = "X-API-Key"  # bei api_key
+    prefix: str = Field(default="", max_length=40, description="Vor den API-Key gesetzt, z. B. 'Token token='")
     username: Optional[str] = None  # bei basic
     token_url: Optional[HttpUrl] = None  # bei oauth2
     client_id: Optional[str] = None
     scope: Optional[str] = None
 
 
+class TemplateRef(_Cfg):
+    """Aus welcher Vorlage der Konnektor stammt (connectors/templates.py) und mit welchen Angaben."""
+    id: str
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
 class RestConfig(_Cfg):
-    url: HttpUrl
+    url: Optional[HttpUrl] = None
     method: Literal["POST", "PUT", "PATCH"] = "POST"
     headers: dict[str, str] = Field(default_factory=dict)
     auth: AuthConfig = Field(default_factory=AuthConfig)
@@ -45,6 +55,16 @@ class RestConfig(_Cfg):
     timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     reference_path: Optional[str] = Field(default=None, description="Pfad zur ID in der Antwort, z. B. data.id")
     send_idempotency_key: bool = True
+    # Adresse steht verschlüsselt im Geheimnis "url" (z. B. Webhook-Adressen mit Signatur im Query-String)
+    url_secret: bool = False
+    check_url: Optional[HttpUrl] = Field(default=None, description="GET-Adresse für den Verbindungstest")
+    template: Optional[TemplateRef] = None
+
+    @model_validator(mode="after")
+    def _url_given(self) -> "RestConfig":
+        if self.url is None and not self.url_secret:
+            raise ValueError("url fehlt")
+        return self
 
 
 class WebhookConfig(_Cfg):
@@ -52,6 +72,7 @@ class WebhookConfig(_Cfg):
     headers: dict[str, str] = Field(default_factory=dict)
     timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     event: str = "case.created"
+    template: Optional[TemplateRef] = None
 
 
 class DemoConfig(_Cfg):
@@ -66,7 +87,7 @@ CONFIG_MODELS: dict[ConnectorType, type[_Cfg]] = {
 
 # Geheimnisse je Typ (werden verschlüsselt gespeichert und nie zurückgegeben)
 SECRET_KEYS: dict[ConnectorType, tuple[str, ...]] = {
-    ConnectorType.REST: ("token", "password", "api_key", "client_secret"),
+    ConnectorType.REST: ("token", "password", "api_key", "client_secret", "url"),
     ConnectorType.WEBHOOK: ("signing_secret",),
     ConnectorType.DEMO: (),
 }
@@ -75,9 +96,13 @@ SECRET_KEYS: dict[ConnectorType, tuple[str, ...]] = {
 def validate_connector_config(ctype: ConnectorType, config: dict[str, Any]) -> dict[str, Any]:
     """Prüft die Konfiguration; Adressen von Kundensystemen dürfen nicht ins interne Netz zeigen."""
     data = CONFIG_MODELS[ctype].model_validate(config).model_dump(mode="json")
-    urls = [data.get("url"), (data.get("auth") or {}).get("token_url")]
+    urls = [data.get("url"), data.get("check_url"), (data.get("auth") or {}).get("token_url")]
     for url in filter(None, urls):
         check_url_static(str(url))  # wirft BlockedTarget
+    if data.get("template"):
+        from .templates import validate_template_ref
+
+        data["template"] = validate_template_ref(ctype, data["template"])
     return data
 
 
@@ -145,12 +170,61 @@ async def _auth_headers(connector: Connector, cfg: RestConfig, secrets: dict[str
     if auth.type == "api_key":
         if not secrets.get("api_key"):
             raise DeliveryError("API-Key fehlt", retryable=False)
-        return {auth.header_name: secrets["api_key"]}, None
+        return {auth.header_name: auth.prefix + secrets["api_key"]}, None
     if auth.type == "basic":
         return {}, httpx.BasicAuth(auth.username or "", secrets.get("password") or "")
     if auth.type == "oauth2_client_credentials":
         return {"Authorization": f"Bearer {await _oauth_token(connector, auth, secrets)}"}, None
     return {}, None
+
+
+def _redact(value: Any, secrets: tuple[str, ...]) -> Any:
+    """Geheimnisse, die ein Zielsystem in seiner Antwort zurückspiegelt, nie speichern oder anzeigen."""
+    if not secrets:
+        return value
+    if isinstance(value, str):
+        for secret in secrets:
+            value = value.replace(secret, "***")
+        return value
+    if isinstance(value, dict):
+        return {k: _redact(v, secrets) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_redact(v, secrets) for v in value]
+    return value
+
+
+def _secret_values(secrets: dict[str, Any]) -> tuple[str, ...]:
+    return tuple(v for v in secrets.values() if isinstance(v, str) and len(v) >= 4)
+
+
+def retry_after_seconds(value: str | None, now: datetime | None = None) -> float | None:
+    """Header Retry-After: Sekunden oder HTTP-Datum; begrenzt auf eine Stunde."""
+    if not value or not value.strip():
+        return None
+    try:
+        seconds = float(value.strip())
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(value.strip())
+        except (TypeError, ValueError):
+            return None
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        seconds = (when - (now or datetime.now(timezone.utc))).total_seconds()
+    if seconds != seconds:  # NaN
+        return None
+    return max(0.0, min(seconds, float(RETRY_AFTER_MAX_SECONDS)))
+
+
+def _status_message(code: int, retry_after: float | None) -> str:
+    if code == 401:
+        return "Zielsystem lehnt die Anmeldung ab (HTTP 401): Zugangsdaten prüfen"
+    if code == 403:
+        return "Zielsystem verweigert den Zugriff (HTTP 403): Berechtigungen des Zugangs prüfen"
+    if code == 429:
+        wait = f", nächster Versuch frühestens in {int(retry_after)} s" if retry_after is not None else ""
+        return f"Zielsystem drosselt die Anfragen (HTTP 429){wait}"
+    return f"Zielsystem antwortete mit HTTP {code}"
 
 
 def _parse_body(response: httpx.Response) -> dict[str, Any]:
@@ -174,6 +248,7 @@ async def _send(
     success_codes: list[int],
     reference_path: str | None = None,
     guarded: bool = True,
+    redact: tuple[str, ...] = (),
 ) -> DeliveryResult:
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         try:
@@ -186,14 +261,16 @@ async def _send(
         except httpx.TransportError as exc:
             raise DeliveryError(f"Verbindung zum Zielsystem fehlgeschlagen ({exc.__class__.__name__})",
                                 retryable=True) from exc
-    body = _parse_body(response)
+    body = _redact(_parse_body(response), redact)
     if response.status_code not in success_codes:
         retryable = response.status_code in (408, 425, 429) or response.status_code >= 500
+        retry_after = retry_after_seconds(response.headers.get("Retry-After")) if retryable else None
         raise DeliveryError(
-            f"Zielsystem antwortete mit HTTP {response.status_code}",
+            _status_message(response.status_code, retry_after),
             retryable=retryable,
             status_code=response.status_code,
             body=body,
+            retry_after=retry_after,
         )
     return DeliveryResult(response.status_code, body, reference_from(body, reference_path))
 
@@ -210,8 +287,20 @@ def _tenant_namespace(tenant_id: int) -> str:
         return demo_namespace(session, tenant)
 
 
-async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key: str) -> DeliveryResult:
+def _rest_url(cfg: RestConfig, secrets: dict[str, Any]) -> str:
+    if cfg.url_secret:
+        if not secrets.get("url"):
+            raise DeliveryError("Adresse des Zielsystems fehlt (Geheimnis „url“)", retryable=False)
+        return str(secrets["url"])
+    return str(cfg.url)
+
+
+async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key: str, *,
+                  job: dict[str, Any] | None = None) -> DeliveryResult:
+    """Stellt einen Vorgang zu. job: Angaben zum Vorgang ohne Inhalte (Nummer, Link, Kategorie, Priorität)
+    für den Webhook-Umschlag."""
     secrets = decrypt_secret_dict(connector.secrets_encrypted)
+    redact = _secret_values(secrets)
     base_headers = {"Content-Type": "application/json", "User-Agent": "InboundLab/1.0"}
 
     if connector.type == ConnectorType.REST:
@@ -222,21 +311,24 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
             headers["Idempotency-Key"] = idempotency_key
         return await _send(
             cfg.method,
-            str(cfg.url),
+            _rest_url(cfg, secrets),
             content=json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8"),
             headers=headers,
             timeout=cfg.timeout_seconds,
             auth=auth,
             success_codes=cfg.success_codes,
             reference_path=cfg.reference_path,
+            redact=redact,
         )
 
     if connector.type == ConnectorType.WEBHOOK:
         cfg_w = WebhookConfig.model_validate(connector.config)
         envelope = {
+            "schema_version": WEBHOOK_SCHEMA_VERSION,
             "id": idempotency_key,
             "event": cfg_w.event,
             "created_at": datetime.now(timezone.utc).isoformat(),
+            **({"job": job} if job else {}),
             "data": payload,
         }
         body = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")
@@ -253,6 +345,7 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
             headers=headers,
             timeout=cfg_w.timeout_seconds,
             success_codes=[200, 201, 202, 204],
+            redact=redact,
         )
 
     if connector.type == ConnectorType.DEMO:
@@ -279,12 +372,29 @@ async def deliver(connector: Connector, payload: dict[str, Any], idempotency_key
     raise DeliveryError(f"Unbekannter Konnektor-Typ {connector.type}", retryable=False)
 
 
+async def check_connection(connector: Connector) -> DeliveryResult:
+    """Verbindungstest ohne Datensatz: GET auf die Prüfadresse (z. B. /users/me) mit der hinterlegten Anmeldung."""
+    if connector.type != ConnectorType.REST:
+        raise DeliveryError("Für diesen Typ gibt es keinen Verbindungstest ohne Datensatz", retryable=False)
+    cfg = RestConfig.model_validate(connector.config)
+    if not cfg.check_url:
+        raise DeliveryError("Keine Prüfadresse eingestellt", retryable=False)
+    secrets = decrypt_secret_dict(connector.secrets_encrypted)
+    auth_headers, auth = await _auth_headers(connector, cfg, secrets)
+    headers = {"Accept": "application/json", "User-Agent": "InboundLab/1.0", **cfg.headers, **auth_headers}
+    return await _send("GET", str(cfg.check_url), content=b"", headers=headers, timeout=cfg.timeout_seconds,
+                       auth=auth, success_codes=[200], redact=_secret_values(secrets))
+
+
 __all__ = [
     "CONFIG_MODELS",
     "SECRET_KEYS",
     "SIGNATURE_HEADER",
     "TIMESTAMP_HEADER",
+    "WEBHOOK_SCHEMA_VERSION",
+    "check_connection",
     "deliver",
+    "retry_after_seconds",
     "sign_webhook",
     "validate_connector_config",
     "verify_webhook",

@@ -5,11 +5,14 @@ from typing import Any
 
 
 class DeliveryError(RuntimeError):
-    def __init__(self, message: str, *, retryable: bool, status_code: int | None = None, body: Any = None):
+    def __init__(self, message: str, *, retryable: bool, status_code: int | None = None, body: Any = None,
+                 retry_after: float | None = None):
         super().__init__(message)
         self.retryable = retryable
         self.status_code = status_code
         self.body = body
+        # Sekunden aus dem Header Retry-After (429, 503): frühester nächster Versuch
+        self.retry_after = retry_after
 
 
 @dataclass
