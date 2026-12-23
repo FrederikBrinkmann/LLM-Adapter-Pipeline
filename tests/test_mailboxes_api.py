@@ -182,7 +182,7 @@ def test_write_modes_need_to_be_enabled(client, admin_headers, use_case_id, monk
                        json=posteo(use_case_id, access_mode="send_with_approval", **smtp)).json()
     monkeypatch.setattr(settings, "mail_access_modes", ["read_only"])
     assert client.get("/mailboxes/options", headers=admin_headers).json() == {"access_modes": ["read_only"], "enabled": True,
-                                                                               "message": None}
+                                                                               "message": None, "create_blocked": None}
     for mode in ("drafts", "send_with_approval"):
         response = client.post("/mailboxes", headers=admin_headers, json=posteo(use_case_id, access_mode=mode, **smtp))
         assert response.status_code == 422 and response.json()["detail"]["code"] == "mode_disabled"
