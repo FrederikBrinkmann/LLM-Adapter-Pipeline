@@ -1,0 +1,237 @@
+{
+ "sinabis": [
+  {
+   "path": "train.parquet",
+   "url": "https://huggingface.co/datasets/sinabis-group/sinabis-1k-synthetic-zugferd-xrechnung/resolve/ba3d24fc9c53c2b14f1e4362a804b1f2ed94c06f/data/train-00000-of-00001.parquet",
+   "sha256": "fcfe22381666cb1202e8fedd8c6e9b9f0c4a046f6b4307c6c9ebde52ab8a44c2",
+   "size": 656622
+  }
+ ],
+ "bks_xrechnung": [
+  {
+   "path": "invoices.jsonl",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/invoices.jsonl",
+   "sha256": "1311426229c235034a9b054f2027f36424ee0ae2627698a0dcc8c4c402423277",
+   "size": 14398
+  },
+  {
+   "path": "xml/01.01a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.01a.xml",
+   "sha256": "727b51982a84c9b406599a7384783570910440ed405c9bb6d918b22442636886"
+  },
+  {
+   "path": "xml/01.02a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.02a.xml",
+   "sha256": "4d04b67a753b3cac8e1e7759745b27bc6a19ce9913ab303942384b634bc1fae0"
+  },
+  {
+   "path": "xml/01.03a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.03a.xml",
+   "sha256": "4926207a26939a034845d9342ea6f5d664020da6f1c0dedf7c408564e6a19da2"
+  },
+  {
+   "path": "xml/01.04a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.04a.xml",
+   "sha256": "42ac152e480463adb81999aa7d70da490a8b709808e239f54531c7ddd4319b4f"
+  },
+  {
+   "path": "xml/01.05a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.05a.xml",
+   "sha256": "8f95097b5231474c835bf6685aa215bd41076af8ac0c0c8be0e98fdd93001764"
+  },
+  {
+   "path": "xml/01.06a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.06a.xml",
+   "sha256": "2f073590a86308b020671dc40b41feb76f0e8918ae04d7066f7984b1aaa0fd17"
+  },
+  {
+   "path": "xml/01.07a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.07a.xml",
+   "sha256": "6c8ece702656e7592acf1fbe9155965e07981fec4ad7bb65c2908c1e2685a945"
+  },
+  {
+   "path": "xml/01.08a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.08a.xml",
+   "sha256": "96db4c3c6e5ce9fdc28fec75f911274ea2f7d94bed5ddfce195fdaf357ba4a75"
+  },
+  {
+   "path": "xml/01.09a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.09a.xml",
+   "sha256": "36aa85ae8a80f681b75b30cbaedb86477cee200461bf1b7c4b28e247ea5affde"
+  },
+  {
+   "path": "xml/01.10a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.10a.xml",
+   "sha256": "3755ea7764f6e2c8c7427ab24777d64add1cc4e489362ed9c3d1049fdb2629d3"
+  },
+  {
+   "path": "xml/01.11a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.11a.xml",
+   "sha256": "0cbcf2d8e4a2f9d8ac2ae9d5a70ed21292233a8e18b7a512c7fb7809803fe847"
+  },
+  {
+   "path": "xml/01.12a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.12a.xml",
+   "sha256": "b6b3186df8ade85abaea25b083e34864a5e3427cdbee62bf929a996bbd304c1d"
+  },
+  {
+   "path": "xml/01.13a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.13a.xml",
+   "sha256": "bf3a7deaeb49fe4ea1e03edeb5642df662f5ed71d5dfad5637a534b398e22b20"
+  },
+  {
+   "path": "xml/01.14a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.14a.xml",
+   "sha256": "8c6b4a9e40f140bc633bd67d01c549c4cff227f5e500dcdea1a75eb1bb905c03"
+  },
+  {
+   "path": "xml/01.15a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.15a.xml",
+   "sha256": "b89c8593f45f8057f691726cc1a1ec48d1289a2f6d25d95b85fa694aeeacd41e"
+  },
+  {
+   "path": "xml/01.17a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.17a.xml",
+   "sha256": "99832b7873fcf11c85506f9fd3614fa3841e0fda435ca424bb37ce0833294fdc"
+  },
+  {
+   "path": "xml/01.18a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.18a.xml",
+   "sha256": "6be54635ad7afff2516151458f68eeb59340cbb602463f3123b60de348b3861f"
+  },
+  {
+   "path": "xml/01.19a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.19a.xml",
+   "sha256": "c1f62d00d1d0dac9dc1c3387bb76e47b58fe98881fe0c879901fdf3f8c474f47"
+  },
+  {
+   "path": "xml/01.20a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.20a.xml",
+   "sha256": "b86fb34c45e0c30cc8b8f50a375ef8d68d0914ac902a3aac6e0009d35f73196b"
+  },
+  {
+   "path": "xml/01.21a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/01.21a.xml",
+   "sha256": "e88c6b6498bf96f78aa1ff20d20d0751fa790704e8e879fd388c0499df2c1ee1"
+  },
+  {
+   "path": "xml/02.01a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/02.01a.xml",
+   "sha256": "b0bc3f139d52d6717e35415fb4ddbd91fe656eb431da41ef41c7edcd911005e3"
+  },
+  {
+   "path": "xml/02.02a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/02.02a.xml",
+   "sha256": "551e9667b1c54b9845d46d0b650961e867e90fd61e81f76206c23efa8943148f"
+  },
+  {
+   "path": "xml/02.03a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/02.03a.xml",
+   "sha256": "0c1d5983bd99613bb0352634b16990f9d70c43d189dca31b979b7191b45bb51e"
+  },
+  {
+   "path": "xml/02.04a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/02.04a.xml",
+   "sha256": "451f14f8b45814e92d11212dffba91bcb0c02f1698b30eeb474d3bd5ea1bf16e"
+  },
+  {
+   "path": "xml/02.05a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/02.05a.xml",
+   "sha256": "abdb5ddd5b0c177d54029c3e10e71e3ebfc6ec78a8c6e23772218b109e90a962"
+  },
+  {
+   "path": "xml/02.06a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/02.06a.xml",
+   "sha256": "17a539fe569a2d75366078d3e435a5427c234fdbdf690219a6f898cfc05d6076"
+  },
+  {
+   "path": "xml/03.01a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/03.01a.xml",
+   "sha256": "f42a6b02d0acada2bd9e9d1520b88385878f2377cb99444f0e87052eafb1e1de"
+  },
+  {
+   "path": "xml/03.02a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/03.02a.xml",
+   "sha256": "c19244a664390db2d45424db3129659e785daa643fc0ec9434ac6c85e1413646"
+  },
+  {
+   "path": "xml/03.03a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/03.03a.xml",
+   "sha256": "6d61b2ebce34ec02fcd8395debc59b235af6364aa9cf5bfde7cc40b5bb0729f0"
+  },
+  {
+   "path": "xml/03.04a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/03.04a.xml",
+   "sha256": "49701b86b040112823b9a279634dcaf68fa371848dba85d2028fb0dc2d5b9d8d"
+  },
+  {
+   "path": "xml/03.05a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/03.05a.xml",
+   "sha256": "86fa1ea53fdb2ee15ba5541dd71c5f0e0d5132bd88ea2b6249a39ce3c3c5503f"
+  },
+  {
+   "path": "xml/03.06a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/03.06a.xml",
+   "sha256": "7401cbb320bd2dd9665b27eb594dcfe5d577184cd6c1c85a22773a643da71d35"
+  },
+  {
+   "path": "xml/03.07a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/03.07a.xml",
+   "sha256": "0240935e541603f57cd52d3e1ff5707ca21eedfe7db8a16b29cf14ca2b14b4fa"
+  },
+  {
+   "path": "xml/04.05a.xml",
+   "url": "https://huggingface.co/datasets/bks-lab/xrechnung-invoice-fields/resolve/08400aa398e64f981a89a84ca767a4d19791f962/xml/04.05a.xml",
+   "sha256": "5ab587a3c10b18f1da85626054de3bcd9162cfc4add31b2e3fa44be0b40bcf3e"
+  }
+ ],
+ "gretel_de": [
+  {
+   "path": "German_test.parquet",
+   "url": "https://huggingface.co/datasets/gretelai/synthetic_pii_finance_multilingual/resolve/7b844d16738527a04264f50214cb426a4cea0897/data/German_test-00000-of-00001.parquet",
+   "sha256": "bfc64380bc24453f3460ffee6afbd7a3442b60dd26d5341c9fe0f1cca43216c3",
+   "size": 408772
+  }
+ ],
+ "syntriq_de": [
+  {
+   "path": "test.jsonl",
+   "url": "https://huggingface.co/datasets/syntriq/german-pii-benchmark/resolve/f8e92bab65d0fa8486f07d9fabdcd37fd971e493/test.jsonl",
+   "sha256": "3d4aff901acc760b15dc2d28c2a0609c1555433f20879bbcf7ebe6d698b6d1f3",
+   "size": 2164888
+  }
+ ],
+ "easyoctopus_de": [
+  {
+   "path": "test.jsonl",
+   "url": "https://huggingface.co/datasets/EasyOctopus/german-support-pii-data/resolve/37aba78ceea5ccf21333aee585d8d93f4987afee/data/test.jsonl",
+   "sha256": "49bc3e4eabc5161c27198ea2902ddffc2dee2a38613fc3336d2f1d6576038815",
+   "size": 51289
+  }
+ ],
+ "openpii_de": [
+  {
+   "path": "validation_slice.jsonl",
+   "url": "https://huggingface.co/datasets/ai4privacy/pii-masking-openpii-1m/resolve/ecfdc547f4a0955600cfe6ab98ba2a162207fcc0/data/validation.jsonl",
+   "range": "150000000-159999999",
+   "sha256": "ac120989aa4af633ca260327277eeaf460d4d6014d9d9281ac09b7946eede770",
+   "size": 10000000
+  }
+ ],
+ "german_emails": [
+  {
+   "path": "train.parquet",
+   "url": "https://huggingface.co/datasets/jonas-is-coding/german-emails/resolve/a33dde4e2b161d678b47f6a54fc3961b2aa549e4/data/train-00000-of-00001.parquet",
+   "sha256": "68988001404564e892e6a5ccbf9916183c1c060d99fde8e5b210f19003b628fe",
+   "size": 1128924
+  }
+ ],
+ "bitext": [
+  {
+   "path": "bitext.csv",
+   "url": "https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset/resolve/430d1a89bd93bd1fa23c16f29dd53e73f0087443/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv",
+   "sha256": "6f81102b0100b97b8468eb04368033a23206bf1fde9d53500d5806ec1001a434",
+   "size": 19202474
+  }
+ ]
+}

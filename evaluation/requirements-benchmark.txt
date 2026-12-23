@@ -1,0 +1,8 @@
+# Zusätzliche Pakete für evaluation/benchmark (Backend-Abhängigkeiten kommen aus backend/requirements.txt).
+# Faker ist gepinnt: gleiche Version + gleicher Seed = gleiche synthetische Daten.
+faker==37.12.0
+pyarrow>=17
+pytest>=8
+pytest-asyncio>=0.23
+# Optional für die NER-Baseline der PII-Spur (Modell de_core_news_md 3.8.0 separat, siehe README)
+spacy>=3.8,<3.9
