@@ -168,7 +168,7 @@ def test_html_is_never_cached_assets_forever():
 
 def test_image_and_build_context():
     dockerfile = (DOCKER / "Dockerfile").read_text()
-    assert "FROM nginxinc/nginx-unprivileged:stable-alpine" in dockerfile
+    assert "FROM nginx/nginx-unprivileged:stable-alpine" in dockerfile
     assert "COPY --chmod=0755 docker/frontend/csp.envsh /docker-entrypoint.d/" in dockerfile
     assert re.search(r"/docker-entrypoint\.d/\d\d-[\w-]+\.envsh", dockerfile)  # .envsh wird eingelesen
     assert "ENV BASE_PATH=$BASE_PATH" in dockerfile
