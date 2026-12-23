@@ -90,6 +90,7 @@ def create_job(
     attachments: list[dict[str, Any]] | None = None,
     mail: intake.MailContext | None = None,
     ingest_key: str | None = None,
+    ingest_body_sha256: str | None = None,
 ) -> Job:
     """Legt einen Vorgang an. Vorher laufen die Eingangsprüfungen (security/intake.py): Bereinigung,
     Absender-Vertrauen, Spamfilter, Anweisungsversuche. Spam geht nicht ans Modell (Status spam)."""
@@ -119,6 +120,7 @@ def create_job(
         source=source,
         message_id=message_id,
         ingest_key=ingest_key,
+        ingest_body_sha256=ingest_body_sha256,
         in_reply_to=in_reply_to,
         sender_email=sender_email,
         sender_name=screened.sender_name,

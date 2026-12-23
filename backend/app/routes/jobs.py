@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import Counter
 from typing import Optional
 
@@ -75,10 +76,17 @@ def ingest_key(idempotency_key: str | None, message_id: str | None) -> str | Non
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def body_sha256(body: BaseModel) -> str:
+    """Hash des kanonischen Bodys: alle Felder, Schlüssel sortiert, ohne Leerraum, UTF-8."""
+    canonical = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 @router.post("/ingest", status_code=202, summary="Mail einliefern (API-Key oder Login)",
              description="Wiederholte Einlieferungen mit demselben Header `Idempotency-Key` (oder ohne Header mit "
                          "derselben `message_id`) legen keinen zweiten Vorgang an: die Antwort nennt den bestehenden "
-                         "Vorgang mit `duplicate: true` (Status 200).")
+                         "Vorgang mit `duplicate: true` (Status 200). Derselbe `Idempotency-Key` mit anderem Inhalt "
+                         "(Hash über den kanonischen Body) ergibt `409` mit dem Code `idempotency_conflict`.")
 def ingest(
     body: IngestRequest,
     principal: CurrentPrincipal,
@@ -92,6 +100,8 @@ def ingest(
         raise HTTPException(403, "Keine Berechtigung")
     use_case = find_use_case(session, principal.tenant_id, body.use_case)
     enforce(session, principal.tenant, "max_jobs_per_day")
+    keyed = bool(idempotency_key and idempotency_key.strip())
+    digest = body_sha256(body) if keyed else None
     try:
         job = create_job(
             session,
@@ -106,6 +116,7 @@ def ingest(
             in_reply_to=body.in_reply_to,
             source="api" if principal.api_key else "admin",
             ingest_key=ingest_key(idempotency_key, body.message_id),
+            ingest_body_sha256=digest,
         )
     except KeyError as exc:
         raise HTTPException(404, str(exc)) from exc
@@ -120,6 +131,10 @@ def ingest(
                     if key else None)
         if existing is None or existing.tenant_id != principal.tenant_id:  # gleichzeitig eingeliefert
             raise HTTPException(409, {"message": str(exc), "job_id": exc.job_id}) from exc
+        if keyed and existing.ingest_body_sha256 and existing.ingest_body_sha256 != digest:
+            raise HTTPException(409, {"code": "idempotency_conflict",
+                                      "message": "Dieser Idempotency-Key wurde schon mit anderem Inhalt verwendet.",
+                                      "job_id": existing.id}) from exc
         response.status_code = 200
         return {"job_id": existing.id, "status": existing.status, "use_case_version": existing.use_case_version,
                 "duplicate": True}

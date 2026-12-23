@@ -141,7 +141,8 @@ curl -X POST http://localhost:5173/api/ingest \
 
 Die Antwort ist `202` mit `job_id`. Den Status gibt es unter `GET /api/jobs/{job_id}`. Doppelt wird
 nichts: Mit dem Kopf `Idempotency-Key` (oder derselben `message_id`) antwortet ein zweites Einliefern mit
-`200`, dem bestehenden Vorgang und `"duplicate": true`. Modelle, die der Mandant nicht freigegeben hat,
+`200`, dem bestehenden Vorgang und `"duplicate": true`. Kommt derselbe `Idempotency-Key` mit anderem
+Inhalt (Hash über den kanonischen JSON-Body), antwortet die API mit `409` und `idempotency_conflict`. Modelle, die der Mandant nicht freigegeben hat,
 lehnt die API mit `403` und `model_not_allowed` ab.
 
 ## Mail-Konten

@@ -670,6 +670,25 @@ def test_ingest_is_idempotent_per_key_and_tenant(client, admin_headers):
     assert own.status_code == 202 and own.json()["job_id"] != first.json()["job_id"]
 
 
+def test_same_idempotency_key_with_other_content_is_a_conflict(client, admin_headers):
+    body = {"use_case": "kundenservice", "text": "Bitte Rückruf.", "sender_email": "a@example.org"}
+    headers = {**admin_headers, "Idempotency-Key": "auftrag-77"}
+    first = client.post("/ingest", headers=headers, json=body)
+    assert first.status_code == 202
+    # Gleicher Inhalt in anderer Schlüsselreihenfolge: kanonisch gleich, also der alte Vorgang
+    reordered = {"sender_email": "a@example.org", "text": "Bitte Rückruf.", "use_case": "kundenservice"}
+    same = client.post("/ingest", headers=headers, json=reordered)
+    assert same.status_code == 200 and same.json()["job_id"] == first.json()["job_id"]
+    changed = client.post("/ingest", headers=headers, json={**body, "text": "Bitte Rückruf, dringend."})
+    assert changed.status_code == 409
+    assert changed.json()["detail"]["code"] == "idempotency_conflict"
+    assert changed.json()["detail"]["job_id"] == first.json()["job_id"]
+    with get_session() as session:
+        assert len(session.exec(select(Job).where(Job.ingest_key.is_not(None))).all()) >= 1
+        stored = session.get(Job, first.json()["job_id"])
+        assert stored.ingest_body_sha256 and len(stored.ingest_body_sha256) == 64
+
+
 # Mapping: Länge und JSON ----------------------------------------------------------------
 def test_mapping_caps_model_strings_and_keeps_json_values(monkeypatch):
     from backend.app.pipeline.analyze import EmailInput, apply_mapping, mapping_context

@@ -264,6 +264,8 @@ class Job(SQLModel, table=True):
     message_id: Optional[str] = None
     # Idempotenz beim Einliefern per API: Hash aus Idempotency-Key oder Message-ID (je Mandant eindeutig)
     ingest_key: Optional[str] = None
+    # SHA-256 des kanonischen Bodys beim Einliefern mit Idempotency-Key: gleicher Schlüssel, anderer Inhalt = 409
+    ingest_body_sha256: Optional[str] = None
     in_reply_to: Optional[str] = None
     sender_email: Optional[str] = None
     sender_name: Optional[str] = None

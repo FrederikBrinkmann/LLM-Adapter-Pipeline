@@ -204,7 +204,8 @@ Einordnung nach KI-Verordnung: [ki-verordnung.md](ki-verordnung.md).
 
 - **Idempotenz**: `Idempotency-Key` (Kopf) oder Message-ID machen einen Eingang eindeutig je Mandant.
   Ein zweites Einliefern liefert `200` mit dem bestehenden Vorgang und `duplicate: true` statt eines
-  neuen Vorgangs (Datenbank-Constraint, auch bei gleichzeitigen Anfragen).
+  neuen Vorgangs (Datenbank-Constraint, auch bei gleichzeitigen Anfragen). Derselbe Schlüssel mit anderem
+  Inhalt (SHA-256 über den kanonischen Body) ergibt `409 idempotency_conflict`.
 - **Hängende Vorgänge**: Steht ein Vorgang länger als `LLM_PIPELINE_WORKER_STUCK_MINUTES` (15) in
   „in Arbeit“, setzt der Worker ihn zurück; ebenso Zustellungen.
 - **Unlesbare Mails** (kaputte Kodierung, zu groß) werden übersprungen, mit Protokoll `mail.unreadable`

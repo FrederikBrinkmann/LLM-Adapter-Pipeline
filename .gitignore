@@ -237,3 +237,4 @@ node_modules/
 # Frontend: Testergebnisse von Playwright
 test-results/
 playwright-report/
+*.tsbuildinfo
